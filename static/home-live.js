@@ -35,19 +35,13 @@
     '빠른 작성': 'Quick create', '결재 목록': 'Approval list', '새 문서 작성': 'New document', '최근 작성한 양식': 'Recently used forms',
     '반려': 'Rejected', '완료': 'Completed', '문서 제목': 'Document title', '기안자': 'Drafter', '요청일': 'Requested',
     '문서가 없습니다': 'No documents', '전자결재 연동 후 이용할 수 있습니다': 'Available after the e-approval integration',
-    /* ── 2026-09-18 홈 위젯 2종(그룹웨어 게시판·근태관리, 데모 시드) — 글 제목·작성자는 데이터라 번역하지 않는다. 공지사항 = Announcements
-       (종전 '사내 공지' 위젯과 '오늘의 뉴스' 위젯은 2026-09-21 사용자 지시로 삭제 — 그 사전 항목도 같이 뺐다)
-       two home widgets (groupware board, attendance; demo seeds) — post titles and authors are data. 공지사항 = Announcements
-       (the former Notices and Today's News widgets were removed on 2026-09-21 by user request, with their dictionary entries) ── */
-    '그룹웨어 게시판': 'Groupware board', '공지사항': 'Announcements', '게시글': 'Posts',
-    '근태관리': 'Attendance', '연도': 'Year', '연간근태현황 바로가기': 'Open annual attendance',
+    /* ── 2026-09-18 홈 위젯 2종(그룹웨어 게시판 · 근태관리)은 2026-12-04 사용자 지시로 없애며 그 사전 항목도 뺐다(종전 '사내 공지' · '오늘의
+       뉴스' 위젯도 2026-09-21 에 사전 항목과 함께 삭제)
+       the two home widgets of 2026-09-18 (groupware board, attendance) went on 2026-12-04 by user request, with their dictionary entries (as
+       the former Notices and Today's News widgets did on 2026-09-21) ── */
     // 전자결재 위젯(2026-12-01) / the e-Approval widget
     '전자결재 전체 보기': 'Open e-Approval', '결재할 문서가 없습니다.': 'No documents to approve.',
     '전자결재 화면은 상단 Groupware 탭의 [전자결재]에서 볼 수 있습니다': 'Open the e-Approval screen from [e-Approval] in the top Groupware tab',
-    '공지사항 바로가기': 'Open announcements', '게시글 바로가기': 'Open posts',
-    '발생 연차': 'Granted leave', '전년 이월': 'Carried over', '사용 일수': 'Days used', '잔여 일수': 'Days left',
-    '근태관리 연동 후 이용할 수 있습니다': 'Available after the attendance integration',
-    '그룹웨어 연동 후 이용할 수 있습니다': 'Available after the groupware integration',
     /* ── 2026-09-07 보안 에이전트 대시보드(상단 Groupware 탭) / Security Agent dashboard (top Groupware tab) ──
        역방향(EN→KO) 사전은 값으로 뒤집으므로 EN 값이 서로 겹치면 안 된다('삭제된 사용자'/'삭제 사용자' 등 구분).
        The EN→KO map is built by inverting values, so EN values must stay unique (e.g. '삭제된 사용자' vs '삭제 사용자'). */
@@ -276,7 +270,7 @@
     '사용자가 바뀌어 대시보드를 다시 불러왔습니다': 'The user changed, so the dashboard was reloaded',
     /* 옛 편집 모드(표식 없는 옛 홈 파일 전용) / the former edit mode (an older home file without the marker only) */
     '위젯 편집': 'Edit widgets', '편집 완료': 'Done', '숨기기': 'Hide', '숨긴 위젯:': 'Hidden widgets:', '위로': 'Up', '아래로': 'Down',
-    '위젯 배치가 저장되었습니다': 'Widget layout saved', '＋ 그룹웨어 게시판': '＋ Groupware board', '＋ 근태관리': '＋ Attendance',
+    '위젯 배치가 저장되었습니다': 'Widget layout saved',   // '＋ 그룹웨어 게시판' · '＋ 근태관리'는 2026-12-04 위젯과 함께 뺐다 / removed with the widgets
 
     /* ── 2026-11-16 위젯 에이전트 화면(static/widget_agent.js) · 만든 위젯 v2(static/home_dash.js). EN 값은 기존 값과 겹치지 않는다(EN→KO 역사전).
        일반 낱말(데이터 · 리포트 · 필터 · 도구 · 열기 …)은 넣지 않는다 — 홈의 사용자 데이터까지 바뀌므로 위젯 에이전트 화면 안에서 번역한다.

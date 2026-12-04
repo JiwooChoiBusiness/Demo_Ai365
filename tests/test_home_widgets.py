@@ -50,9 +50,12 @@ def with_source(**source):
 
 
 SIZES = {k: hw.size_of(k) for k in hw.BUILTIN_KEYS}
-# 지금 홈과 같은 기본 배치를 격자 차례(y · x)로 / the default layout in grid order (y, x)
-DEFAULT_ROWS = ["wx 0 0 1 1", "ask 1 0 1 1", "org 2 0 1 2", "cal 0 1 1 2", "sc 1 1 1 1", "coll 1 2 1 1", "gwb 2 2 1 2", "tok 0 3 1 1",
-                "att 1 3 1 1", "eap 2 4 1 2"]
+# 지금 홈과 같은 기본 배치를 격자 차례(y · x)로(2026-12-04 근태 · 게시판을 빼고 전자결재를 조직도 아래로) / the default layout in grid order (y, x)
+DEFAULT_ROWS = ["wx 0 0 1 1", "ask 1 0 1 1", "org 2 0 1 2", "cal 0 1 1 2", "sc 1 1 1 1", "coll 1 2 1 1", "eap 2 2 1 2", "tok 0 3 1 1"]
+# 2026-12-04 까지의 기본 배치(위젯 10개 — 근태관리 att · 그룹웨어 게시판 gwb 포함) / the default layout up to 2026-12-04 (ten widgets with att and gwb)
+OLD_ITEMS = ["wx 0 0 1 1", "cal 0 1 1 2", "tok 0 3 1 1", "ask 1 0 1 1", "sc 1 1 1 1", "coll 1 2 1 1", "att 1 3 1 1", "org 2 0 1 2", "gwb 2 2 1 2",
+             "eap 2 4 1 2"]
+OLD_KNOWN = ["wx", "cal", "tok", "ask", "sc", "coll", "att", "org", "gwb", "eap"]
 
 
 def cfg(*cols, layout="1:1:1"):
@@ -125,10 +128,14 @@ class LayoutTests(unittest.TestCase):
     """격자 배치 정규화(문서 4절 · 12절) / grid layout normalization (sections 4 and 12)"""
 
     def test_builtins_layouts_sizes_and_default_follow_the_contract(self):
-        self.assertEqual([w["key"] for w in hw.BUILTIN], ["wx", "cal", "tok", "ask", "sc", "coll", "att", "org", "gwb", "eap"])
-        self.assertEqual([w["name"] for w in hw.BUILTIN], ["오늘의 날씨", "일정", "토큰 사용량", "AI 질문", "바로가기", "컬렉션",
-                                                           "근태관리", "조직도", "그룹웨어 게시판", "전자결재"])
-        self.assertEqual(hw.BUILTIN_V1, hw.BUILTIN_KEYS[:9])   # 2026-12-01 전 저장본이 알던 9개 / the nine earlier layouts knew
+        # 2026-12-04 근태관리(att) · 그룹웨어 게시판(gwb)을 없앴다 / attendance (att) and the groupware board (gwb) went on 2026-12-04
+        self.assertEqual([w["key"] for w in hw.BUILTIN], ["wx", "cal", "tok", "ask", "sc", "coll", "org", "eap"])
+        self.assertEqual([w["name"] for w in hw.BUILTIN], ["오늘의 날씨", "일정", "토큰 사용량", "AI 질문", "바로가기", "컬렉션", "조직도", "전자결재"])
+        self.assertFalse({"att", "gwb"} & (set(hw.BUILTIN_KEYS) | set(hw.SIZES) | {k for k, *_ in hw.DEFAULT_ITEMS} | set(sum(hw.DEFAULT_COLUMNS, ()))))
+        # 2026-12-01 전 저장본이 알던 9개는 기록이라 그대로(att · gwb 포함), 지금 목록에서 새것은 전자결재뿐
+        # the nine earlier layouts knew stay as a record (att and gwb included); e-Approval is the only built-in added since
+        self.assertEqual(hw.BUILTIN_V1, ("wx", "cal", "tok", "ask", "sc", "coll", "att", "org", "gwb"))
+        self.assertEqual(set(hw.BUILTIN_KEYS) - set(hw.BUILTIN_V1), {"eap"})
         self.assertEqual([w["key"] for w in hw.BUILTIN if w["locked"]], ["wx"])   # wx 만 잠김 / only wx is locked
         self.assertEqual(hw.LAYOUT_OPTIONS, [{"value": "1:1:1", "ratios": [1, 1, 1]}, {"value": "2:3:3", "ratios": [2, 3, 3]},
                                              {"value": "1:2:1", "ratios": [1, 2, 1]}])
@@ -138,8 +145,7 @@ class LayoutTests(unittest.TestCase):
         # 위젯 크기 = (처음 가로, 처음 세로, 최소 가로, 최대 가로, 최소 세로, 최대 세로) — 사용자 결정 표 / the agreed size table
         self.assertEqual({k: tuple(hw.size_of(k).values()) for k in hw.BUILTIN_KEYS}, {
             "wx": (1, 1, 1, 2, 1, 1), "cal": (1, 2, 1, 2, 2, 3), "tok": (1, 1, 1, 2, 1, 1), "ask": (1, 1, 1, 3, 1, 1), "sc": (1, 1, 1, 3, 1, 2),
-            "coll": (1, 1, 1, 2, 1, 3), "att": (1, 1, 1, 2, 1, 1), "org": (1, 2, 1, 3, 2, 3), "gwb": (1, 2, 1, 3, 1, 3),
-            "eap": (1, 2, 1, 2, 1, 3)})
+            "coll": (1, 1, 1, 2, 1, 3), "org": (1, 2, 1, 3, 2, 3), "eap": (1, 2, 1, 2, 1, 3)})
         self.assertEqual(list(hw.size_of("wx")), ["w", "h", "min_w", "max_w", "min_h", "max_h"])
         # 만든 위젯: 가로 1~3 · 세로 1~3, 차트가 있으면 1 × 2 로 시작 / made widgets: 1..3 by 1..3, starting 1 × 2 with a chart
         for model, h in (({"chart": {"type": "bar"}}, 2), ({"chart": {"type": "kpi"}}, 1), ({"chart": None}, 1), (None, 1), ("x", 1)):
@@ -149,7 +155,12 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(rows_of(d), DEFAULT_ROWS)
         for i in d["items"]:   # 처음 배치는 위젯마다 처음 크기 / every default item has its default size
             self.assertEqual((i["w"], i["h"]), (hw.size_of(i["widget_key"])["w"], hw.size_of(i["widget_key"])["h"]))
-        self.assertEqual({x: max(i["y"] + i["h"] for i in d["items"] if i["x"] == x) for x in range(3)}, {0: 4, 1: 4, 2: 6})   # 앞 두 열 4칸, 셋째 열은 전자결재까지 6칸 / rows 4, 4 and 6 (e-Approval)
+        # 열마다 빈칸 없이 위에서부터 쌓인다: 왼쪽 4칸 · 가운데 3칸 · 오른쪽 4칸(2026-12-04) / every column stacks from the top with no gaps: rows 4, 3 and 4
+        for x in range(3):
+            spans = sorted((i["y"], i["y"] + i["h"]) for i in d["items"] if i["x"] == x)
+            self.assertEqual([a for a, _ in spans], [0] + [b for _, b in spans[:-1]], x)
+        self.assertEqual({x: max(i["y"] + i["h"] for i in d["items"] if i["x"] == x) for x in range(3)}, {0: 4, 1: 3, 2: 4})
+        self.assertEqual(hw.DEFAULT_COLUMNS, tuple(tuple(i["widget_key"] for i in d["items"] if i["x"] == x) for x in range(3)))
         self.assertEqual(hw.normalize_config(d, SIZES, strict=True), d)   # 기본 배치는 저장 검사도 통과하고 그대로 / passes the save check unchanged
 
     def test_lenient_read_fits_sizes_and_spots_drops_unknown_and_repeated_keys_adds_weather_and_settles(self):
@@ -178,9 +189,9 @@ class LayoutTests(unittest.TestCase):
 
     def test_the_older_column_shape_reads_as_a_grid(self):
         # 1~3단계에 저장된 세 열(열 i → x = i, 가로는 최소, 세로는 처음 크기로 쌓는다) / phase 1-3 columns: column i stacks at x = i
-        out = hw.normalize_config(cfg(["tok", "wx", "cal"], ["ask", "coll", "sc"], ["gwb", "org"], layout="1:2:1"), SIZES)
+        out = hw.normalize_config(cfg(["tok", "wx", "cal"], ["ask", "coll", "sc"], ["eap", "org"], layout="1:2:1"), SIZES)
         self.assertEqual(out["layout_type"], "1:2:1")
-        self.assertEqual(rows_of(out), ["tok 0 0 1 1", "ask 1 0 1 1", "gwb 2 0 1 2", "wx 0 1 1 1", "coll 1 1 1 1", "cal 0 2 1 2", "sc 1 2 1 1",
+        self.assertEqual(rows_of(out), ["tok 0 0 1 1", "ask 1 0 1 1", "eap 2 0 1 2", "wx 0 1 1 1", "coll 1 1 1 1", "cal 0 2 1 2", "sc 1 2 1 1",
                                         "org 2 2 1 2"])
         # 열 번호 · 순서 · 모르는 키 · 두 번째 키도 종전처럼 고친다 / indexes, order, unknown and repeated keys are repaired as before
         sizes = {**SIZES, "cw_aaaa0001": hw.size_of("cw_aaaa0001", {"chart": {"type": "bar"}})}
@@ -189,8 +200,8 @@ class LayoutTests(unittest.TestCase):
                                             {"widget_key": "nope", "sort_order": 1}]},
             {"column_index": 0, "widgets": [{"widget_key": "wx"}, {"widget_key": " cal ", "sort_order": 5}, "tok", {"widget_key": 3}]},
             {"column_index": 3, "widgets": [{"widget_key": "org", "sort_order": 0}]},      # 없는 열 / no such column
-            {"column_index": True, "widgets": [{"widget_key": "gwb", "sort_order": 0}]},   # bool 은 번호가 아니다 / not an index
-            {"column_index": "2", "widgets": [{"widget_key": "gwb", "sort_order": 0}]},    # 글자도 아니다 / nor is text
+            {"column_index": True, "widgets": [{"widget_key": "eap", "sort_order": 0}]},   # bool 은 번호가 아니다 / not an index
+            {"column_index": "2", "widgets": [{"widget_key": "eap", "sort_order": 0}]},    # 글자도 아니다 / nor is text
             {"column_index": 1, "widgets": [{"widget_key": "coll", "sort_order": 0}, {"widget_key": "ask", "sort_order": 1}]},
             {"column_index": 2, "widgets": [{"widget_key": "cw_aaaa0001", "sort_order": 1}, {"widget_key": "wx", "sort_order": 0}]},
             "junk",
@@ -201,9 +212,9 @@ class LayoutTests(unittest.TestCase):
         odd = {"layout_type": "1:2:1", "columns": [{"column_index": 0, "widgets": [
             {"widget_key": "wx", "sort_order": None}, {"widget_key": "cal", "sort_order": "1"},
             {"widget_key": "tok", "sort_order": float("nan")}, {"widget_key": "ask", "sort_order": 1},
-            {"widget_key": "sc", "sort_order": 0.5}, {"widget_key": "coll", "sort_order": True}, {"widget_key": "att"}]}]}
+            {"widget_key": "sc", "sort_order": 0.5}, {"widget_key": "coll", "sort_order": True}, {"widget_key": "eap"}]}]}
         self.assertEqual(rows_of(hw.normalize_config(odd, SIZES)),
-                         ["sc 0 0 1 1", "ask 0 1 1 1", "wx 0 2 1 1", "cal 0 3 1 2", "tok 0 5 1 1", "coll 0 6 1 1", "att 0 7 1 1"])
+                         ["sc 0 0 1 1", "ask 0 1 1 1", "wx 0 2 1 1", "cal 0 3 1 2", "tok 0 5 1 1", "coll 0 6 1 1", "eap 0 7 1 2"])
 
     def test_lenient_read_of_garbage_keeps_only_the_weather(self):
         for raw in (None, "1:1:1", {"layout_type": 3, "columns": "wx"}, {"columns": {"0": ["wx"]}}, {"items": "x"},
@@ -464,19 +475,52 @@ class StoreTests(unittest.TestCase):
             conn.execute("INSERT INTO home_dash_config(owner, layout_type, columns, updated_at) VALUES(?, ?, ?, ?)",
                          ("7", "1:1:1", json.dumps({"grid": 1, "items": [
                              {"widget_key": "wx", "x": 0, "y": 0, "w": 1, "h": 1}, {"widget_key": "org", "x": 1, "y": 0, "w": 1, "h": 2},
-                             {"widget_key": "gwb", "x": 2, "y": 0, "w": 1, "h": 2}]}), "2026-11-20T10:00:00"))
-        self.assertEqual(rows_of(hw.get_dashboard("7")["config"]), ["wx 0 0 1 1", "org 1 0 1 2", "gwb 2 0 1 2", "eap 0 1 1 2"])
+                             {"widget_key": "cal", "x": 2, "y": 0, "w": 1, "h": 2}]}), "2026-11-20T10:00:00"))
+        self.assertEqual(rows_of(hw.get_dashboard("7")["config"]), ["wx 0 0 1 1", "org 1 0 1 2", "cal 2 0 1 2", "eap 0 1 1 2"])
         # 그대로 저장하면 known 이 생기고 위치가 굳는다 / saving it records known and keeps the spot
         hw.save_dashboard("7", hw.get_dashboard("7")["config"])
-        self.assertEqual(rows_of(hw.get_dashboard("7")["config"]), ["wx 0 0 1 1", "org 1 0 1 2", "gwb 2 0 1 2", "eap 0 1 1 2"])
+        self.assertEqual(rows_of(hw.get_dashboard("7")["config"]), ["wx 0 0 1 1", "org 1 0 1 2", "cal 2 0 1 2", "eap 0 1 1 2"])
         # 서랍으로 치우고 저장하면 다시 나오지 않는다 / moved to the drawer and saved, it does not come back
-        hw.save_dashboard("7", grid("wx 0 0 1 1", "org 1 0 1 2", "gwb 2 0 1 2"))
-        self.assertEqual(rows_of(hw.get_dashboard("7")["config"]), ["wx 0 0 1 1", "org 1 0 1 2", "gwb 2 0 1 2"])
+        hw.save_dashboard("7", grid("wx 0 0 1 1", "org 1 0 1 2", "cal 2 0 1 2"))
+        self.assertEqual(rows_of(hw.get_dashboard("7")["config"]), ["wx 0 0 1 1", "org 1 0 1 2", "cal 2 0 1 2"])
         # 이미 놓인 저장본에는 겹쳐 놓지 않는다 / never placed twice
         self.assertEqual(hw.place_new_builtins([{"widget_key": "eap", "x": 1, "y": 0, "w": 1, "h": 2}], set(hw.BUILTIN_V1), {k: hw.size_of(k) for k in hw.BUILTIN_KEYS}),
                          [{"widget_key": "eap", "x": 1, "y": 0, "w": 1, "h": 2}])
 
-    def test_new_owner_gets_the_default_dashboard_and_nine_builtins(self):
+    def test_removed_builtins_drop_from_saved_layouts_and_their_cells_close(self):
+        # 2026-12-04 근태관리(att) · 그룹웨어 게시판(gwb)을 없앴다. 그 키가 든 저장본(세 가지 모양)은 오류 없이 읽히고 그 위젯만 빠지며 빈 곳은 위로 당겨진다
+        # attendance (att) and the groupware board (gwb) went on 2026-12-04: saved layouts holding them (three shapes) read without errors, lose
+        # just those widgets and close the gaps
+        stored = {
+            "7": json.dumps({"grid": 1, "items": grid(*OLD_ITEMS)["items"], "known": OLD_KNOWN}),   # 2026-12-01 ~ 12-04 저장본 / saved Dec 1-4
+            "8": json.dumps({"grid": 1, "items": grid(*OLD_ITEMS[:-1])["items"]}),                  # known 없음 = 9개만 앎 / no known: knew the nine
+            "9": json.dumps(cfg(["wx", "cal", "tok"], ["ask", "sc", "coll", "att"], ["org", "gwb"])["columns"]),   # 1~3단계 세 열 / phase 1-3 columns
+            # 없앤 위젯이 가운데 있고 아래에 위젯이 있다 / removed widgets in the middle with widgets below them
+            "10": json.dumps({"grid": 1, "items": grid("wx 0 0 1 1", "gwb 0 1 2 2", "att 2 0 1 1", "org 2 1 1 2", "cal 0 3 1 2", "sc 1 3 1 1",
+                                                       "tok 2 3 1 1")["items"], "known": OLD_KNOWN}),
+        }
+        with db._conn() as conn:
+            for owner, columns in stored.items():
+                conn.execute("INSERT INTO home_dash_config(owner, layout_type, columns, updated_at) VALUES(?, '1:1:1', ?, '2026-12-03T10:00:00')",
+                             (owner, columns))
+        for owner in ("7", "8", "9"):   # 옛 기본 배치 = 지금 기본 배치(전자결재는 조직도 아래, '8' · '9' 는 한 번 자동 배치) / the old default becomes today's
+            d = hw.get_dashboard(owner)
+            self.assertEqual((d["config"]["saved"], rows_of(d["config"])), (True, DEFAULT_ROWS), owner)
+            self.assertEqual([w["key"] for w in d["widgets"]], list(hw.BUILTIN_KEYS), owner)   # 위젯 목록에도 없다 / not listed either
+        self.assertEqual(rows_of(hw.get_dashboard("10")["config"]), ["wx 0 0 1 1", "sc 1 0 1 1", "org 2 0 1 2", "cal 0 1 1 2", "tok 2 2 1 1"])
+        # 저장할 때도 오류 없이 조용히 빠지고, known 은 지금 목록 / a save drops them quietly too, and known is today's list
+        saved = hw.save_dashboard("7", grid(*OLD_ITEMS))
+        self.assertEqual(rows_of(saved), DEFAULT_ROWS)
+        with db._conn() as conn:
+            row = conn.execute("SELECT columns FROM home_dash_config WHERE owner = '7'").fetchone()
+        self.assertEqual(json.loads(row["columns"])["known"], list(hw.BUILTIN_KEYS))
+        # 그 키로 남은 질문 대화는 더 이상 읽고 쓰지 않는다(기본 위젯이 아니다) / conversations under those keys are no longer read or written
+        with db._conn() as conn:
+            conn.execute("INSERT INTO home_widget_chats(owner, widget, chat, updated_at) VALUES('7', 'att', '{\"v\": 1, \"msgs\": []}', 'x')")
+        self.assertIsNone(hw.get_chat("7", "att"))
+        self.assertIsNone(hw.save_chat("7", "gwb", {"v": 1, "msgs": [{"role": "user", "text": "공지 요약"}]}))
+
+    def test_new_owner_gets_the_default_dashboard_and_the_builtins(self):
         d = hw.get_dashboard("7")
         self.assertEqual(set(d), {"layout_options", "config", "widgets"})
         self.assertEqual(d["config"], {**hw.default_config(), "saved": False})
@@ -490,9 +534,9 @@ class StoreTests(unittest.TestCase):
         self.assertEqual((hw.LAYOUT_OPTIONS[0]["ratios"], hw.BUILTIN[0]["name"]), ([1, 1, 1], "오늘의 날씨"))
 
     def test_save_then_read_back_per_owner(self):
-        body = grid("org 0 0 1 2", "wx 0 2 1 1", "cal 1 0 1 2", "gwb 2 0 1 2", "tok 2 2 1 1", layout="2:3:3")
+        body = grid("org 0 0 1 2", "wx 0 2 1 1", "cal 1 0 1 2", "eap 2 0 1 2", "tok 2 2 1 1", layout="2:3:3")
         saved = hw.save_dashboard(" 7 ", body)   # 신원은 공백을 뺀다 / stripped
-        self.assertEqual(saved, {**grid("org 0 0 1 2", "cal 1 0 1 2", "gwb 2 0 1 2", "wx 0 2 1 1", "tok 2 2 1 1", layout="2:3:3"), "saved": True})
+        self.assertEqual(saved, {**grid("org 0 0 1 2", "cal 1 0 1 2", "eap 2 0 1 2", "wx 0 2 1 1", "tok 2 2 1 1", layout="2:3:3"), "saved": True})
         self.assertEqual(hw.get_dashboard("7")["config"], saved)
         with db._conn() as conn:   # 격자 형식으로 저장된다 / stored in the grid shape
             row = conn.execute("SELECT layout_type, columns FROM home_dash_config WHERE owner = '7'").fetchone()
@@ -519,7 +563,7 @@ class StoreTests(unittest.TestCase):
                          ("custom", "월별 매출", "2026-11-13T10:00:00", "2026-11-13T10:00:00"))
         self.assertEqual((w["spec"], w["model"]), (hw.normalize_spec(CHART_SPEC), hw.resolve(CHART_SPEC)))
         d = hw.get_dashboard("7")
-        # 기본 9개 뒤. 대시보드에는 모델만 싣고 정의(spec, 표 전체)는 싣지 않는다 / after the nine built-ins; the dashboard carries the model, never the spec
+        # 기본 위젯 뒤. 대시보드에는 모델만 싣고 정의(spec, 표 전체)는 싣지 않는다 / after the built-ins; the dashboard carries the model, never the spec
         self.assertEqual(d["widgets"][len(hw.BUILTIN):], [{**{k: v for k, v in w.items() if k != "spec"}, "size": hw.size_of(w["key"], w["model"])}])
         self.assertEqual(d["widgets"][len(hw.BUILTIN)]["size"], {"w": 1, "h": 2, "min_w": 1, "max_w": 3, "min_h": 1, "max_h": 3})   # 차트 = 1 × 2 로 시작 / a chart starts 1 × 2
         self.assertEqual(hw.list_widgets("7"), [w])                           # 정의는 목록이 준다 / the list has the definition
@@ -685,15 +729,18 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                          ({"layout_options", "config", "widgets"}, False, len(hw.BUILTIN)))
         self.assertEqual(rows_of(body["config"]), DEFAULT_ROWS)
         self.assertEqual(body["widgets"][1]["size"], {"w": 1, "h": 2, "min_w": 1, "max_w": 2, "min_h": 2, "max_h": 3})   # 일정 / the schedule
-        layout = grid("wx 0 0 1 1", "gwb 0 1 1 2", "ask 1 0 2 1", "org 2 1 1 2", layout="2:3:3")
+        layout = grid("wx 0 0 1 1", "eap 0 1 1 2", "ask 1 0 2 1", "org 2 1 1 2", layout="2:3:3")
         r = await self.req("PUT", "/api/home/dashboard", json={"acting_user_id": "7", **layout})
-        want = {**grid("wx 0 0 1 1", "ask 1 0 2 1", "gwb 0 1 1 2", "org 2 1 1 2", layout="2:3:3"), "saved": True}   # 격자 차례로 / in grid order
+        want = {**grid("wx 0 0 1 1", "ask 1 0 2 1", "eap 0 1 1 2", "org 2 1 1 2", layout="2:3:3"), "saved": True}   # 격자 차례로 / in grid order
         self.assertEqual((r.status_code, r.json()), (200, want))
         r = await self.req("GET", "/api/home/dashboard", params={"acting_user_id": "7"})
         self.assertEqual(r.json()["config"], want)
         # 옛 세 열 형식으로 보내도(옛 브라우저 저장본 옮기기) 격자로 저장한다 / the older column shape (moving an old browser layout) is saved as a grid
-        r = await self.req("PUT", "/api/home/dashboard", json={"acting_user_id": "7", **cfg(["wx", "gwb"], ["ask", "cal"], ["org"], layout="1:2:1")})
-        self.assertEqual((r.status_code, rows_of(r.json())), (200, ["wx 0 0 1 1", "ask 1 0 1 1", "org 2 0 1 2", "gwb 0 1 1 2", "cal 1 1 1 2"]))
+        r = await self.req("PUT", "/api/home/dashboard", json={"acting_user_id": "7", **cfg(["wx", "eap"], ["ask", "cal"], ["org"], layout="1:2:1")})
+        self.assertEqual((r.status_code, rows_of(r.json())), (200, ["wx 0 0 1 1", "ask 1 0 1 1", "org 2 0 1 2", "eap 0 1 1 2", "cal 1 1 1 2"]))
+        # 없앤 기본 위젯(2026-12-04 att · gwb)이 든 저장 요청도 200, 그 위젯만 빠진다 / a save holding the removed built-ins is a 200 without them
+        r = await self.req("PUT", "/api/home/dashboard", json={"acting_user_id": "7", **grid(*OLD_ITEMS)})
+        self.assertEqual((r.status_code, rows_of(r.json())), (200, DEFAULT_ROWS))
         r = await self.req("GET", "/api/home/dashboard")   # 신원 없음 = 데모 기본 사용자, 따로 / no identity: separate default user
         self.assertFalse(r.json()["config"]["saved"])
 
@@ -825,9 +872,12 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                 ("GET", "/api/home/widgets/wx/data", {"params": {"acting_user_id": "12"}})):
             r = await self.req(method, path, **kw)
             self.assertEqual((r.status_code, r.json()["detail"]), (404, "존재하지 않는 위젯입니다"), (method, path))
-        for key in ("wx", "gwb"):
+        for key in ("wx", "eap"):
             r = await self.req("DELETE", f"/api/home/widgets/{key}", params={"acting_user_id": "7"})
             self.assertEqual((r.status_code, r.json()["detail"]), (400, "기본 위젯은 삭제할 수 없습니다"))
+        # 2026-12-04 에 없앤 키는 이제 기본 위젯이 아니라 없는 위젯이다 / keys removed on 2026-12-04 are no built-ins now, just missing widgets
+        r = await self.req("DELETE", "/api/home/widgets/gwb", params={"acting_user_id": "7"})
+        self.assertEqual((r.status_code, r.json()["detail"]), (404, "존재하지 않는 위젯입니다"))
         r = await self.req("GET", "/api/home/widgets", params={"acting_user_id": "12"})
         self.assertEqual([w["name"] for w in r.json()["widgets"]], ["B 목표"])   # B 의 위젯은 그대로 / untouched
 

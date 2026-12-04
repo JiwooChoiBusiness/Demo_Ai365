@@ -76,16 +76,15 @@
     '데이터 분석 에이전트로 지점별 매출 대시보드 위젯을 만들어줘(차트와 합계 KPI 카드)'];
   // 기본 위젯 질문(2026-12-01, 15절): 묻을 수 있는 기본 위젯('AI 질문'은 입력창이라 뺀다)과 첫 화면 예 [한국어, 영어]
   // asking built-in widgets (2026-12-01, section 15): the askable built-ins (not the AI question input) and their first-screen examples [ko, en]
-  const ASKABLE = ['wx', 'cal', 'tok', 'sc', 'coll', 'att', 'org', 'gwb', 'eap'];
+  // 2026-12-04 근태관리(att) · 그룹웨어 게시판(gwb) 위젯을 없애 목록 · 예에서도 뺐다 / attendance and the groupware board went on 2026-12-04
+  const ASKABLE = ['wx', 'cal', 'tok', 'sc', 'coll', 'org', 'eap'];
   const ASK_EX = {
     wx: [['오늘 우산이 필요할까?', 'Do I need an umbrella today?'], ['오늘 최고 · 최저 기온은?', "What are today's high and low?"]],
     cal: [['오늘 남은 일정은?', 'What is left on my schedule today?'], ['Teams 회의는 몇 개야?', 'How many Teams meetings are there?']],
     tok: [['내 크레딧은 한도의 몇 %야?', 'What share of my limit have I used?'], ['부서 사용량과 비교해줘', 'Compare it with my department']],
     sc: [['어떤 바로가기가 있어?', 'Which shortcuts are there?']],
     coll: [['내 컬렉션 목록을 알려줘', 'List my collections']],
-    att: [['올해 남은 연차는?', 'How much leave is left this year?'], ['작년보다 연차를 얼마나 더 썼어?', 'How much more leave did I use than last year?']],
     org: [['AI 파트 구성원은 몇 명이야?', 'How many people are in the AI part?'], ['파트장 목록을 알려줘', 'List the part leads']],
-    gwb: [['최근 공지 중 마감이 있는 건?', 'Which recent notices have a deadline?'], ['게시글을 한 줄로 요약해줘', 'Summarize the posts in one line each']],
     eap: [['결재할 문서 중 가장 오래된 건?', 'Which document to approve is the oldest?'], ['부서별 결재 대기 건수는?', 'How many are pending per department?']],
   };
 

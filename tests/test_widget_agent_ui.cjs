@@ -29,10 +29,13 @@ const ORIGIN = 'http://ai365.test';
 const MIME = { '.js': 'application/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const INJECT = '<script src="/static/report_dash.js"></script><script src="/static/home_dash.js"></script><script src="/static/widget_agent.js"></script>' +
   '<script src="/static/home-live.js"></script></body>';
-const BUILTIN = [['wx', '오늘의 날씨', true], ['cal', '일정'], ['tok', '토큰 사용량'], ['ask', 'AI 질문'], ['sc', '바로가기'], ['coll', '컬렉션'], ['att', '근태관리'], ['org', '조직도'],
-  ['gwb', '그룹웨어 게시판']].map(b => ({ key: b[0], kind: 'builtin', name: b[1], locked: !!b[2] }));
-// 홈 격자 배치(4단계 — app/home_widgets.DEFAULT_ITEMS): 빈 첫 자리 = 왼쪽 열 다섯째 줄(x 0 · y 4) / the home grid layout (the server's default items); first free spot = x 0, y 4
-const ROWS = ['wx 0 0 1 1', 'cal 0 1 1 2', 'tok 0 3 1 1', 'ask 1 0 1 1', 'sc 1 1 1 1', 'coll 1 2 1 1', 'att 1 3 1 1', 'org 2 0 1 2', 'gwb 2 2 1 2'];
+// 기본 위젯 8개(2026-12-04 근태관리 · 그룹웨어 게시판 없앰) = 서버의 BUILTIN / the eight built-ins (attendance and the board went on 2026-12-04) = the server's BUILTIN
+const BUILTIN = [['wx', '오늘의 날씨', true], ['cal', '일정'], ['tok', '토큰 사용량'], ['ask', 'AI 질문'], ['sc', '바로가기'], ['coll', '컬렉션'], ['org', '조직도'],
+  ['eap', '전자결재']].map(b => ({ key: b[0], kind: 'builtin', name: b[1], locked: !!b[2] }));
+// 홈 격자 배치 = 서버의 기본 배치(app/home_widgets.DEFAULT_ITEMS)에서 컬렉션만 세로 2칸으로 늘려 세 열이 모두 넷째 줄에서 끝나게 했다: 빈 첫 자리 =
+// 왼쪽 열 다섯째 줄(x 0 · y 4) / the home grid = the server's default items with the collections two rows tall, so every column ends at row 4 and
+// the first free spot is x 0, y 4
+const ROWS = ['wx 0 0 1 1', 'cal 0 1 1 2', 'tok 0 3 1 1', 'ask 1 0 1 1', 'sc 1 1 1 1', 'coll 1 2 1 2', 'org 2 0 1 2', 'eap 2 2 1 2'];
 const layoutOf = rows => ({ layout_type: '1:1:1', items: rows.map(r => { const p = r.split(' '); return { widget_key: p[0], x: +p[1], y: +p[2], w: +p[3], h: +p[4] }; }) });
 const rowsOf = items => items.map(i => (i.key || i.widget_key) + ' ' + i.x + ' ' + i.y + ' ' + i.w + ' ' + i.h);
 // 넓은 창: 패널(460)을 열어도 홈 격자가 3열로 남는다 / a wide window: the home grid keeps three columns with the panel (460) open
@@ -122,7 +125,8 @@ test('작업본 · 변경 여부 · 대화 기록 / drafts, dirtiness and histor
   // 2026-12-01 사용자 지시: KPI 되묻기 · 웹 · 지식 관리 · 데이터 분석 대시보드 / the KPI question, web, knowledge management and a data-analysis dashboard
   assert.deepEqual(PURE.STARTERS, ['KPI 카드 위젯을 만들어줘', '웹에서 오늘 원달러 환율을 찾아 위젯으로 만들어줘', 'Alpha Vantage API로 주가 위젯을 만들어줘',
     '데이터 분석 에이전트로 지점별 매출 대시보드 위젯을 만들어줘(차트와 합계 KPI 카드)']);
-  assert.deepEqual(PURE.ASKABLE, ['wx', 'cal', 'tok', 'sc', 'coll', 'att', 'org', 'gwb', 'eap']);   // 'AI 질문'은 입력창이라 없다 / no AI question input
+  assert.deepEqual(PURE.ASKABLE, ['wx', 'cal', 'tok', 'sc', 'coll', 'org', 'eap']);   // 'AI 질문'은 입력창이라 없다, 근태 · 게시판은 2026-12-04 없앰 / no AI question input; att and gwb are gone
+  assert.equal(['att', 'gwb'].some(k => k in PURE.ASK_EX), false);
   for (const k of PURE.ASKABLE) assert.ok(PURE.ASK_EX[k] && PURE.ASK_EX[k].length && PURE.ASK_EX[k].every(q => q.length === 2), k);
 });
 
@@ -650,7 +654,7 @@ test('턴이 위젯을 바꾸면 바로 홈에 반영: 처음은 만들어 빈 �
   assert.deepEqual(db.posts, [{ acting_user_id: '', spec: DRAFT1 }]);
   assert.equal(db.puts.length, 0);
   assert.equal(db.dashPuts.length, 1);
-  assert.deepEqual(rowsOf(db.dashPuts[0].items), ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'sc 1 1 1 1', 'coll 1 2 1 1', 'gwb 2 2 1 2', 'tok 0 3 1 1', 'att 1 3 1 1',
+  assert.deepEqual(rowsOf(db.dashPuts[0].items), ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'sc 1 1 1 1', 'coll 1 2 1 2', 'eap 2 2 1 2', 'tok 0 3 1 1',
     'cw_99990001 0 4 1 1']);
   let s = await state(page);
   assert.deepEqual([s.key, s.dirty, s.busy, s.undo, s.shown], ['cw_99990001', false, false, 0, true]);
@@ -1936,46 +1940,49 @@ test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 �
 // Ask mode for built-in widgets (2026-12-01 user request, section 15): opened from the head icon or a card click; only that widget's snapshot
 // is sent. No edit tools or tabs; an unanswerable question gets [Continue in the main chat] (suggest only); the conversation is saved under the key
 test('기본 위젯에 묻기: 스냅숏만 보내고 고치지 않으며, 답할 수 없으면 메인 채팅으로 이어 묻기 / asking a built-in widget', async t => {
-  const { page, db } = await fixture(t, { asks: [{ reply: '올해 남은 연차는 7.5일입니다. (예시 데이터 기준)', answerable: true },
+  // 2026-12-04 까지는 근태관리(att) · 그룹웨어 게시판(gwb)으로 봤는데 두 위젯을 없애 전자결재 · 조직도로 본다
+  // checked with attendance (att) and the groupware board (gwb) until 2026-12-04; both went, so e-Approval and the org chart stand in
+  const { page, db } = await fixture(t, { asks: [{ reply: "가장 오래된 결재 대기 문서는 '데이터 분석 도구 구독 연장'(7/1)입니다. (예시 데이터 기준)", answerable: true },
     { reply: '이 위젯에는 그 정보가 없습니다. 메인 채팅의 그룹웨어 에이전트에 이어서 물어보세요.', answerable: false }] });
   await page.evaluate(() => { window.__go = []; window.AI365_homeGoChat = q => window.__go.push(q); });
   // 'AI 질문' 위젯에는 아이콘이 없다 / the AI question widget has no icon
   assert.equal(await page.locator('#dash [data-wg="ask"] .hd-wa-q').count(), 0);
-  await page.click('#dash [data-wg="att"] .hd-wa-q');
-  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'att' && !window.AI365_widgetAgent.state().busy));
+  await page.click('#dash [data-wg="eap"] .hd-wa-q');
+  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'eap' && !window.AI365_widgetAgent.state().busy));
   const v = await page.evaluate(() => ({
     nm: document.querySelector('#waNm').innerText.replace(/\s+/g, ' ').trim(), tabs: getComputedStyle(document.querySelector('.wa-tabs')).display,
     plus: getComputedStyle(document.querySelector('[data-wa="plus"]')).display, hello: document.querySelector('.wa-hello .t').textContent,
-    ex: [...document.querySelectorAll('.wa-ex .q')].map(e => e.textContent), ring: document.querySelector('#dash [data-wg="att"]').classList.contains('hd-wa-on'),
+    ex: [...document.querySelectorAll('.wa-ex .q')].map(e => e.textContent), ring: document.querySelector('#dash [data-wg="eap"]').classList.contains('hd-wa-on'),
     ph: document.getElementById('waIn').placeholder,
   }));
-  assert.deepEqual(v, { nm: '근태관리 질문', tabs: 'none', plus: 'none', hello: '근태관리 위젯에 물어보세요', ex: ['올해 남은 연차는?', '작년보다 연차를 얼마나 더 썼어?'],
-    ring: true, ph: '근태관리 위젯에 물어보세요' });
-  assert.deepEqual(db.chatGets, ['att']);
+  assert.deepEqual(v, { nm: '전자결재 질문', tabs: 'none', plus: 'none', hello: '전자결재 위젯에 물어보세요', ex: ['결재할 문서 중 가장 오래된 건?', '부서별 결재 대기 건수는?'],
+    ring: true, ph: '전자결재 위젯에 물어보세요' });
+  assert.deepEqual(db.chatGets, ['eap']);
   // 예를 누르면 채우기만, 보내면 스냅숏과 함께 / an example only fills; sending carries the snapshot
   await page.click('.wa-ex [data-wa-ex] >> nth=0');
-  assert.equal(await page.inputValue('#waIn'), '올해 남은 연차는?');
+  assert.equal(await page.inputValue('#waIn'), '결재할 문서 중 가장 오래된 건?');
   await page.press('#waIn', 'Enter');
   await until(() => page.evaluate(() => window.AI365_widgetAgent.state().msgs.length === 2 && !window.AI365_widgetAgent.state().busy));
   const a = db.asks[0];
-  assert.deepEqual([a.key, a.name, a.message, a.messages], ['att', '근태관리', '올해 남은 연차는?', []]);
-  assert.deepEqual(a.snapshot.data.연도별['2026'], { 발생_연차: 15, 전년_이월: 2, 사용_일수: 9.5, 잔여_일수: 7.5 });
+  assert.deepEqual([a.key, a.name, a.message, a.messages], ['eap', '전자결재', '결재할 문서 중 가장 오래된 건?', []]);
+  assert.deepEqual([a.snapshot.source, a.snapshot.data.건수], ['예시 데이터(전자결재 연동 전)', { '결재 대기': 12, '진행 중': 12, '완료': 10, '반려 문서': 4 }]);
   assert.equal(db.turnBodies.length, 0);   // 위젯 턴(고치기)은 돌지 않는다 / no widget (edit) turn runs
   assert.equal(db.posts.length + db.puts.length, 0);   // 위젯은 저장되지 않는다 / no widget is saved
   // 데이터 밖 → 이어 묻기 단추(제안만), 누르면 그 질문으로 메인 채팅 / outside the data → the hand-off button; a click hands the question to the main chat
-  await page.fill('#waIn', '다음 달 휴가 승인 났어?');
+  await page.fill('#waIn', '내 남은 연차는 며칠이야?');
   await page.press('#waIn', 'Enter');
   await until(() => page.evaluate(() => !!document.querySelector('[data-wa-act="handoff"]')));
-  assert.deepEqual(db.asks[1].messages, [{ role: 'user', text: '올해 남은 연차는?' }, { role: 'agent', text: '올해 남은 연차는 7.5일입니다. (예시 데이터 기준)' }]);
+  assert.deepEqual(db.asks[1].messages, [{ role: 'user', text: '결재할 문서 중 가장 오래된 건?' },
+    { role: 'agent', text: "가장 오래된 결재 대기 문서는 '데이터 분석 도구 구독 연장'(7/1)입니다. (예시 데이터 기준)" }]);
   await page.click('[data-wa-act="handoff"]');
-  assert.deepEqual(await page.evaluate(() => window.__go), ['다음 달 휴가 승인 났어?']);
+  assert.deepEqual(await page.evaluate(() => window.__go), ['내 남은 연차는 며칠이야?']);
   // 대화는 그 기본 위젯 키로 저장 / the conversation is saved under the built-in key
-  await until(() => db.chatPuts.some(c => c.key === 'att' && c.body.chat.msgs.length === 4));
-  assert.equal(db.chatPuts.filter(c => c.key === 'att').pop().body.chat.msgs[3].handoff, '다음 달 휴가 승인 났어?');
+  await until(() => db.chatPuts.some(c => c.key === 'eap' && c.body.chat.msgs.length === 4));
+  assert.equal(db.chatPuts.filter(c => c.key === 'eap').pop().body.chat.msgs[3].handoff, '내 남은 연차는 며칠이야?');
   // 패널이 열려 있으면 다른 기본 위젯 카드를 눌러 상대를 바꾼다 / with the panel open a click on another built-in card switches to it
-  await page.click('#dash [data-wg="gwb"] .wg-head', { position: { x: 30, y: 20 } });
-  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'gwb'));
-  assert.equal(await page.evaluate(() => document.querySelector('#dash [data-wg="att"]').classList.contains('hd-wa-on')), false);
+  await page.click('#dash [data-wg="org"] .wg-head', { position: { x: 30, y: 20 } });
+  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'org'));
+  assert.equal(await page.evaluate(() => document.querySelector('#dash [data-wg="eap"]').classList.contains('hd-wa-on')), false);
   // [새 위젯]은 질문 모드를 끝낸다 / [New widget] ends ask mode
   await page.click('[data-wa="new"]');
   assert.deepEqual(await page.evaluate(() => [window.AI365_widgetAgent.state().ask, getComputedStyle(document.querySelector('.wa-tabs')).display !== 'none']), ['', true]);

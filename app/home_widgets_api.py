@@ -1,7 +1,7 @@
 """홈 대시보드 · 위젯 에이전트 API(2026-11-13 1단계, 2026-11-16 위젯 에이전트, 계약 = docs/widget-agent.md 5절). 저장 · 계산은
 app/home_widgets.py, 대화 한 턴은 app/widget_agent.py.
 
-  GET    /api/home/dashboard?acting_user_id=               {layout_options, config(+ saved), widgets(기본 10개 + 내 위젯, 위젯마다 size)}
+  GET    /api/home/dashboard?acting_user_id=               {layout_options, config(+ saved), widgets(기본 8개 + 내 위젯, 위젯마다 size)}
   PUT    /api/home/dashboard                               {acting_user_id, layout_type, items(격자) | columns(옛 세 열)} → 저장된 config
   GET    /api/home/widgets?acting_user_id=                 {widgets} 내 위젯만
   POST   /api/home/widgets                                 {acting_user_id, spec} → 위젯(배치 편집의 위젯 추가 서랍에 생긴다)

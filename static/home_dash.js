@@ -618,7 +618,10 @@
     }), () => { throw new Error(''); });
   }
   function setWidgets(list) {
-    S.widgets = (Array.isArray(list) ? list : []).filter(w => w && typeof w.key === 'string');
+    // 홈 파일에 마크업이 없는 기본 위젯은 이 홈의 위젯이 아니다: 버리면 hdState 가 그 자리를 당겨 빈 칸이 남지 않는다(2026-12-04 근태관리 ·
+    // 그룹웨어 게시판을 없앴는데 브라우저 캐시 · 옛 서버는 아직 알려 줄 수 있다) / a built-in without markup in this home file is not a widget here;
+    // dropping it lets hdState close its cells (attendance and the groupware board went on 2026-12-04, yet a browser cache or an older server may still list them)
+    S.widgets = (Array.isArray(list) ? list : []).filter(w => w && typeof w.key === 'string' && (w.kind !== 'builtin' || !!builtinEl[w.key]));
     S.byKey = {};
     S.widgets.forEach(w => { S.byKey[w.key] = w; });
   }

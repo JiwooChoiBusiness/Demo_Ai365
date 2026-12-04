@@ -1652,6 +1652,7 @@ const AI365_KO2EN = {
   // 2026-12-04 게시판 = 홈의 리포트 에이전트 탭: 머리줄 제목 · 부제(종전 첫 화면 설명은 머리줄 부제로 갈음) / the boards as the home's Report Agent tab: the header title and subtitle
   '리포트 에이전트': 'Report Agent',
   '리포트와 대시보드를 게시판에서 공유하고 모아 봅니다.': 'Share reports and dashboards on boards and keep them in one place.',
+  '새 대시보드를 만들고 대화로 데이터를 분석합니다.': 'Create a new dashboard and analyze data by chatting.',   // 리포트 에이전트 카드(2026-12-04) / the Report Agent card
   '전체 게시판은 읽기 전용이라 새 글이 올라오지 않습니다.': 'The all-hands board is read-only, so no new posts arrive here.',
   '리포트 에이전트에서 [저장]을 누르면 여기에 담깁니다.': 'Press [Save] in the report agent to keep a dashboard here.',
   // 게시판 화면 개편(2026-10-06, 사용자 시안): 첫 화면 카드 · 목록 조회 줄 · 상세 동작 / board redesign: hub cards, list filter bar, detail actions
@@ -13909,6 +13910,8 @@ function ai365DangerConfirm(opts) {
   const PIN = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M5 10l7-7 7 7-4 1v4l-3 2-3-2v-4z"/></svg>';
   // 첫 화면 카드 아이콘(채운 모양) / hub card icons (filled)
   // 첫 화면 카드 아이콘 = Dev BoardLibrary 26 · BoardGroup 28×22(채움 #6174F5), 전체 게시판(데모 전용)은 같은 결의 26 / hub card icons as in Dev
+  // 리포트 에이전트 카드 아이콘(막대 차트, 다른 카드와 같은 26 · 채움) / Report Agent card icon (bar chart, 26 filled like the others)
+  const IC_HUB_REPORT = '<svg width="26" height="26" viewBox="0 0 26 26" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="26" height="26" rx="6"/><rect x="6" y="13" width="3.4" height="7.5" rx="1.2" fill="#fff"/><rect x="11.3" y="7.5" width="3.4" height="13" rx="1.2" fill="#fff"/><rect x="16.6" y="10.5" width="3.4" height="10" rx="1.2" fill="#fff"/></svg>';
   const IC_HUB_ME = '<svg width="26" height="26" viewBox="0 0 26 26" fill="currentColor" aria-hidden="true"><path d="M0 2C0 .89543.895431 0 2 0H24C25.1046 0 26 .89543 26 2V4C26 5.10457 25.1046 6 24 6H2C.895432 6 0 5.10457 0 4V2ZM1 8H25V20.5C25 23.5376 22.5376 26 19.5 26H6.5C3.46243 26 1 23.5376 1 20.5V8ZM10 11C9.44771 11 9 11.4477 9 12C9 12.5523 9.44771 13 10 13H16C16.5523 13 17 12.5523 17 12C17 11.4477 16.5523 11 16 11H10Z"/></svg>';
   const IC_HUB_GROUP = '<svg width="28" height="22" viewBox="0 0 28 22" fill="currentColor" aria-hidden="true"><path d="M8.5 11C11.5376 11 14 8.53757 14 5.5C14 2.46243 11.5376 0 8.5 0C5.46243 0 3 2.46243 3 5.5C3 8.53757 5.46243 11 8.5 11ZM21 11C23.2091 11 25 9.20914 25 7C25 4.79086 23.2091 3 21 3C18.7909 3 17 4.79086 17 7C17 9.20914 18.7909 11 21 11ZM3 13C1.34315 13 0 14.3431 0 16V16.15C0 16.15 0 22 8.5 22C17 22 17 16.15 17 16.15V16C17 14.3431 15.6569 13 14 13H3ZM20.9994 20C19.5445 20 18.3919 19.8016 17.479 19.4872C17.9113 18.7861 18.1585 18.1123 18.2999 17.5679C18.3923 17.2124 18.4413 16.9055 18.4674 16.6709C18.4805 16.5532 18.488 16.4524 18.4922 16.3712C18.4943 16.3306 18.4956 16.2948 18.4964 16.2641L18.4972 16.2219L18.4974 16.2037L18.4974 16.1954L18.4974 16C18.4974 14.8475 18.0641 13.7961 17.3516 13H25.5931C26.922 13 27.9994 14.0773 27.9994 15.4062C27.9994 15.4062 27.9994 20 20.9994 20Z"/></svg>';
   const IC_HUB_ALL = '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.5 3h13A2.5 2.5 0 0 1 21 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3zM7.5 7.2a.95.95 0 0 0 0 1.9h9a.95.95 0 0 0 0-1.9h-9zm0 3.9a.95.95 0 0 0 0 1.9h9a.95.95 0 0 0 0-1.9h-9zm0 3.9a.95.95 0 0 0 0 1.9h5.5a.95.95 0 0 0 0-1.9H7.5z"/></svg>';
@@ -13981,12 +13984,12 @@ function ai365DangerConfirm(opts) {
        2026-12-04: lists and the detail use 24 side padding, in line with the header title; the hub stays one 800px column, with the 60px band and
        the title block now covered by the Report Agent header */
     '.ai365-bd-inner{max-width:1760px;margin:0 auto;padding:0 24px 64px;box-sizing:border-box;container-type:inline-size;}' +
-    '.ai365-bd-inner.hub{max-width:800px;padding:0 20px 20px;}' +
+    '.ai365-bd-inner.hub{max-width:none;padding:0 24px 24px;}' +   // 첫 화면도 화면 폭 전체(2026-12-04 사용자 지시, 종전 800 가운데) / the hub fills the width too (was a centred 800)
     /* [게시판 관리](데모 전용)는 머리줄 오른쪽, 알약 왼쪽(홈의 배치 편집 자리, 2026-12-04) / board management sits in the header, left of the pills (where the home keeps Edit layout) */
     '.ai365-bd-adminbtn{display:inline-flex;align-items:center;gap:6px;min-height:32px;box-sizing:border-box;border:1px solid #CDD1DC;background:#fff;border-radius:9999px;padding:6px 12px;font-size:14px;line-height:20px;font-weight:600;color:#21242C;cursor:pointer;white-space:nowrap;font-family:inherit;}' +
     '.ai365-bd-adminbtn:hover{background:#EDF1FA;border-color:#C3C7D2;}' +
     '.ai365-bd-adminbtn:active{background:#DCE0EB;border-color:#AFB3BE;}' +
-    '.ai365-bd-hubcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}' +
+    '.ai365-bd-hubcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;}' +   // 리포트 에이전트 카드가 더해져 넷(2026-12-04) / four with the Report Agent card
     /* 카드 = Dev Category(98 · #F2F6FF · 1px #E4EDFF · r16 · 16/12 · 간격 6 · 아이콘 칸 45 · 제목 16/22 600 #3E424B · 설명 14/20 #5D616A · hover #E4EDFF).
        데모는 카드가 셋(전체 게시판)이라 설명이 두 줄이 되면 98 보다 커진다 / three demo cards, so a two-line description grows past 98 */
     '.ai365-bd-hubcard{display:flex;align-items:center;gap:6px;min-width:0;min-height:98px;box-sizing:border-box;text-align:left;border:1px solid #E4EDFF;background:#F2F6FF;border-radius:16px;padding:16px 12px;cursor:pointer;font-family:inherit;transition:background-color .15s;}' +
@@ -14135,7 +14138,7 @@ function ai365DangerConfirm(opts) {
     '.ai365-bs-busy{font-size:12px;color:var(--muted);}' +
     /* 좁을 때만 2열 → 1열(데모 반응형, 넓은 화면은 Dev 처럼 3열). 800 첫 화면은 안쪽 760 이라 목록보다 늦게 줄인다 /
        two then one column only when narrow (demo responsiveness; wide screens stay at three as in Dev); the 800px hub (760 inside) steps down later */
-    '@container (max-width:900px){.ai365-bd-inner:not(.hub) .ai365-bd-grid3{grid-template-columns:repeat(2,minmax(0,1fr));}.ai365-bd-search{width:168px;}}' +   // 조회 줄이 한 줄에 남게 칸을 줄인다 / narrower fields keep the filter bar on one line
+    '@container (max-width:900px){.ai365-bd-inner:not(.hub) .ai365-bd-grid3,.ai365-bd-hubcards{grid-template-columns:repeat(2,minmax(0,1fr));}.ai365-bd-search{width:168px;}}' +   // 조회 줄이 한 줄에 남게 칸을 줄인다 / narrower fields keep the filter bar on one line
     '@container (max-width:640px){.ai365-bd-hubcards,.ai365-bd-grid3,.ai365-bd-inner:not(.hub) .ai365-bd-grid3{grid-template-columns:minmax(0,1fr);}' +
     '.ai365-bd-filter .lb{width:100%;margin-right:0;}.ai365-bd-selw,.ai365-bd-search{flex:1 1 140px;}.ai365-bd-sel,.ai365-bd-search{width:100%;max-width:none;}}' +
     '@media (prefers-reduced-motion:reduce){.ai365-bd-card,.ai365-bd-hubcard{transition:none;}.ai365-bd-card:hover{transform:none;}}';
@@ -14387,7 +14390,10 @@ function ai365DangerConfirm(opts) {
     const cards = HUB_CARDS.filter(function (c) { return c[0] !== 'all' || !B.loaded || allBoard(); });
     // 제목 · 설명 블록과 [게시판 관리]는 리포트 에이전트 머리줄이 맡는다(2026-12-04) / the title block and [Board management] live in the Report Agent header
     return '<div id="ai365BdNotices">' + noticeHtml() + '</div>'
-      + '<nav class="ai365-bd-hubcards" aria-label="' + E(T('게시판')) + '">' + cards.map(function (c) {
+      + '<nav class="ai365-bd-hubcards" aria-label="' + E(T('게시판')) + '">'
+      // 맨 왼쪽 = 리포트 에이전트(2026-12-04 사용자 지시): 누르면 빈 대시보드 작업 화면을 바로 연다 / leftmost Report Agent card opens a blank dashboard workspace right away
+      + '<button type="button" class="ai365-bd-hubcard" data-bd-newdash><span class="ic">' + IC_HUB_REPORT + '</span><span class="tx"><b>' + T('리포트 에이전트') + '</b><span>' + T('새 대시보드를 만들고 대화로 데이터를 분석합니다.') + '</span></span></button>'
+      + cards.map(function (c) {
         return '<button type="button" class="ai365-bd-hubcard" data-bd-go="' + c[0] + '"><span class="ic">' + c[1] + '</span><span class="tx"><b>' + T(c[2]) + '</b><span>' + T(c[3]) + '</span></span></button>';
       }).join('') + '</nav>'
       + '<section class="ai365-bd-recent" aria-labelledby="ai365BdRecentH"><h2 id="ai365BdRecentH">' + T('내가 최근 추가한 항목') + '</h2><div id="ai365BdRecent">' + recentHtml() + '</div></section>';
@@ -14654,6 +14660,10 @@ function ai365DangerConfirm(opts) {
     if (e.target.closest('[data-bd-admin]')) { if (!canAdmin()) return; B.admin = true; B.sel = null; B.detail = null; render(); scrollTop(); return; }
     if (e.target.closest('[data-bd-adminback]')) { B.admin = false; if (window.AI365_boardAdmin) window.AI365_boardAdmin.close(); B.page = 'hub'; B.recent = null; render(); load(); return; }
     if (e.target.closest('[data-bd-tpladd]')) { if (window.AI365_boardAdmin) window.AI365_boardAdmin.openNew(); return; }
+    if (e.target.closest('[data-bd-newdash]')) {   // 리포트 에이전트 카드: 빈 대시보드를 위에 띄우고, 닫으면 최근 항목을 다시 읽는다 / opens a blank dashboard on top; closing reloads the recent items
+      if (window.AI365_reportDash) window.AI365_reportDash.open({ blank: true, host: 'overlay', onClose: function () { if (isOpen() && B.page === 'hub') { B.recent = null; render(); load(); } } });
+      return;
+    }
     if ((t = e.target.closest('[data-bd-go]'))) {
       const go = t.dataset.bdGo;
       if (go === 'hub') goHub(); else if (LIST_META[go]) goList(go, t.hasAttribute('data-bd-gid') ? t.dataset.bdGid : undefined);
@@ -16205,6 +16215,15 @@ body.ai365-gwset-on .hdr-fixed{display:none;}
    opens the in-app view #viewAgentPlat embedding /agent-platform (a clickable mock-up of the reference AI365 Agent Platform in our design).
    The row decides permission and clicks by button index, so the button is appended and its click handled here. Its lock follows the
    Automation icon (p_auto) until the two-level user/admin permission is designed. The iframe src is set on first open.
+   2026-12-04 사용자 결정: 앱 안에서는 /agent-platform?embed=1 로 연다(플랫폼이 자체 경로 줄 · [홈]을 숨김). 경로는 하나로 합친다:
+   플랫폼이 렌더마다 {type:'ai365-ap-crumbs', items:[{label, hash}]} 를 보내면(이 iframe · 같은 원점만 받음) 머리줄에 앱 Breadcrumb 모양
+   ‹(앱 홈) AI Agent(플랫폼 #home) › 플랫폼 경로 … 데모 로 그리고, 누르면 {type:'ai365-ap-go', hash} 를 iframe 에 보낸다('#' 주소만).
+   이 화면에 들어오면 사이드바(#sidebar)를 접고, 나갈 때는 들어오기 전에 펼쳐져 있었고 그사이 사용자가 펼치지 않았을 때만 다시 편다.
+   User decisions 2026-12-04: in the app the page opens as /agent-platform?embed=1 (the platform hides its own trail and [Home]). The
+   trail is unified: on every render the platform posts {type:'ai365-ap-crumbs', items:[{label, hash}]} (accepted from this iframe and the
+   same origin only), drawn in the header like the app Breadcrumb as ‹ (app home) AI Agent (platform #home) › platform crumbs … Demo;
+   a click posts {type:'ai365-ap-go', hash} to the iframe ('#' hashes only). Entering the view collapses #sidebar; leaving expands it
+   again only if it was expanded before entering and the user did not expand it meanwhile.
 ===================================================================== */
 (function ai365AgentPlatform() {
   const VIEW = 'agentplat';
@@ -16230,33 +16249,95 @@ body.ai365-gwset-on .hdr-fixed{display:none;}
     if (auto && window.MutationObserver) new MutationObserver(syncLock).observe(auto, { attributes: true, attributeFilter: ['class'] });
     syncLock();
   }
+  const IC_BACK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>';
+  const IC_SEP = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>';
+  function frame() { return document.querySelector('#viewAgentPlat .ai365-ap-frame'); }
+  // 경로 줄(앱 Breadcrumb 모양): ‹ AI Agent › 플랫폼 경로 …, 마지막 = 지금 화면. 플랫폼 이름표는 플랫폼 글 그대로(번역 걷기에서 뺌)
+  // The trail (app Breadcrumb look): ‹ AI Agent › platform crumbs …, the last one is the current page; platform labels stay as sent (skipped by the i18n walk)
+  let apItems = [], apPainted = '';
+  function paintCrumbs() {
+    const nav = document.querySelector('#viewAgentPlat .ai365-ap-crumbs');
+    if (!nav) return;
+    const lang = (typeof ai365CurrentLang === 'function') ? ai365CurrentLang() : 'ko', key = lang + '|' + JSON.stringify(apItems);
+    if (key === apPainted) return;   // 같은 경로면 그대로(포커스 유지) / unchanged trail: leave it (keeps focus)
+    apPainted = key;
+    const T = function (s) { return (typeof ai365T === 'function') ? ai365T(s) : s; };
+    const all = [{ label: 'AI Agent', hash: '#home' }].concat(apItems);
+    let h = '<button type="button" class="ai365-ap-back" data-ap-back aria-label="' + ai365Esc(T('홈으로')) + '" title="' + ai365Esc(T('홈으로')) + '">' + IC_BACK + '</button>';
+    all.forEach(function (it, i) {
+      if (i) h += '<span class="sep" aria-hidden="true">' + IC_SEP + '</span>';
+      const lb = ai365Esc(it.label);
+      if (i === all.length - 1) h += '<span class="cur" aria-current="page" data-i18n-skip>' + lb + '</span>';
+      else if (it.hash) h += '<button type="button" class="lk" data-ap-go="' + ai365Esc(it.hash) + '" data-i18n-skip>' + lb + '</button>';
+      else h += '<span class="tx" data-i18n-skip>' + lb + '</span>';
+    });
+    nav.innerHTML = h;
+    nav.setAttribute('aria-label', T('위치'));
+    const tag = document.querySelector('#viewAgentPlat .ai365-ap-tag');
+    if (tag) tag.textContent = T('데모');
+  }
+  // 사이드바: 들어오면 접고, 나갈 때는 '들어오기 전에 펼쳐져 있었고 그사이 사용자가 펼치지 않았을 때'만 다시 편다
+  // Sidebar: collapse on entering; on leaving, expand again only if it was expanded before entering and the user did not expand it meanwhile
+  let sbMemo = null, sbWatching = false;   // sbMemo = { restore, touched } 이 화면에 있는 동안 / while this view is on screen
+  function sbWatch(sb) {
+    if (sbWatching || !window.MutationObserver) return;
+    sbWatching = true;
+    new MutationObserver(function () { if (sbMemo && !sb.classList.contains('collapsed')) sbMemo.touched = true; }).observe(sb, { attributes: true, attributeFilter: ['class'] });
+  }
+  function sbEnter() {
+    const sb = document.getElementById('sidebar');
+    if (!sb) return;
+    sbWatch(sb);
+    const wasOpen = !sb.classList.contains('collapsed');
+    sbMemo = { restore: wasOpen, touched: false };
+    if (wasOpen) sb.classList.add('collapsed');
+  }
+  function sbLeave() {
+    const sb = document.getElementById('sidebar'), m = sbMemo;
+    sbMemo = null;
+    if (sb && m && m.restore && !m.touched && sb.classList.contains('collapsed')) sb.classList.remove('collapsed');
+  }
   function ensureView() {
     if (document.getElementById('viewAgentPlat')) return;
     const v = document.createElement('div');
     v.className = 'view'; v.id = 'viewAgentPlat';
-    v.innerHTML = '<div class="sub-header ai365-ap-head"><button type="button" class="ai365-ap-back" data-ap-back aria-label="홈으로" title="홈으로">' +
-      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>' +
-      '<span class="ai365-ap-title" data-i18n-skip>AI Agent</span><span class="ai365-ap-tag">데모</span></div>' +
+    v.innerHTML = '<div class="sub-header ai365-ap-head"><nav class="ai365-ap-crumbs"></nav><span class="ai365-ap-tag"></span></div>' +
       '<div class="ai365-ap-body"><iframe class="ai365-ap-frame" title="AI Agent 플랫폼"></iframe></div>';
     const chat = document.getElementById('viewChat'), main = document.querySelector('main.main');
     if (chat && chat.parentNode) chat.parentNode.insertBefore(v, chat); else if (main) main.appendChild(v);
+    apPainted = '';
+    paintCrumbs();   // 첫 경로 = ‹ AI Agent / the first trail
   }
   function open() {
     ensureView();
-    const f = document.querySelector('#viewAgentPlat .ai365-ap-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', '/agent-platform');
+    const f = frame();
+    if (f && !f.getAttribute('src')) f.setAttribute('src', '/agent-platform?embed=1');   // embed=1: 플랫폼이 자체 경로 줄 · [홈]을 숨긴다 / the platform hides its own trail and [Home]
     if (typeof window.showView === 'function') window.showView(VIEW);
   }
   if (typeof window.showView === 'function') {   // 'agentplat' = 이 화면, 다른 뷰로 가면 숨김 / this view, hidden on any other view
     const prev = window.showView;
     window.showView = function (name) {
+      const v0 = document.getElementById('viewAgentPlat'), was = !!(v0 && v0.classList.contains('active'));   // 목업 showView 가 손대기 전에 / before the mockup's showView touches it
       const r = prev.apply(this, arguments);
       ensureView();
-      const v = document.getElementById('viewAgentPlat');
-      if (v) v.classList.toggle('active', name === VIEW);
+      const v = document.getElementById('viewAgentPlat'), on = name === VIEW;
+      if (v) v.classList.toggle('active', on);
+      if (on && !was) sbEnter(); else if (!on && was) sbLeave();
       return r;
     };
   }
+  // 플랫폼이 렌더마다 보내는 경로: 이 iframe · 같은 원점만, 이름표 80자 · 8개까지, 주소는 '#'로 시작하는 것만
+  // The trail the platform posts on every render: this iframe and the same origin only, labels up to 80 characters and 8 items, '#' hashes only
+  window.addEventListener('message', function (ev) {
+    const f = frame();
+    if (!f || ev.source !== f.contentWindow || ev.origin !== location.origin) return;
+    const d = ev.data;
+    if (!d || d.type !== 'ai365-ap-crumbs' || !Array.isArray(d.items)) return;
+    apItems = d.items.slice(0, 8).map(function (it) {
+      return { label: String((it && it.label) || '').slice(0, 80), hash: (it && typeof it.hash === 'string' && /^#/.test(it.hash)) ? it.hash.slice(0, 300) : '' };
+    }).filter(function (it) { return it.label; });
+    paintCrumbs();
+  });
   // 빠른 실행 클릭(캡처 단계): 다른 빠른 실행 처리기는 이 버튼을 모르므로 여기서 받고 멈춘다 / the other quick-action handlers do not know this button
   document.addEventListener('click', function (e) {
     const b = e.target.closest && e.target.closest('#viewHome .quick-action[data-qa="agentplat"]');
@@ -16266,17 +16347,35 @@ body.ai365-gwset-on .hdr-fixed{display:none;}
       open();
       return;
     }
-    if (e.target.closest && e.target.closest('[data-ap-back]')) { e.preventDefault(); if (typeof window.showView === 'function') window.showView('home'); }
+    if (e.target.closest && e.target.closest('[data-ap-back]')) { e.preventDefault(); if (typeof window.showView === 'function') window.showView('home'); return; }
+    // 경로 누르기 → 플랫폼 iframe 에 그 '#' 주소(같은 원점에만) / a crumb click sends its '#' hash to the platform frame (same origin only)
+    const g = e.target.closest && e.target.closest('#viewAgentPlat [data-ap-go]');
+    if (g) {
+      e.preventDefault();
+      const f = frame(), hash = g.getAttribute('data-ap-go') || '';
+      if (f && f.contentWindow && /^#/.test(hash)) f.contentWindow.postMessage({ type: 'ai365-ap-go', hash: hash }, location.origin);
+      return;
+    }
+    // 언어 토글 뒤 고정 글(홈으로 · 데모 · 위치)을 지금 언어로 다시 / after the language toggle, repaint the fixed labels in the new language
+    const path = (typeof e.composedPath === 'function') ? e.composedPath() : [];
+    if (path.some(function (n) { return n && n.id === 'ai365-lang-toggle'; })) setTimeout(paintCrumbs, 0);
   }, true);
   const st = document.createElement('style');
   st.textContent = [
     '#viewAgentPlat{flex-direction:column;min-height:0;}',
-    '#viewAgentPlat .ai365-ap-head{display:flex;align-items:center;gap:8px;padding:0 16px;}',
-    '#viewAgentPlat .ai365-ap-back{width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:var(--ds-radius-button,8px);background:transparent;color:var(--ds-fg-2,#3E424B);cursor:pointer;}',
-    '#viewAgentPlat .ai365-ap-back:hover{background:var(--ds-bg-1-hover,#F6F8FD);}',
-    '#viewAgentPlat .ai365-ap-back:focus-visible{outline:2px solid var(--ds-brand-bg,#4450CE);outline-offset:1px;}',
-    '#viewAgentPlat .ai365-ap-title{font-size:16px;line-height:24px;font-weight:600;color:var(--ds-fg-1,#21242C);}',
-    '#viewAgentPlat .ai365-ap-tag{padding:0 8px;border-radius:9999px;background:var(--ds-bg-4,#EFF2FA);font-size:12px;line-height:20px;color:var(--ds-fg-3,#5D616A);}',
+    // 머리줄 = Dev Breadcrumb(60 · 안쪽 10 · 오른쪽 120 은 고정 묶음 자리 · 14/20 #3E424B · 첫 ‹ 20 + 안쪽 6 · 사이 › 16 · 지금 화면 600) / the header as the Dev Breadcrumb
+    '#viewAgentPlat .ai365-ap-head{display:flex;align-items:center;gap:8px;height:60px;box-sizing:border-box;padding:10px 120px 10px 10px;min-width:0;}',
+    '#viewAgentPlat .ai365-ap-crumbs{display:flex;align-items:center;gap:2px;min-width:0;font-size:14px;line-height:20px;color:#3E424B;}',
+    '#viewAgentPlat .ai365-ap-back{width:32px;height:32px;flex-shrink:0;display:grid;place-items:center;padding:0;border:0;border-radius:var(--ds-radius-button,8px);background:transparent;color:#3E424B;cursor:pointer;}',
+    '#viewAgentPlat .ai365-ap-back svg{width:20px;height:20px;}',
+    '#viewAgentPlat .ai365-ap-back:hover,#viewAgentPlat .ai365-ap-crumbs .lk:hover{background:var(--ds-bg-1-hover,#F6F8FD);}',
+    '#viewAgentPlat .ai365-ap-back:focus-visible,#viewAgentPlat .ai365-ap-crumbs .lk:focus-visible{outline:2px solid var(--ds-brand-bg,#4450CE);outline-offset:1px;}',
+    '#viewAgentPlat .ai365-ap-crumbs .lk{border:0;background:none;padding:6px;border-radius:8px;font:inherit;color:#3E424B;cursor:pointer;white-space:nowrap;}',
+    '#viewAgentPlat .ai365-ap-crumbs .tx{padding:6px;white-space:nowrap;}',
+    '#viewAgentPlat .ai365-ap-crumbs .sep{display:flex;flex-shrink:0;color:#3E424B;}',
+    '#viewAgentPlat .ai365-ap-crumbs .sep svg{width:16px;height:16px;}',
+    '#viewAgentPlat .ai365-ap-crumbs .cur{padding:6px;font-weight:600;color:#3E424B;min-width:0;max-width:min(560px,50vw);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '#viewAgentPlat .ai365-ap-tag{flex-shrink:0;padding:0 8px;border-radius:9999px;background:var(--ds-bg-4,#EFF2FA);font-size:12px;line-height:20px;color:var(--ds-fg-3,#5D616A);white-space:nowrap;}',
     '#viewAgentPlat .ai365-ap-body{flex:1;min-height:0;display:flex;}',
     '#viewAgentPlat .ai365-ap-frame{flex:1;width:100%;min-height:0;border:0;background:#fff;}',
   ].join('\n');

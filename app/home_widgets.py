@@ -1,7 +1,7 @@
 """홈 대시보드 배치 · 사용자가 만든 위젯 저장소(2026-11-13 1단계, 2026-11-16 위젯 에이전트 — 계약 = docs/widget-agent.md).
 
 홈(/home) 그룹웨어 대시보드의 배치(레이아웃 3종 · 세 열)와 사람마다 만든 위젯(정의 spec + 표시 모델 model)을 SQLite 에
-둔다(db._conn 을 호출 시점에 쓴다: 테스트가 임시 DB 로 바꿔 끼운다). 기본 위젯 10개는 저장하지 않는 상수이고 지울 수 없다.
+둔다(db._conn 을 호출 시점에 쓴다: 테스트가 임시 DB 로 바꿔 끼운다). 기본 위젯 8개는 저장하지 않는 상수이고 지울 수 없다.
 만든 위젯은 만든 사람(owner = acting_user_id, 빈 문자열 = 데모 기본 사용자)만 쓴다.
 만든 위젯의 정의는 리포트 에이전트 대시보드의 작은 판이다(데이터 0~1 · 차트 0~1 · KPI 카드 0~4 · 테마 · 인사이트 틀). 숫자는
 리포트 에이전트의 계산(report_dash.compute · kpi_value)이 정하고 화면은 그리기만 한다(AI 가 숫자를 지어 넣지 않는다).
@@ -13,7 +13,7 @@ ConfigError, 값이 범위를 넘으면 조용히 맞춘다.
 Home dashboard layout and user-made widgets store (phase 1 on 2026-11-13, the widget agent on 2026-11-16; contract =
 docs/widget-agent.md). Keeps the layout of the home (/home) groupware dashboard (three layouts, three columns) and each
 person's made widgets (definition spec plus display model) in SQLite, using db._conn at call time (tests swap it for a
-temp DB). The ten built-in widgets are constants, never stored and never deletable. A made widget belongs to its maker
+temp DB). The eight built-in widgets are constants, never stored and never deletable. A made widget belongs to its maker
 only (owner = acting_user_id; the empty string is the demo default user).
 A made widget's definition is a small board of the report agent's dashboard (0..1 data, 0..1 chart, 0..4 KPI cards, a
 theme and an insight template). The report agent's math (report_dash.compute / kpi_value) settles the numbers and the
@@ -38,9 +38,12 @@ from app import db, kst, report_dash as rd
 # 상수 / constants
 # ────────────────────────────────────────────────────────
 
-# 기본 위젯 10개(지금 홈 파일의 위젯, 문서 3절 순서 + 2026-12-01 전자결재). wx 는 실제 제품의 LOCKED_WIDGETS 처럼 ✕ 가 없다(locked).
-# The ten built-in widgets (the home file's widgets today, in the order of section 3). wx has no ✕, like the real
-# product's LOCKED_WIDGETS (locked).
+# 기본 위젯 8개(지금 홈 파일의 위젯, 문서 3절 순서 + 2026-12-01 전자결재). wx 는 실제 제품의 LOCKED_WIDGETS 처럼 ✕ 가 없다(locked).
+# 근태관리(att) · 그룹웨어 게시판(gwb)은 2026-12-04 사용자 지시로 없앴다: 그 키가 든 저장본은 읽을 때 모르는 키로 빠지고(normalize_config)
+# 빈 곳은 위로 당겨진다(settle), 저장할 때도 조용히 빠진다.
+# The eight built-in widgets (the home file's widgets today, in the order of section 3). wx has no ✕, like the real
+# product's LOCKED_WIDGETS (locked). Attendance (att) and the groupware board (gwb) went on 2026-12-04 (user request): a saved
+# layout holding them drops them as unknown keys on read (normalize_config) and closes the gaps (settle); a save drops them quietly.
 BUILTIN: list[dict] = [
     {"key": "wx", "name": "오늘의 날씨", "locked": True},
     {"key": "cal", "name": "일정", "locked": False},
@@ -48,18 +51,18 @@ BUILTIN: list[dict] = [
     {"key": "ask", "name": "AI 질문", "locked": False},
     {"key": "sc", "name": "바로가기", "locked": False},
     {"key": "coll", "name": "컬렉션", "locked": False},
-    {"key": "att", "name": "근태관리", "locked": False},
     {"key": "org", "name": "조직도", "locked": False},
-    {"key": "gwb", "name": "그룹웨어 게시판", "locked": False},
     # 전자결재(2026-12-01 사용자 지시 "전자결재 탭과는 상관없이 그룹웨어 에이전트에 전자결재 위젯이 기본형으로"): 건수 4칸 + 결재할 문서 5건
     # e-Approval (2026-12-01 user request: a built-in e-Approval widget, apart from the e-Approval tab): four counts and five documents to approve
     {"key": "eap", "name": "전자결재", "locked": False},
 ]
 BUILTIN_KEYS: tuple[str, ...] = tuple(w["key"] for w in BUILTIN)
 # 처음 9개(2026-11-17 격자 저장본이 알던 기본 위젯). 저장본에 'known' 이 없으면 이 목록만 안다고 본다 — 그 뒤에 생긴 기본 위젯은
-# 한 번 빈 자리에 놓인다(새로 저장하면 known 이 지금 목록이 되어, 서랍으로 치운 위젯이 다시 나오지 않는다)
+# 한 번 빈 자리에 놓인다(새로 저장하면 known 이 지금 목록이 되어, 서랍으로 치운 위젯이 다시 나오지 않는다). 옛 저장본이 알던 목록의 기록이라
+# 2026-12-04 에 없앤 att · gwb 도 그대로 둔다 — 자동 배치는 지금 BUILTIN 만 보므로 없앤 키는 다시 놓이지 않는다
 # The first nine (what layouts saved since 2026-11-17 knew). A saved layout without 'known' is taken to know only these, so a built-in
-# added later is placed once on a free spot (the next save records the current list, so a widget moved to the drawer stays there)
+# added later is placed once on a free spot (the next save records the current list, so a widget moved to the drawer stays there).
+# A record of what old layouts knew, so att and gwb (gone on 2026-12-04) stay listed; placing goes over BUILTIN only, so they never return
 BUILTIN_V1: tuple[str, ...] = ("wx", "cal", "tok", "ask", "sc", "coll", "att", "org", "gwb")
 
 # 레이아웃 = 세 열의 너비 비율(실제 제품과 같다) / layouts = width ratios of the three columns (same as the real product)
@@ -71,7 +74,7 @@ LAYOUT_OPTIONS: list[dict] = [
 LAYOUT_VALUES: tuple[str, ...] = tuple(o["value"] for o in LAYOUT_OPTIONS)
 DEFAULT_LAYOUT = "1:1:1"
 COLUMN_COUNT = 3
-DEFAULT_COLUMNS: tuple[tuple[str, ...], ...] = (("wx", "cal", "tok"), ("ask", "sc", "coll", "att"), ("org", "gwb"))
+DEFAULT_COLUMNS: tuple[tuple[str, ...], ...] = (("wx", "cal", "tok"), ("ask", "sc", "coll"), ("org", "eap"))   # = DEFAULT_ITEMS 의 열 / its columns
 
 # 4단계(2026-11-17) 격자: 가로 3칸(열 너비 = 기본 비율), 세로 1칸 = 240px(화면 쪽 값). 위젯 크기 = (처음 가로, 처음 세로, 최소 가로,
 # 최대 가로, 최소 세로, 최대 세로) — 2026-11-17 실측(1600px 화면, 열 413px)으로 정했다: 날씨 219 · 일정 401 · 토큰 212 · AI 질문 183 ·
@@ -87,17 +90,19 @@ SIZES: dict[str, tuple[int, int, int, int, int, int]] = {
     "ask": (1, 1, 1, 3, 1, 1),
     "sc": (1, 1, 1, 3, 1, 2),
     "coll": (1, 1, 1, 2, 1, 3),
-    "att": (1, 1, 1, 2, 1, 1),
     "org": (1, 2, 1, 3, 2, 3),
-    "gwb": (1, 2, 1, 3, 1, 3),
     "eap": (1, 2, 1, 2, 1, 3),    # 전자결재: 건수 4칸 + 5건(세로 1칸이면 위 몇 건만) / counts and five documents (one row shows the first few)
 }
 CUSTOM_LIMITS = (1, 3, 1, 3)   # 만든 위젯: 가로 1~3 · 세로 1~3 / made widgets
-# 처음 배치 = 지금 홈과 같은 순서, 세 열 모두 4칸에서 끝난다 / the default grid: today's order, every column ends at row 4
+# 처음 배치 = 지금 홈과 같은 순서, 위젯마다 처음 크기로 열마다 빈칸 없이 쌓는다. 2026-12-04 근태 · 게시판을 빼고 전자결재를 조직도 바로 아래로
+# 당겼다: 왼쪽 = 날씨 · 일정 · 토큰(4칸), 가운데 = AI 질문 · 바로가기 · 컬렉션(3칸), 오른쪽 = 조직도 · 전자결재(4칸)
+# the default grid: today's order, each widget at its default size, stacked with no gaps per column. On 2026-12-04 attendance and the
+# board went and e-Approval moved up under the org chart: left = weather, schedule, tokens (4 rows), middle = AI ask, shortcuts,
+# collections (3 rows), right = org chart, e-Approval (4 rows)
 DEFAULT_ITEMS: tuple[tuple[str, int, int, int, int], ...] = (
     ("wx", 0, 0, 1, 1), ("cal", 0, 1, 1, 2), ("tok", 0, 3, 1, 1),
-    ("ask", 1, 0, 1, 1), ("sc", 1, 1, 1, 1), ("coll", 1, 2, 1, 1), ("att", 1, 3, 1, 1),
-    ("org", 2, 0, 1, 2), ("gwb", 2, 2, 1, 2), ("eap", 2, 4, 1, 2))
+    ("ask", 1, 0, 1, 1), ("sc", 1, 1, 1, 1), ("coll", 1, 2, 1, 1),
+    ("org", 2, 0, 1, 2), ("eap", 2, 2, 1, 2))
 
 MAX_WIDGETS = 30                     # 한 사람이 만들 수 있는 위젯 수 / made widgets per owner
 SPEC_VERSION = 2                     # 2026-11-16 리포트 에이전트 모양(1단계의 보기 6종은 없어졌다) / the report agent's shape (phase 1's six views are gone)
@@ -441,7 +446,7 @@ def place_new_builtins(items: list[dict], known: set[str], sizes: dict) -> list[
 
 
 def _sizes(conn, owner: str) -> dict:
-    """아는 위젯의 크기 = 기본 10개 + 내 위젯(모델로 처음 크기) / sizes of the known widgets: the built-ins plus mine"""
+    """아는 위젯의 크기 = 기본 8개 + 내 위젯(모델로 처음 크기) / sizes of the known widgets: the built-ins plus mine"""
     out = {k: size_of(k) for k in BUILTIN_KEYS}
     for r in conn.execute("SELECT id, model FROM home_widgets WHERE owner = ?", (owner,)):
         out[r["id"]] = size_of(r["id"], _loads(r["model"], {}))
@@ -450,10 +455,10 @@ def _sizes(conn, owner: str) -> dict:
 
 def get_dashboard(owner: str) -> dict:
     """{layout_options, config, widgets}. config = 저장된 배치(읽기 정규화, 옛 세 열 형식도 격자로) + saved, 저장본이 없으면 처음 배치 +
-    saved False. widgets = 기본 10개(BUILTIN 순서) + 내 위젯(created_at 오름차순, 정의 spec 은 빼고 모델만) — 위젯마다 size(처음 크기 ·
+    saved False. widgets = 기본 8개(BUILTIN 순서) + 내 위젯(created_at 오름차순, 정의 spec 은 빼고 모델만) — 위젯마다 size(처음 크기 ·
     최소 · 최대)를 싣는다. 배치에 없는 위젯이 안 쓰는 위젯(서랍)이다.
     {layout_options, config, widgets}. config = the saved layout (lenient; the older columns shape becomes a grid) plus saved,
-    or the default plus saved False. widgets = the ten built-ins plus my widgets (the model without the spec), each with its
+    or the default plus saved False. widgets = the eight built-ins plus my widgets (the model without the spec), each with its
     size (default, minimum, maximum). A widget not placed is unused (in the drawer)."""
     owner = _own(owner)
     with db._conn() as conn:  # noqa: SLF001

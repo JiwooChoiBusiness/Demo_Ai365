@@ -37,13 +37,12 @@
   [hidden]{display:none !important}
   svg{flex-shrink:0}
 
-  /* 셸: 본문 + 오른쪽 안쪽 메뉴(앱의 채팅 목록이 왼쪽에 있어 메뉴는 오른쪽) / shell: main column + inner nav on the right (the host app's chat list sits on the left) */
+  /* 셸: 본문 + 오른쪽 안쪽 메뉴(앱의 채팅 목록이 왼쪽에 있어 메뉴는 오른쪽). 메뉴 맨 위 '대화' 묶음 때문에 홈에서도 메뉴를 보인다(2026-12-04)
+     shell: main column + inner nav on the right (the host app's chat list sits on the left); the nav shows on the home too for its '대화' group (2026-12-04) */
   .app{display:flex;height:100vh;min-height:0}
   .skip{position:fixed;top:8px;right:8px;z-index:120;height:36px;padding:0 14px;border:0;border-radius:8px;background:var(--brand);color:#fff;font-weight:600;cursor:pointer;transform:translateY(-160%)}
   .skip:focus{transform:none}
-  html.at-home .skip{display:none}
   .inav{width:240px;flex:0 0 240px;background:var(--bg3);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow-y:auto;padding:0 12px 16px}
-  html.at-home .inav{display:none}
   .inav-head{height:60px;flex-shrink:0;display:flex;align-items:center;padding:0 8px;font-weight:700}
   .inav-label{font-size:12px;line-height:16px;color:var(--fg4);padding:16px 8px 6px}
   .inav-item{display:flex;align-items:center;gap:8px;width:100%;height:40px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--fg2);cursor:pointer;text-align:left}
@@ -52,6 +51,13 @@
   .inav-item[aria-current=page]{background:var(--bg-sel);color:var(--fg1);font-weight:600}
   .inav-item[aria-current=page] svg{color:var(--brand)}
   .inav-foot{margin-top:auto;padding:16px 8px 0;font-size:12px;line-height:16px;color:var(--fg4)}
+  /* '대화' 묶음: 제목은 한 줄로 줄이고, 없으면 짧은 안내 / the '대화' group: one-line titles, a short note when empty */
+  .inav-item .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .inav-empty{padding:2px 8px 6px;font-size:12px;line-height:16px;color:var(--fg4)}
+  /* 임베드 때 보기 역할(데모)은 메뉴 맨 아래 / in the embedded mode the demo role select sits at the bottom of the nav */
+  .inav-role{display:flex;flex-direction:column;gap:8px}
+  .inav-role .fld{font-size:12px;line-height:16px;color:var(--fg4)}
+  .inav-role select.in{width:100%;background-color:#fff;border-color:var(--line)}
   .main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
   .top{height:60px;flex:0 0 60px;display:flex;align-items:center;gap:12px;padding:0 24px}
   .crumbs{display:flex;align-items:center;gap:2px;flex:1;min-width:0;color:var(--fg3);white-space:nowrap;overflow:hidden}
@@ -61,6 +67,9 @@
   .crumbs [aria-current]{color:var(--fg1);font-weight:600;padding:4px 6px;overflow:hidden;text-overflow:ellipsis}
   .top-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
   .viewas{display:flex;align-items:center;gap:6px;color:var(--fg3);font-size:12px}
+  /* 앱 안 임베드(?embed=1, 2026-12-04): 경로 · [홈]은 앱 머리줄이 맡아 자체 머리줄을 숨긴다. 좁은 화면은 메뉴가 없어 보기 역할 칸만 남긴다
+     embedded in the app (?embed=1): the app header carries the trail and the way home, so the own top bar hides; narrow screens have no nav, so only the role select stays */
+  html.embed .top{display:none}
   .scroll{position:relative;flex:1;overflow-y:auto;min-height:0}   /* 안쪽의 .sr(절대 위치)이 문서를 늘리지 않게 / keeps absolutely positioned .sr text from stretching the document */
   .page{padding:4px 32px 48px}
   html.at-home .page{padding:0;height:100%}
@@ -189,11 +198,18 @@
   /* 홈 / home */
   .home{max-width:800px;margin:0 auto;padding:40px 24px 32px;display:flex;flex-direction:column;min-height:100%}
   .hero{margin:auto 0 28px;text-align:center}
-  .home.talking .hero{display:none}
   .hero h1{font-size:28px;line-height:36px;font-weight:700}
   .hero p{margin-top:8px;color:var(--fg4);font-size:16px;line-height:22px}
-  .thread{display:flex;flex-direction:column;gap:16px;margin:0 0 16px}
-  .home:not(.talking) .thread{display:none}
+  /* 대화 화면(#chat/<id>, 2026-12-04): 머리줄(제목 · [새 대화])은 위에, 입력창은 아래에 붙고 가운데 스레드(800)만 흐른다. 스크롤은 #scroll 하나
+     the chat screen: a sticky header (title, [New chat]) and a composer pinned to the bottom around a centred 800px thread; #scroll stays the only scroller */
+  html.at-chat .page{padding:0;min-height:100%;display:flex;flex-direction:column}
+  .chat-head{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:12px;height:60px;flex-shrink:0;padding:0 24px;background:#fff;border-bottom:1px solid var(--line)}
+  .chat-head h1{flex:1;min-width:0;font-size:16px;line-height:22px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chat-body{flex:1;width:100%;max-width:848px;margin:0 auto;padding:24px 24px 16px}
+  .chat-foot{position:sticky;bottom:0;z-index:6;flex-shrink:0;background:#fff;padding:8px 24px 20px}
+  .chat-foot-in{max-width:800px;margin:0 auto}
+  .back-chat{margin:8px 0 0 -8px}
+  .thread{display:flex;flex-direction:column;gap:16px}
   .msg-user{align-self:flex-end;max-width:80%;background:var(--bg3);color:var(--fg2);padding:10px 14px;border-radius:12px;white-space:pre-wrap;word-break:break-word}
   .msg-ai{align-self:flex-start;width:100%;max-width:640px;border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:#fff}
   .msg-ai .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
@@ -247,7 +263,6 @@
   .hpill:hover{background:var(--bg3)}
   .hpill svg{color:var(--brand)}
   .examples{margin:24px 0 auto;display:flex;flex-direction:column;align-items:center;gap:8px}
-  .home.talking .examples{margin-bottom:0}
 
   /* 차트 · 지표 / chart and KPI tiles */
   .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
@@ -445,6 +460,7 @@
   @media (max-width:1100px){.grid2,.mail-split,.chk-grid{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.side{grid-template-columns:220px minmax(0,1fr)}}
   @media (max-width:1023px){.ed-layout{grid-template-columns:minmax(0,1fr)}}
   @media (max-width:899px){.inav,.skip{display:none}.nav-sel{display:block}.page{padding:4px 16px 40px}.top{padding:0 16px}.viewas span{display:none}.side{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:minmax(0,1fr)}.search .in{width:180px}}
+  @media (max-width:899px){html.embed .top{display:flex}html.embed .crumbs{visibility:hidden}html.embed #homeBtn{display:none !important}}
   @media (max-width:640px){.fgrid,.fstep-row,.bind{grid-template-columns:minmax(0,1fr)}}
   /* 4 화면 · 코딩 에이전트 작업 공간(2026-12-03) / section 4: the coding-agent workspace */
   .sa{display:flex;flex-direction:column;min-height:0}
@@ -504,6 +520,11 @@
   .run-frame{display:block;width:100%;height:360px;border:0;background:#fff}
   .run-err:not(:empty){margin-top:8px}
 </style>
+<script>
+/* 앱 안 임베드 표시(?embed=1 이고 같은 원점의 부모 창 안일 때만)를 첫 그리기 전에 단다(자체 머리줄이 잠깐 보이지 않게)
+   mark the embedded mode (?embed=1 inside a same-origin parent only) before the first paint, so the own top bar never flashes */
+(function(){try{if(new URLSearchParams(location.search).get('embed')==='1'&&window.parent!==window&&window.parent.location.origin===location.origin)document.documentElement.classList.add('embed');}catch(e){}})();
+</script>
 </head>
 <body>
 <button type="button" class="skip" data-act="skip">메뉴로 건너뛰기</button>
@@ -915,7 +936,8 @@ const S={
       order:{customer:'서진모듈',po:'',lines:[['NAND 평가 보드','','']]},missing:'수량 누락'}
   ],
   days:[['11/27','금',96,301],['11/28','토',22,64],['11/29','일',18,51],['11/30','월',110,342],['12/1','화',117,355],['12/2','수',108,331],['12/3','목',124,386]],
-  home:{msgs:[],pending:null,busy:false},
+  home:{draft:'',scope:''},   // 홈 입력창 글 · 열린 범위 목록(대화 화면과 같이 씀) / the home composer draft and the open scope list (shared with the chat screen)
+  chats:[],                   // 대화 {id, title, at, msgs, pending, busy, draft} (2026-12-04) / conversations
   ui:{agentQ:'',agentGroup:'',runnable:false,permSel:'inventory.read',pick:false,apiDrafts:{},agDrafts:{},focusAfter:'',secHash:'',
     userSel:'u1',userQ:'',userTab:'role',sim:null,f:{},open:{},mail:'m1',mailState:{},pvMode:'pc',pvVer:{}}
 };
@@ -946,7 +968,9 @@ const ICONS={
   search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',mail:'M3 6h18v12H3zM3 7l9 6 9-6',monitor:'M3 4h18v12H3zM8 20h8M12 16v4',phone:'M7 2h10v20H7zM11 18h2',
   note:'M6 3h12v18l-6-4-6 4V3Z',bolt:'M13 2 4 14h7l-1 8 9-12h-7l1-8Z',sliders:'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
   info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5M12 8h.01',back:'M19 12H5M11 6l-6 6 6 6',
-  down:'M12 5v14M6 13l6 6 6-6',trash:'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
+  down:'M12 5v14M6 13l6 6 6-6',trash:'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  chat:'M7.9 20A9 9 0 1 0 4 16.1L2 22Z',
+  chats:'M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1'
 };
 function ic(n,s=18){return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+ICONS[n]+'"/></svg>';}
 const me=()=>S.people.find(p=>p.id===S.viewer);
@@ -1054,7 +1078,16 @@ const DESC={agents:'행을 고르면 에이전트가 열립니다. 직접 만든
   security:'권한 검사와 API 호출에서 발견된 위험 기록을 확인하고 처리 상태를 남깁니다.',ops:'최근 7일의 AI Agent 실행과 API 호출 결과를 봅니다.',
   runs:'실행별 처리 결과와 각 단계에서 호출한 API를 봅니다.',calls:'서비스별 호출 결과와 호출을 요청한 실행을 봅니다.',
   denied:'실패한 실행과 차단된 호출의 원인을 봅니다.',usage:'AI Agent와 API별 사용량, 모델 토큰과 산정된 비용을 봅니다 (최근 7일).'};
-const ROUTES=['home','agents','agent','dev','apis','api-perm','api-requests','sim','users','security','ops','runs','calls','denied','usage'];
+const ROUTES=['home','chat','chats','agents','agent','dev','apis','api-perm','api-requests','sim','users','security','ops','runs','calls','denied','usage'];
+/* 앱 안 임베드(2026-12-04 사용자 결정, 표시는 <head> 스크립트가 단다): 자체 머리줄을 숨기고 렌더마다 경로를 부모 앱에 보내(ai365-ap-crumbs)
+   앱 머리줄 하나로 합친다. 부모가 경로를 누르면 ai365-ap-go 로 '#' 주소만 받는다. 보기 역할(데모)은 오른쪽 메뉴 맨 아래로 간다.
+   Embedded in the app (user decision 2026-12-04; the <head> script sets the mark): the own top bar hides and every render posts the
+   trail to the parent (ai365-ap-crumbs) so the app header shows one unified trail; crumb clicks come back as ai365-ap-go carrying a
+   '#' hash only. The demo role select moves to the bottom of the inner nav. */
+const EMBED=document.documentElement.classList.contains('embed');
+const ROLE_WHERE=EMBED?'오른쪽 메뉴 맨 아래 [보기 역할]':'위쪽 [보기 역할]';
+const VIEWERS=['u6','u3','u2','u1'];
+function viewAsOpts(){return VIEWERS.map(id=>{const p=person(id);return '<option value="'+id+'"'+(id===S.viewer?' selected':'')+'>'+esc(ROLE_NAMES[p.role]+' · '+p.name)+'</option>';}).join('');}
 /* 메뉴 노출은 이 한 곳에서 정한다(뒤에 사용자별 플랫폼 접근 등급이 붙어도 여기만 바꾼다) / menu visibility is decided here only */
 function canSee(r,p=me()){
   if(['api-perm','users','security','ops','usage'].includes(r))return isAdmin(p);
@@ -1075,14 +1108,19 @@ function parseHash(){
 }
 const enc=encodeURIComponent;
 function go(h){if(location.hash===h)render();else location.hash=h;}
-function renderNav(route){
+function renderNav(route,hh){
   const cur=route==='agent'?'agents':route;let hidden=0,h='<div class="inav-head">에이전트 설정</div>';
+  // 맨 위 '대화': 최근 5개(마지막 메시지 순) + 대화 모두 보기 / the '대화' group on top: the five latest (by last message) + see all
+  const cc=route==='chat'&&hh?hh.id:'',recent=chatsByTime().slice(0,5);
+  h+='<div class="inav-label">대화</div>'+(recent.length?recent.map(c=>'<button type="button" class="inav-item" data-act="go" data-to="'+esc(chatHref(c))+'" title="'+esc(c.title)+'"'+(c.id===cc?' aria-current="page"':'')+'>'+ic('chat')+'<span class="t">'+esc(c.title)+'</span></button>').join(''):'<p class="inav-empty">아직 대화가 없습니다.</p>')+
+    '<button type="button" class="inav-item" data-act="go" data-to="#chats"'+(route==='chats'?' aria-current="page"':'')+'>'+ic('chats')+'<span>대화 모두 보기</span></button>';
   for(const [g,items] of NAV){
     const vis=items.filter(it=>canSee(it[0]));hidden+=items.length-vis.length;
     if(!vis.length)continue;
     h+='<div class="inav-label">'+esc(g)+'</div>'+vis.map(([id,label,icon])=>'<button type="button" class="inav-item" data-act="go" data-to="#'+id+'"'+(id===cur?' aria-current="page"':'')+'>'+ic(icon)+'<span>'+esc(label)+'</span>'+(NAV_BADGE[id]?NAV_BADGE[id]():'')+'</button>').join('');
   }
-  h+='<p class="inav-foot">보기 역할 · '+esc(ROLE_NAMES[me().role])+(hidden?'<br>이 역할에서 숨긴 메뉴 '+hidden+'개':'')+'</p>';
+  h+=EMBED?'<div class="inav-foot inav-role"><label class="fld">보기 역할<select class="in sm" id="viewAsNav" data-chg="viewas">'+viewAsOpts()+'</select></label>'+(hidden?'<span>이 역할에서 숨긴 메뉴 '+hidden+'개</span>':'')+'</div>'
+    :'<p class="inav-foot">보기 역할 · '+esc(ROLE_NAMES[me().role])+(hidden?'<br>이 역할에서 숨긴 메뉴 '+hidden+'개':'')+'</p>';
   $('#inav').innerHTML=h;
 }
 function navSelect(route){
@@ -1095,18 +1133,28 @@ function renderTop(route,h){
   if(route==='agent'){const a=agentOf(h.id);parts.push(['AI Agent 관리','#agents'],['AI Agent 리스트','#agents'],[a?a.name:'에이전트','']);}
   else if(route==='apis'&&(h.id==='edit'||h.id==='new'))parts.push(['API(Service) 관리','#apis'],['API(Service) 리스트','#apis'],[h.id==='new'?'API 등록':(apiOf(h.sub)?.name||'API'),'']);
   else if(route==='dev'&&h.id)parts.push(['AI Agent 관리','#agents'],['AI Agent 개발 및 등록','#dev'],[h.id==='new'?'새 에이전트':(agentOf(h.id)?.name||'에이전트'),'']);
+  else if(route==='chat')parts.push(['대화 목록','#chats'],[chatOf(h.id)?.title||'대화','']);
+  else if(route==='chats')parts.push(['대화 목록','']);
   else if(route!=='home'){const n=navItem(route);const first=NAV.find(x=>x[0]===n.group)[1].find(it=>canSee(it[0]));parts.push([n.group,first?'#'+first[0]:''],[n.label,'']);}
   $('#crumbs').innerHTML=parts.map(([l,to],i)=>{const last=i===parts.length-1;
     return (i?ic('chev',16):'')+(last?'<span aria-current="page">'+esc(l)+'</span>':to?'<button type="button" data-act="go" data-to="'+esc(to)+'">'+esc(l)+'</button>':'<span>'+esc(l)+'</span>');}).join('');
   const hb=$('#homeBtn');hb.hidden=route==='home';hb.innerHTML=ic('home',16)+'홈';
-  $('#viewAs').innerHTML=['u6','u3','u2','u1'].map(id=>{const p=person(id);return '<option value="'+id+'"'+(id===S.viewer?' selected':'')+'>'+esc(ROLE_NAMES[p.role]+' · '+p.name)+'</option>';}).join('');
+  $('#viewAs').innerHTML=viewAsOpts();
+  postCrumbs(parts);
+}
+/* 임베드: 경로를 부모 앱에 보낸다. 맨 앞 '홈'은 앱의 'AI Agent' 가 맡으므로 빼고, 주소는 '#'로 시작하는 것만 싣는다(같은 원점에만 보냄)
+   embedded: post the trail to the app; the leading '홈' is the app's 'AI Agent', hashes must start with '#', and only the same origin receives it */
+function postCrumbs(parts){
+  if(!EMBED)return;
+  const items=parts.slice(1).map(([label,to])=>({label:String(label),hash:/^#/.test(to||'')?to:''}));
+  try{parent.postMessage({type:'ai365-ap-crumbs',items},location.origin);}catch(e){}
 }
 function pageHead(title,desc,right='',extra=''){
   return '<div class="page-head"><div class="grow"><div class="title-row"><h1 tabindex="-1">'+esc(title)+'</h1>'+extra+'</div>'+(desc?'<p class="page-desc">'+esc(desc)+'</p>':'')+'</div>'+right+'</div>';
 }
 function noAccess(route){
   const n=navItem(route);
-  return navSelect(route)+pageHead(n.label,'')+note('이 화면은 '+(SEE_WHO[route]||'고객사 관리자와 플랫폼 운영자')+'만 볼 수 있습니다. 지금 보기 역할은 <b>'+esc(ROLE_NAMES[me().role]+' · '+me().name)+'</b>입니다. 위쪽 [보기 역할]에서 바꿔 보세요.','warn','lock')+
+  return navSelect(route)+pageHead(n.label,'')+note('이 화면은 '+(SEE_WHO[route]||'고객사 관리자와 플랫폼 운영자')+'만 볼 수 있습니다. 지금 보기 역할은 <b>'+esc(ROLE_NAMES[me().role]+' · '+me().name)+'</b>입니다. '+ROLE_WHERE+'에서 바꿔 보세요.','warn','lock')+
     '<div class="actions"><button type="button" class="btn" data-act="go" data-to="#home">홈으로</button></div>';
 }
 /* 다시 그린 뒤 포커스 되살리기 / restore focus after a re-render */
@@ -1131,22 +1179,26 @@ function render(){
   const route=h.route,path=location.hash.split('?')[0]||'#home';
   saveUi();
   document.documentElement.classList.toggle('at-home',route==='home');
+  document.documentElement.classList.toggle('at-chat',route==='chat');
   const fs=focusSel(document.activeElement);
-  renderNav(route);renderTop(route,h);
+  if(lastPath!==null&&lastPath!==path)S.home.scope='';   // 범위 목록은 홈 · 대화 화면이 같이 쓰므로 화면을 옮기면 닫는다 / the scope list is shared by the home and chat screens, so it closes on a screen change
+  renderNav(route,h);renderTop(route,h);
   $('#page').innerHTML=(route!=='home'&&route!=='agent'&&!canSee(route))?noAccess(route):VIEWS[route](h);
   if(AFTER[route])AFTER[route](h);
   if(lastPath!==path){
-    const first=lastPath===null;lastPath=path;S.ui.secHash='';$('#scroll').scrollTop=0;
-    if(!first){const t=$('#page h1');if(t&&route!=='home')t.focus({preventScroll:true});}
+    // 대화는 최근 메시지(맨 아래)부터 열고 입력창에 포커스(답을 기다리는 중이면 제목) / a conversation opens at its latest message, focus on the composer (the title while waiting)
+    const first=lastPath===null,sc=$('#scroll');lastPath=path;S.ui.secHash='';sc.scrollTop=route==='chat'?sc.scrollHeight:0;
+    if(!first){const t=route==='chat'?$('#q:not(:disabled)')||$('#page h1'):$('#page h1');if(t&&route!=='home')t.focus({preventScroll:true});}
   }else if(fs){const el=document.querySelector(fs);if(el)el.focus({preventScroll:true});}
   const sec=h.q.get('sec');
-  if(sec&&S.ui.secHash!==location.hash){S.ui.secHash=location.hash;document.getElementById('sec-'+sec)?.scrollIntoView({block:'start'});}
+  // 칸으로 이동: scrollIntoView 는 부모 앱 문서까지 굴려(임베드 때 앱 화면이 60px 밀림) 이 화면의 #scroll 만 움직인다(.sc 의 scroll-margin 12 그대로)
+  // jump to a section: scrollIntoView also scrolls the parent app document when embedded (the app shifted by 60px), so only #scroll moves (keeping .sc's 12px scroll margin)
+  if(sec&&S.ui.secHash!==location.hash){S.ui.secHash=location.hash;const el=document.getElementById('sec-'+sec),sc=$('#scroll');if(el)sc.scrollTop+=el.getBoundingClientRect().top-sc.getBoundingClientRect().top-12;}
   if(S.ui.focusAfter){const el=document.querySelector(S.ui.focusAfter);S.ui.focusAfter='';if(el)el.focus();}
 }
 const VIEWS={},AFTER={},ACT={},CHG={},INP={};
 /* ===== 홈: 요청을 API · 에이전트에 연결(대본, 네트워크 없음) / home: routes a request to an API or agent (scripted, no network) ===== */
 const EXAMPLES=['현시점 재고 보여 주세요','ORD-1001 수량을 5개로 바꿔줘','@출하 준비 점검 열어 줘'];
-S.home.draft='';S.home.scope='';
 /* 에이전트 허브(2026-12-03 사용자 지시 "홈 채팅이 LLM 채팅처럼 생겼는데 아니라서 이상하다"): 홈은 '내게 허용된 에이전트 · API에 말 거는 입구'다.
    부를 수 있는 대상을 개수로 보여 주고(범위 표시), @로 직접 고르고, 답마다 누가 답했는지 표시한다. 나중에 우리 백엔드 LLM 으로 속만 바꾼다.
    Agent hub (user request 2026-12-03): home is the door to the agents and APIs this user may call. It shows what can be called,
@@ -1170,43 +1222,119 @@ function nearTargets(t){
   return hubTargets().map(x=>{const b=bi(x.name+' '+x.sub);let n=0;q.forEach(g=>{if(b.has(g))n++;});return [n,x];}).filter(r=>r[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,3).map(r=>r[1]);
 }
 function josa(w,a,b){const c=String(w).charCodeAt(String(w).length-1);return w+((c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28)?a:b);}
-function placeholder(){const p=S.home.pending;if(!p)return '에이전트나 API에게 요청하세요 · @로 고르기';if(p.type==='ask'||p.type==='qty')return p.label+' 입력';return '확인 또는 취소';}
-VIEWS.home=()=>{
-  const H=S.home,talking=H.msgs.length>0;
-  return '<div class="home'+(talking?' talking':'')+'">'+
-    '<div class="hero"><h1 tabindex="-1">내 에이전트에게 요청</h1><p>나에게 허용된 에이전트와 API만 부릅니다. @를 입력하면 직접 고를 수 있습니다.</p></div>'+
-    '<div class="thread" role="log" aria-live="polite" aria-label="업무 요청 대화">'+H.msgs.map(msgHtml).join('')+'</div>'+scopeHtml()+
-    '<div class="composer"><div class="menu at-menu" id="atMenu" role="group" aria-label="부를 대상 고르기" hidden></div><label class="sr" for="q">업무 요청</label><textarea id="q" rows="2" maxlength="500" data-inp="q" placeholder="'+esc(placeholder())+'"'+(H.busy?' disabled':'')+'>'+esc(H.draft)+'</textarea>'+
-      '<div class="comp-row"><button type="button" class="icon-btn" data-act="attach" aria-label="파일 첨부">'+ic('plus')+'</button>'+
-      (talking?'<button type="button" class="btn sm" data-act="home-reset">새 대화</button>':'')+'<span class="grow"></span>'+
-      '<button type="button" class="send" data-act="send" aria-label="보내기"'+(H.busy?' disabled':'')+'>'+ic('up')+'</button></div></div>'+
-    '<div class="home-pills"><button type="button" class="hpill" data-act="go" data-to="#apis">'+ic('grid',16)+'API 리스트</button>'+
-      '<button type="button" class="hpill" data-act="go" data-to="#agents?filter=runnable">'+ic('bolt',16)+'에이전트 실행</button>'+
-      '<button type="button" class="hpill" data-act="go" data-to="#agents">'+ic('sliders',16)+'에이전트 설정</button></div>'+
-    '<div class="examples"><span class="small muted">예시 요청</span><div class="chips" style="justify-content:center">'+
-      EXAMPLES.map(t=>'<button type="button" class="chip" data-act="example" data-v="'+esc(t)+'"'+(H.busy?' disabled':'')+'>'+esc(t)+'</button>').join('')+'</div></div></div>';
+function placeholder(c){const p=c&&c.pending;if(!p)return '에이전트나 API에게 요청하세요 · @로 고르기';if(p.type==='ask'||p.type==='qty')return p.label+' 입력';return '확인 또는 취소';}
+/* 입력창(홈 · 대화 화면 공통, c 가 없으면 홈) / the composer shared by the home and the chat screen (no c = home) */
+function composerHtml(c){
+  const busy=!!(c&&c.busy),draft=c?c.draft:S.home.draft;
+  return '<div class="composer"><div class="menu at-menu" id="atMenu" role="group" aria-label="부를 대상 고르기" hidden></div><label class="sr" for="q">업무 요청</label><textarea id="q" rows="2" maxlength="500" data-inp="q" placeholder="'+esc(placeholder(c))+'"'+(busy?' disabled':'')+'>'+esc(draft)+'</textarea>'+
+    '<div class="comp-row"><button type="button" class="icon-btn" data-act="attach" aria-label="파일 첨부">'+ic('plus')+'</button><span class="grow"></span>'+
+    '<button type="button" class="send" data-act="send" aria-label="보내기"'+(busy?' disabled':'')+'>'+ic('up')+'</button></div></div>';
+}
+/* 홈 = 입구만(스레드 없음): 보내면 새 대화를 만들어 대화 화면으로 간다 / the home is the door only (no thread): sending opens a new conversation */
+VIEWS.home=()=>'<div class="home">'+
+  '<div class="hero"><h1 tabindex="-1">내 에이전트에게 요청</h1><p>나에게 허용된 에이전트와 API만 부릅니다. @를 입력하면 직접 고를 수 있습니다.</p></div>'+
+  scopeHtml()+composerHtml(null)+
+  '<div class="home-pills"><button type="button" class="hpill" data-act="go" data-to="#apis">'+ic('grid',16)+'API 리스트</button>'+
+    '<button type="button" class="hpill" data-act="go" data-to="#agents?filter=runnable">'+ic('bolt',16)+'에이전트 실행</button>'+
+    '<button type="button" class="hpill" data-act="go" data-to="#agents">'+ic('sliders',16)+'에이전트 설정</button></div>'+
+  '<div class="examples"><span class="small muted">예시 요청</span><div class="chips" style="justify-content:center">'+
+    EXAMPLES.map(t=>'<button type="button" class="chip" data-act="example" data-v="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div></div></div>';
+/* ===== 대화(2026-12-04 사용자 결정): 홈에서 보내면 새 대화를 만들고 #chat/<id> 로 옮긴다. 대화마다 메시지와 대기 단계(pending)를 따로 둔다.
+   제목 = 첫 메시지(30자까지). 오른쪽 메뉴 '대화'에 최근 5개, #chats 에 전체(지우기). 이 탭의 sessionStorage 에 남아 새로 고쳐도 이어진다.
+   Conversations (user decision 2026-12-04): sending from the home opens a new conversation at #chat/<id>; each one keeps its own
+   messages and pending step. Title = the first message (up to 30 characters). The inner nav lists the five latest and #chats all of
+   them (with delete); they live in this tab's sessionStorage, so a reload keeps them. ===== */
+const CHAT_KEY='ai365-agent-platform-chats',CHAT_MAX=30,CHAT_TITLE=30;
+const chatOf=id=>S.chats.find(c=>c.id===id);
+const chatHref=c=>'#chat/'+enc(c.id);
+const chatsByTime=()=>S.chats.slice().sort((x,y)=>y.at-x.at);
+function curChat(){const h=parseHash();return h.route==='chat'&&chatOf(h.id)||null;}
+function chatTitle(t){t=String(t||'').replace(/\s+/g,' ').trim();return t.length>CHAT_TITLE?t.slice(0,CHAT_TITLE-1)+'…':t;}
+function chatWhen(ms){
+  const d=new Date(ms),hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  return d.toDateString()===new Date().toDateString()?'오늘 '+hm:(d.getMonth()+1)+'월 '+d.getDate()+'일 '+hm;
+}
+function newChat(first){
+  const c={id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:chatTitle(first)||'새 대화',at:Date.now(),msgs:[],pending:null,busy:false,draft:''};
+  S.chats.unshift(c);
+  if(S.chats.length>CHAT_MAX){const keep=chatsByTime().slice(0,CHAT_MAX);S.chats=S.chats.filter(x=>keep.includes(x));}   // 오래된 것부터 / oldest first
+  return c;
+}
+/* 저장은 끝난 메시지와 대기 단계만(입력 중인 글 · '응답 준비 중' 줄은 뺀다). 메시지 HTML 은 이 화면이 esc() 로 만든 것이다
+   only finished messages and the pending step are saved (no drafts, no typing rows); message HTML is what this page built with esc() */
+function saveChats(){
+  try{sessionStorage.setItem(CHAT_KEY,JSON.stringify(S.chats.map(c=>({id:c.id,title:c.title,at:c.at,pending:c.pending,msgs:c.msgs.filter(m=>m.role!=='typing')}))));}catch(e){}
+}
+/* 되살린 대기 단계는 가리키는 API · 주문 · 에이전트가 있을 때만 / a restored pending step only when its API, order or agent exists */
+function pendingOk(p){
+  if(!p||typeof p!=='object')return null;
+  const ok=p.type==='ask'?!!apiOf(p.code):(p.type==='qty'||p.type==='write')?typeof p.id==='string'&&Object.hasOwn(ERP_ORDERS,p.id):p.type==='agent'?!!agentOf(p.id):false;
+  return ok?p:null;
+}
+function loadChats(){
+  try{
+    const L=JSON.parse(sessionStorage.getItem(CHAT_KEY)||'[]');if(!Array.isArray(L))return;
+    S.chats=L.filter(c=>c&&typeof c.id==='string'&&/^c[a-z0-9]{4,24}$/.test(c.id)&&typeof c.title==='string'&&Array.isArray(c.msgs)).slice(0,CHAT_MAX)
+      .map(c=>({id:c.id,title:chatTitle(c.title)||'새 대화',at:Number(c.at)||Date.now(),pending:pendingOk(c.pending),busy:false,draft:'',
+        msgs:c.msgs.filter(m=>m&&((m.role==='user'&&typeof m.text==='string')||(m.role==='ai'&&typeof m.html==='string')))}));
+  }catch(e){}
+}
+VIEWS.chat=h=>{
+  const c=chatOf(h.id);
+  if(!c)return '<div class="chat-body">'+pageHead('대화를 찾을 수 없습니다','지운 대화이거나 다른 탭에서 만든 대화입니다.')+
+    '<div class="actions"><button type="button" class="btn primary" data-act="go" data-to="#home">홈으로</button><button type="button" class="btn" data-act="go" data-to="#chats">대화 목록</button></div></div>';
+  return '<div class="chat-head"><h1 tabindex="-1" title="'+esc(c.title)+'">'+esc(c.title)+'</h1><button type="button" class="btn sm" data-act="chat-new">'+ic('plus',16)+'새 대화</button></div>'+
+    '<div class="chat-body"><div class="thread" role="log" aria-live="polite" aria-label="업무 요청 대화">'+c.msgs.map((m,i,all)=>msgHtml(m,i,all,c.busy)).join('')+'</div></div>'+
+    '<div class="chat-foot"><div class="chat-foot-in">'+scopeHtml()+composerHtml(c)+'</div></div>';
 };
-function msgHtml(m,i,all){
+VIEWS.chats=()=>pageHead('대화 목록','홈에서 에이전트 · API에게 보낸 요청과 답을 대화별로 모아 둡니다. 데모라 이 브라우저 탭을 닫으면 지워집니다.',
+    '<button type="button" class="btn primary" data-act="chat-new">'+ic('plus',16)+'새 대화</button>')+
+  table(['제목','마지막 메시지',['','x']],chatsByTime().map(c=>[
+    '<button type="button" class="name-btn" data-act="go" data-to="'+esc(chatHref(c))+'">'+esc(c.title)+'</button>',
+    [esc(chatWhen(c.at)),'nowrap'],
+    ['<button type="button" class="xbtn del" data-act="chat-del" data-id="'+esc(c.id)+'" aria-label="'+esc(c.title)+' 대화 지우기" title="지우기">'+ic('trash',16)+'</button>','x']
+  ]),{caption:'대화 목록',empty:'아직 대화가 없습니다. 홈에서 요청을 보내면 대화가 만들어집니다.'});
+ACT['chat-new']=()=>{S.home.scope='';S.ui.focusAfter='#q';go('#home');};
+ACT['chat-del']=el=>{
+  const c=chatOf(el.dataset.id);if(!c)return;
+  confirmBox('대화 지우기','<p><b>'+esc(c.title)+'</b> 대화를 지웁니다. 지운 대화는 되돌릴 수 없습니다.</p>','지우기',()=>{
+    S.chats=S.chats.filter(x=>x!==c);saveChats();toast('대화를 지웠습니다.');S.ui.focusAfter='#page h1';render();
+  });
+};
+function msgHtml(m,i,all,busy){
   if(m.role==='user')return '<div class="msg-user">'+esc(m.text)+'</div>';
   if(m.role==='typing')return '<div class="msg-ai"><div class="typing" role="status" aria-label="응답을 준비하는 중"><span></span><span></span><span></span></div></div>';
-  const live=i===all.length-1&&!S.home.busy;
+  const live=i===all.length-1&&!busy;
   const h=m.match,who=h?'<span class="av">'+ic(h.icon,14)+'</span><b class="who-name">'+esc(h.label)+'</b><span class="who-kind">'+(h.icon==='bolt'?'에이전트':'API')+'</span>'+
       '<span class="match">'+(h.direct?'@ 직접 선택':'일치 '+h.score+'%')+'</span>':'<span class="av hub">'+ic('home',14)+'</span><b class="who-name">AI Agent 허브</b>';
   return '<div class="msg-ai"><div class="who">'+who+
     (m.code?'<code>'+esc(m.code)+'</code>':'')+'</div>'+m.html+
     (m.actions&&m.actions.length?'<div class="actions">'+m.actions.map(x=>'<button type="button" class="'+(x.primary?'btn primary sm':'chip')+'" data-act="reply" data-v="'+esc(x.v)+'"'+(live?'':' disabled')+'>'+esc(x.label)+'</button>').join('')+'</div>':'')+'</div>';
 }
-function ai(m){S.home.msgs.push(Object.assign({role:'ai'},m));}
-function homeRefresh(){
-  if(parseHash().route!=='home')return;
+function ai(c,m){c.msgs.push(Object.assign({role:'ai'},m));}
+/* 대화가 바뀐 뒤: 저장하고, 지금 그 대화를 보고 있으면 다시 그려 맨 아래로 / after a change: save, and repaint at the bottom when that conversation is on screen */
+function chatRefresh(c){
+  saveChats();
+  if(curChat()!==c)return;
   render();const sc=$('#scroll');sc.scrollTop=sc.scrollHeight;
-  if(!S.home.busy)$('#q')?.focus({preventScroll:true});
+  if(!c.busy)$('#q')?.focus({preventScroll:true});
 }
-function sendText(text){
-  text=String(text||'').trim();if(!text||S.home.busy)return;
-  S.home.msgs.push({role:'user',text});S.home.draft='';
-  const p=S.home.pending;S.home.busy=true;S.home.msgs.push({role:'typing'});homeRefresh();
-  setTimeout(()=>{S.home.msgs=S.home.msgs.filter(m=>m.role!=='typing');S.home.busy=false;if(p)handlePending(p,text);else homeRoute(text);homeRefresh();},550);
+/* 대화 c 에 보낸다: 대기 단계가 있으면 그 답으로, 없으면 새 요청으로 / send into conversation c: an answer to its pending step, else a new request */
+function sendText(c,text){
+  text=String(text||'').trim();if(!c||!text||c.busy)return;
+  c.msgs.push({role:'user',text});c.draft='';c.at=Date.now();S.home.scope='';
+  const p=c.pending;c.busy=true;c.msgs.push({role:'typing'});chatRefresh(c);
+  setTimeout(()=>{
+    c.msgs=c.msgs.filter(m=>m.role!=='typing');c.busy=false;
+    if(!S.chats.includes(c))return;   // 기다리는 사이에 지운 대화 / deleted while waiting
+    if(p)handlePending(c,p,text);else homeRoute(c,text);
+    c.at=Date.now();chatRefresh(c);
+  },550);
+}
+/* 홈에서 보내기 · 예시 요청: 새 대화를 만들고 그 화면으로 / sending from the home or an example: a new conversation, then its screen */
+function startChat(text){
+  text=String(text||'').trim();if(!text)return;
+  const c=newChat(text);S.home.draft='';sendText(c,text);go(chatHref(c));
 }
 function logCall(code,via,result,info){S.extraCalls.unshift({at:stamp(),code,via,who:S.viewer,result,info});}
 /* 일치도: 등록 이름 · 업무 단어 · 동사로 점수를 매긴다(조회 · 열기 65%, 쓰기 85% 이상만 자동 선택) / match score from names, task words and verbs (auto pick at 65%, writes at 85%) */
@@ -1237,97 +1365,102 @@ function extractValue(a,t){
   if(a.code==='bank.deposit.read'){const m=t.match(/\d{4}-\d{2}-\d{2}/);return m?m[0]:/오늘/.test(t)?'2026-12-03':/어제/.test(t)?'2026-12-02':'';}
   return '';
 }
-function homeRoute(t){
+/* 아래 라우팅 함수는 모두 대화 cv 하나에 답을 쌓고 대기 단계를 둔다(2026-12-04, 종전 S.home 하나) / the routing functions below add replies and pending steps to one conversation cv (was S.home) */
+function homeRoute(cv,t){
   const m=matchRequest(t);
   if(!m){
     const near=nearTargets(t);
-    ai({html:'<p>나에게 허용된 에이전트 · API 중에 이 요청과 맞는 것이 없습니다.</p>'+
+    ai(cv,{html:'<p>나에게 허용된 에이전트 · API 중에 이 요청과 맞는 것이 없습니다.</p>'+
       (near.length?'<p class="muted small" style="margin-top:8px">가까운 후보</p><div class="chips" style="margin-top:6px">'+near.map(x=>'<button type="button" class="chip" data-act="mention" data-v="'+esc(x.name)+'">'+ic(x.icon,14)+'@'+esc(x.name)+'</button>').join('')+'</div>':'')+
       '<p class="muted small" style="margin-top:8px">이곳은 허용된 에이전트와 API를 부르는 곳입니다. 일반 질문은 Ai365 채팅에서 해 주세요. 필요한 API가 없다면 고객사 관리자에게 요청할 수 있습니다.</p>'});
     return;
   }
-  if(m.kind==='write'&&m.api.code!=='salesorder.create'){ai({match:{icon:'grid',label:m.api.name,score:m.score,direct:m.direct},code:m.api.code,html:'<p>이 쓰기 API는 홈에서 바로 실행하지 않습니다. 이 API를 쓰는 에이전트에서 실행하세요.</p>'});return;}
-  if(m.kind==='agent')return startAgent(m);
-  if(m.kind==='write')return startWrite(t,m);
-  startRead(t,m);
+  if(m.kind==='write'&&m.api.code!=='salesorder.create'){ai(cv,{match:{icon:'grid',label:m.api.name,score:m.score,direct:m.direct},code:m.api.code,html:'<p>이 쓰기 API는 홈에서 바로 실행하지 않습니다. 이 API를 쓰는 에이전트에서 실행하세요.</p>'});return;}
+  if(m.kind==='agent')return startAgent(cv,m);
+  if(m.kind==='write')return startWrite(cv,t,m);
+  startRead(cv,t,m);
 }
-function startRead(t,m){
+function startRead(cv,t,m){
   const a=m.api,c=callCheck(a.code),head={icon:'grid',label:a.name,score:m.score,direct:m.direct};
   if(!c.ok){
-    ai({match:head,code:a.code,html:'<p>'+esc(a.name)+' API와 일치하지만 '+esc(why(c))+'.</p>'+(c.wait?'':'<p class="muted small">고객사 관리자에게 API 권한을 요청하세요. 권한을 회수하면 다음 호출부터 차단됩니다.</p>')});
+    ai(cv,{match:head,code:a.code,html:'<p>'+esc(a.name)+' API와 일치하지만 '+esc(why(c))+'.</p>'+(c.wait?'':'<p class="muted small">고객사 관리자에게 API 권한을 요청하세요. 권한을 회수하면 다음 호출부터 차단됩니다.</p>')});
     logCall(a.code,'홈 프롬프트',c.wait?'오류':'권한 차단',c.wait?'서버 연결 대기 · SERVICE_NOT_CONNECTED':c.label+' · SERVICE_PERMISSION_DENIED');return;
   }
   const v=extractValue(a,t);
-  if(v||!a.ask)return finishRead(a,v,head);
-  S.home.pending={type:'ask',code:a.code,label:a.askLabel,head};
-  ai({match:head,code:a.code,html:'<p>'+esc(josa(a.askLabel,'을','를'))+' 알려 주세요.</p>',actions:a.suggest.map(s=>({label:s,v:s}))});
+  if(v||!a.ask)return finishRead(cv,a,v,head);
+  cv.pending={type:'ask',code:a.code,label:a.askLabel,head};
+  ai(cv,{match:head,code:a.code,html:'<p>'+esc(josa(a.askLabel,'을','를'))+' 알려 주세요.</p>',actions:a.suggest.map(s=>({label:s,v:s}))});
 }
-function finishRead(a,v,head){
+function finishRead(cv,a,v,head){
   const r=fakeResp(a.code,a.sample,a.ask?{[a.ask]:v}:{});
   if(!r){
-    S.home.pending={type:'ask',code:a.code,label:a.askLabel,head};
-    ai({match:head,code:a.code,html:'<p>'+esc(josa(v,'은','는'))+' 등록되지 않은 '+esc(a.askLabel)+'입니다. 다시 입력해 주세요.</p>',actions:a.suggest.map(s=>({label:s,v:s}))});return;
+    cv.pending={type:'ask',code:a.code,label:a.askLabel,head};
+    ai(cv,{match:head,code:a.code,html:'<p>'+esc(josa(v,'은','는'))+' 등록되지 않은 '+esc(a.askLabel)+'입니다. 다시 입력해 주세요.</p>',actions:a.suggest.map(s=>({label:s,v:s}))});return;
   }
-  S.home.pending=null;logCall(a.code,'홈 프롬프트','완료',(80+S.seq%50)+'ms');
-  ai({match:head,code:a.code,html:'<p>'+esc(answerText(a,r))+'</p>'+(a.code==='inventory.read'&&r.available===0?'<p class="muted small">등록된 품목이지만 가용 재고가 0입니다.</p>':'')+
+  cv.pending=null;logCall(a.code,'홈 프롬프트','완료',(80+S.seq%50)+'ms');
+  ai(cv,{match:head,code:a.code,html:'<p>'+esc(answerText(a,r))+'</p>'+(a.code==='inventory.read'&&r.available===0?'<p class="muted small">등록된 품목이지만 가용 재고가 0입니다.</p>':'')+
     '<details style="margin-top:10px"'+(a.resFormat==='raw'?' open':'')+'><summary>원본 응답 보기</summary><pre class="json">'+esc(json(r))+'</pre></details>'});
 }
-function startWrite(t,m){
+function startWrite(cv,t,m){
   const a=m.api,head={icon:'grid',label:a.name,score:m.score,direct:m.direct},id=(t.match(/ORD-\d+/i)||['ORD-1001'])[0].toUpperCase();
   const qty=Number((t.match(/(\d+)\s*개/)||[])[1]||0),c=callCheck(a.code,me(),'update');
   if(!c.ok){
-    ai({match:head,code:a.code,html:'<p>'+esc(a.name)+' API와 일치하지만 '+esc(why(c))+'.</p><p class="muted small">쓰기 API는 서비스 호출 권한과 수정 작업 권한이 모두 있어야 합니다.</p>'});
+    ai(cv,{match:head,code:a.code,html:'<p>'+esc(a.name)+' API와 일치하지만 '+esc(why(c))+'.</p><p class="muted small">쓰기 API는 서비스 호출 권한과 수정 작업 권한이 모두 있어야 합니다.</p>'});
     logCall(a.code,'홈 프롬프트','권한 차단',c.label+' · SERVICE_PERMISSION_DENIED');return;
   }
   const o=ERP_ORDERS[id];
-  if(!o){ai({match:head,code:a.code,html:'<p>ERP에서 주문 '+esc(josa(id,'을','를'))+' 찾을 수 없습니다. 주문 번호를 확인해 주세요.</p>'});return;}
-  if(!qty){S.home.pending={type:'qty',id,head,label:'변경할 수량'};ai({match:head,code:a.code,html:'<p>'+esc(id)+' 주문의 현재 수량은 '+o.quantity+'개입니다. 몇 개로 바꿀까요?</p>',actions:[{label:'5개',v:'5'},{label:'10개',v:'10'}]});return;}
-  askWrite(id,qty,head);
+  if(!o){ai(cv,{match:head,code:a.code,html:'<p>ERP에서 주문 '+esc(josa(id,'을','를'))+' 찾을 수 없습니다. 주문 번호를 확인해 주세요.</p>'});return;}
+  if(!qty){cv.pending={type:'qty',id,head,label:'변경할 수량'};ai(cv,{match:head,code:a.code,html:'<p>'+esc(id)+' 주문의 현재 수량은 '+o.quantity+'개입니다. 몇 개로 바꿀까요?</p>',actions:[{label:'5개',v:'5'},{label:'10개',v:'10'}]});return;}
+  askWrite(cv,id,qty,head);
 }
-function askWrite(id,qty,head){
+function askWrite(cv,id,qty,head){
   const o=ERP_ORDERS[id];
-  if(qty===o.quantity){S.home.pending=null;ai({match:head,code:'salesorder.create',html:'<p>입력한 수량이 지금 저장된 값과 같습니다. 바꿀 항목이 없습니다.</p>'});return;}
-  S.home.pending={type:'write',id,qty,head};
-  ai({match:head,code:'salesorder.create',html:'<p class="muted small">주문 번호가 있어 기존 주문 변경으로 처리합니다. 쓰기 API는 일치 85% 이상일 때만 자동으로 고릅니다.</p>'+
+  if(qty===o.quantity){cv.pending=null;ai(cv,{match:head,code:'salesorder.create',html:'<p>입력한 수량이 지금 저장된 값과 같습니다. 바꿀 항목이 없습니다.</p>'});return;}
+  cv.pending={type:'write',id,qty,head};
+  ai(cv,{match:head,code:'salesorder.create',html:'<p class="muted small">주문 번호가 있어 기존 주문 변경으로 처리합니다. 쓰기 API는 일치 85% 이상일 때만 자동으로 고릅니다.</p>'+
     '<div class="confirm-box"><h3>이 내용으로 수량 변경을 실행할까요?</h3><dl class="kv"><dt>주문 번호</dt><dd>'+esc(id)+'</dd><dt>고객사</dt><dd>'+esc(o.customer)+'</dd><dt>품목</dt><dd>'+esc(o.sku)+'</dd>'+
     '<dt>수량</dt><dd>'+o.quantity+'개 → <b>'+qty+'개</b></dd><dt>업무 번호</dt><dd>'+esc(id)+' (같은 번호로는 한 번만 실행)</dd></dl></div>',
     actions:[{label:'확인 후 실행',v:'확인',primary:true},{label:'취소',v:'취소'}]});
 }
-function startAgent(m){
+function startAgent(cv,m){
   const a=m.agent,head={icon:'bolt',label:a.name,score:m.score,direct:m.direct};
   if(a.status!=='활동 중'){
-    ai({match:head,html:'<p>'+esc(a.name)+' 에이전트는 지금 <b>'+esc(a.status)+'</b> 상태라 실행할 수 없습니다.</p><p class="muted small">게시 전이거나 중지된 에이전트를 열려는 시도는 실행 오류·권한 차단에 기록됩니다.</p>'});
+    ai(cv,{match:head,html:'<p>'+esc(a.name)+' 에이전트는 지금 <b>'+esc(a.status)+'</b> 상태라 실행할 수 없습니다.</p><p class="muted small">게시 전이거나 중지된 에이전트를 열려는 시도는 실행 오류·권한 차단에 기록됩니다.</p>'});
     S.agentDenials.unshift({at:stamp(),target:a.name+' (에이전트)',who:S.viewer,result:'권한 차단',info:a.status==='중지'?'중지된 에이전트 · AGENT_STOPPED':'게시되지 않은 에이전트 · AGENT_NOT_PUBLISHED',via:'홈 프롬프트'});return;
   }
-  if(!canRun(a)){ai({match:head,html:'<p>이 에이전트의 실행 권한이 없습니다. 고객사 관리자에게 실행 허용을 요청하세요.</p>'});return;}
-  S.home.pending={type:'agent',id:a.id,head};
-  ai({match:head,html:'<p>'+esc(a.purpose)+'</p><p>이 에이전트의 실행 화면으로 이동할까요?</p>',actions:[{label:'확인하고 이동',v:'확인',primary:true},{label:'취소',v:'취소'}]});
+  if(!canRun(a)){ai(cv,{match:head,html:'<p>이 에이전트의 실행 권한이 없습니다. 고객사 관리자에게 실행 허용을 요청하세요.</p>'});return;}
+  cv.pending={type:'agent',id:a.id,head};
+  ai(cv,{match:head,html:'<p>'+esc(a.purpose)+'</p><p>이 에이전트의 실행 화면으로 이동할까요?</p>',actions:[{label:'확인하고 이동',v:'확인',primary:true},{label:'취소',v:'취소'}]});
 }
-function handlePending(p,t){
+function handlePending(cv,p,t){
   const yes=/^(확인|예|네|실행|이동|좋아)/.test(t),no=/^(취소|아니|그만)/.test(t);
-  if(p.type==='ask'){if(no){S.home.pending=null;ai({html:'<p>요청을 취소했습니다.</p>'});return;}return finishRead(apiOf(p.code),t,p.head);}
-  if(p.type==='qty'){if(no){S.home.pending=null;ai({html:'<p>요청을 취소했습니다.</p>'});return;}const q=Number((t.match(/\d+/)||[])[0]||0);
-    if(!q){ai({html:'<p>숫자로 수량을 입력해 주세요.</p>'});return;}return askWrite(p.id,q,p.head);}
-  if(!yes&&!no){S.home.pending=null;return homeRoute(t);}
-  S.home.pending=null;
+  if(p.type==='ask'){if(no){cv.pending=null;ai(cv,{html:'<p>요청을 취소했습니다.</p>'});return;}return finishRead(cv,apiOf(p.code),t,p.head);}
+  if(p.type==='qty'){if(no){cv.pending=null;ai(cv,{html:'<p>요청을 취소했습니다.</p>'});return;}const q=Number((t.match(/\d+/)||[])[0]||0);
+    if(!q){ai(cv,{html:'<p>숫자로 수량을 입력해 주세요.</p>'});return;}return askWrite(cv,p.id,q,p.head);}
+  if(!yes&&!no){cv.pending=null;return homeRoute(cv,t);}
+  cv.pending=null;
   if(p.type==='write'){
-    if(no){ai({html:'<p>쓰기 작업을 취소했습니다. 바뀐 내용은 없습니다.</p>'});return;}
+    if(no){ai(cv,{html:'<p>쓰기 작업을 취소했습니다. 바뀐 내용은 없습니다.</p>'});return;}
     const o=ERP_ORDERS[p.id],before=o.quantity;o.quantity=p.qty;
     const r=apiResponse('salesorder.create',{orderId:p.id,quantity:p.qty});logCall('salesorder.create','홈 프롬프트','완료','238ms');
-    ai({match:p.head,code:'salesorder.create',html:'<p>'+pill('완료')+' '+esc(p.id)+' 주문 수량을 '+before+'개에서 '+p.qty+'개로 바꿨습니다.</p><p class="muted small">ERP 전표 '+esc(r.erpOrderId)+' · 같은 업무 번호로 다시 요청하면 기존 결과를 돌려줍니다.</p>'+
+    ai(cv,{match:p.head,code:'salesorder.create',html:'<p>'+pill('완료')+' '+esc(p.id)+' 주문 수량을 '+before+'개에서 '+p.qty+'개로 바꿨습니다.</p><p class="muted small">ERP 전표 '+esc(r.erpOrderId)+' · 같은 업무 번호로 다시 요청하면 기존 결과를 돌려줍니다.</p>'+
       '<details style="margin-top:10px"><summary>원본 응답 보기</summary><pre class="json">'+esc(json(r))+'</pre></details>'});return;
   }
   if(p.type==='agent'){
-    if(no){ai({html:'<p>이동하지 않았습니다.</p>'});return;}
-    ai({html:'<p>'+esc(agentOf(p.id).name)+' 실행 화면을 열었습니다.</p>'});go('#agent/'+p.id+'?view=run');
+    if(no){ai(cv,{html:'<p>이동하지 않았습니다.</p>'});return;}
+    // 실행 화면에 from=<대화> 를 붙여 [대화로 돌아가기]를 보이게 한다. 답에도 [실행 화면 열기]를 남겨 돌아온 뒤 다시 갈 수 있게(대화를 벗어났으면 이동하지 않는다)
+    // the run view gets from=<conversation> for its [Back to the conversation]; the reply keeps an [Open the run view] button (no jump once the user has left the conversation)
+    const a=agentOf(p.id),to='#agent/'+enc(p.id)+'?view=run&from='+enc(cv.id),here=curChat()===cv;
+    ai(cv,{html:'<p>'+esc(a?a.name:p.id)+(here?' 실행 화면을 열었습니다.':' 실행 화면을 열 수 있습니다.')+'</p>'+
+      '<div class="actions"><button type="button" class="btn sm" data-act="go" data-to="'+esc(to)+'">'+ic('play',14)+'실행 화면 열기</button></div>'});
+    if(here)go(to);
   }
 }
-ACT.send=()=>sendText($('#q')?.value);
-ACT.reply=el=>sendText(el.dataset.v);
-ACT.example=el=>{if(S.home.busy)return;S.home.pending=null;sendText(el.dataset.v);};
-ACT['home-reset']=()=>{S.home={msgs:[],pending:null,busy:false,draft:''};render();$('#q')?.focus();};
+ACT.send=()=>{const c=curChat(),v=$('#q')?.value;if(c)sendText(c,v);else if(parseHash().route==='home')startChat(v);};
+ACT.reply=el=>sendText(curChat(),el.dataset.v);
+ACT.example=el=>startChat(el.dataset.v);
 ACT.attach=()=>toast('데모에서는 파일 첨부를 지원하지 않습니다.');
-INP.q=el=>{S.home.draft=el.value;atUpdate(el);};
+INP.q=el=>{(curChat()||S.home).draft=el.value;atUpdate(el);};
 /* @ 고르기 메뉴: 커서 앞이 '@글자'면 허용된 대상 중 이름이 맞는 것을 보여 준다(다시 그리지 않고 이 칸만) / the @ menu, repainted in place */
 function atQuery(el){const m=el.value.slice(0,el.selectionStart).match(/(^|\s)@([^\s@]{0,20})$/);return m?m[2]:null;}
 function atUpdate(el){
@@ -1340,9 +1473,9 @@ function atUpdate(el){
 }
 ACT.scope=el=>{S.home.scope=S.home.scope===el.dataset.v?'':el.dataset.v;S.ui.focusAfter='[data-act="scope"][data-v="'+el.dataset.v+'"]';render();};
 ACT.mention=el=>{
-  const q=$('#q'),name=el.dataset.v,v=q?q.value:S.home.draft,pos=q?q.selectionStart:v.length,before=v.slice(0,pos),after=v.slice(pos);
+  const o=curChat()||S.home,q=$('#q'),name=el.dataset.v,v=q?q.value:o.draft,pos=q?q.selectionStart:v.length,before=v.slice(0,pos),after=v.slice(pos);
   const mm=before.match(/(^|\s)@([^\s@]*)$/),head=mm?before.slice(0,before.length-mm[2].length-1):before.replace(/\s+$/,'')+(before.trim()?' ':'');
-  const nb=head+'@'+name+' ';S.home.draft=nb+after;S.home.scope='';render();
+  const nb=head+'@'+name+' ';o.draft=nb+after;S.home.scope='';render();
   const t=$('#q');if(t){t.focus();t.setSelectionRange(nb.length,nb.length);}
 };
 /* ===== AI Agent 리스트 · 추가 · 개발 및 등록 / agent list, add dialog, development entry ===== */
@@ -1386,10 +1519,11 @@ ACT['cfm-ok']=()=>{$('#cfmDlg').close();const cb=cfmCb;cfmCb=null;if(cb)cb();};
 S.registered={};S.ui.mailReq={};S.ui.pp='';
 function card(title,body,right=''){return '<section class="card"><div class="card-head"><h2 class="grow">'+esc(title)+'</h2>'+right+'</div>'+body+'</section>';}
 VIEWS.agent=h=>{
-  const a=agentOf(h.id);
-  if(!a)return pageHead('에이전트를 찾을 수 없습니다','')+'<button type="button" class="btn" data-act="go" data-to="#agents">AI Agent 리스트</button>';
-  if(!agentVisible(a))return pageHead(a.name,'')+note('지금 보기 역할에서는 이 에이전트를 볼 수 없습니다 (다른 사람의 초안).','warn','lock');
-  return navSelect('agents')+agentHead(a)+(a.builtin?builtinScreen(a):runScreen(a));
+  // 대화에서 넘어왔으면(from=<대화 id>) 그 대화로 돌아가는 단추를 맨 위에 / opened from a conversation (from=<id>): a way back to it on top
+  const a=agentOf(h.id),fc=chatOf(h.q.get('from')||''),back=fc?'<button type="button" class="linkbtn back-chat" data-act="go" data-to="'+esc(chatHref(fc))+'">'+ic('back',16)+'대화로 돌아가기</button>':'';
+  if(!a)return back+pageHead('에이전트를 찾을 수 없습니다','')+'<button type="button" class="btn" data-act="go" data-to="#agents">AI Agent 리스트</button>';
+  if(!agentVisible(a))return back+pageHead(a.name,'')+note('지금 보기 역할에서는 이 에이전트를 볼 수 없습니다 (다른 사람의 초안).','warn','lock');
+  return navSelect('agents')+back+agentHead(a)+(a.builtin?builtinScreen(a):runScreen(a));
 };
 function agentHead(a){
   const ver=a.builtin?'':(a.version?'게시 v'+a.version:'게시본 없음')+(a.candidate&&a.candidate!==a.version?' · 후보 v'+a.candidate:'');
@@ -2078,7 +2212,7 @@ function agPublish(E,a){
   return sc('검증 · 게시',(dirty?'<div style="margin-bottom:12px">'+note('저장하지 않은 변경이 있습니다. 검증과 게시는 저장한 내용을 기준으로 합니다.','warn','info')+'</div>':'')+'<div class="chk-grid">'+c1+c2+c3+c4+'</div>'+
     '<div class="chk" style="margin-top:12px"><div class="card-head"><h4 class="grow">게시</h4><span class="small muted">보기 역할 · '+esc(ROLE_NAMES[p.role]+' · '+p.name)+' · 게시 승인 권한 '+(p.rights.publish?'있음':'없음')+'</span></div>'+
     (cand&&block.length&&(p.rights.publish||!a.pending)?'<p class="small" style="color:var(--warning);margin-bottom:10px">'+esc(block.join(' · '))+'</p>':'')+act+
-    '<p class="small muted" style="margin-top:10px">고객사 관리자에게는 [확인 후 게시], 에이전트 개발자에게는 [게시 승인 요청]이 보입니다. 위쪽 보기 역할로 바꿔 보세요.</p></div>',o);
+    '<p class="small muted" style="margin-top:10px">고객사 관리자에게는 [확인 후 게시], 에이전트 개발자에게는 [게시 승인 요청]이 보입니다. '+ROLE_WHERE+'에서 바꿔 보세요.</p></div>',o);
 }
 /* 입력 중에는 다시 그리지 않고 바닥 안내와 게시 단추만 고친다 / while typing, only the footer note and publish buttons are refreshed */
 function paintAg(){
@@ -2932,9 +3066,17 @@ document.addEventListener('focusin',ev=>{if(ev.target.classList&&ev.target.class
 document.addEventListener('focusout',ev=>{if(ev.target.classList&&ev.target.classList.contains('slot'))$('#tip').hidden=true;});
 $('#scroll').addEventListener('scroll',()=>{$('#tip').hidden=true;},{passive:true});
 window.addEventListener('hashchange',()=>{$('#tip').hidden=true;render();});
+/* 임베드: 앱 머리줄의 경로를 누르면 부모가 '#주소'를 보낸다. 부모 창 · 같은 원점 · '#'로 시작하는 짧은 글만 받는다
+   embedded: the app header's crumb clicks arrive as a '#hash'; only from the parent window, the same origin, and short '#' strings */
+window.addEventListener('message',ev=>{
+  if(!EMBED||ev.source!==window.parent||ev.origin!==location.origin)return;
+  const d=ev.data;if(!d||d.type!=='ai365-ap-go'||typeof d.hash!=='string'||!/^#[^\s<>"'`\\]{0,300}$/.test(d.hash))return;
+  go(d.hash);
+});
 (function start(){
   /* 기본 API의 예시 응답(JSON)은 대본 응답에서 만든다 / the built-in APIs' sample JSON comes from the scripted responses */
   S.apis.forEach(a=>{if(!a.sample){const ex=Object.fromEntries(a.params.map(([k,,,v])=>[k,v]));a.sample=json(apiResponse(a.code,ex)||{});}});
+  loadChats();   // 이 탭에서 나눈 대화(2026-12-04) / the conversations of this tab
   try{const s=JSON.parse(sessionStorage.getItem('ai365-agent-platform')||'null');
     if(s){if(['u1','u2','u3','u6'].includes(s.viewer))S.viewer=s.viewer;if(!location.hash&&s.hash)history.replaceState(null,'',s.hash);}}catch(e){}
   render();

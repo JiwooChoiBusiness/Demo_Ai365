@@ -107,13 +107,17 @@ async function openHub(page) {
   await page.waitForSelector('#ai365BdRecent .ai365-bd-card');
 }
 
-test('the hub shows the three board cards, the recent items without footers, and a recent card opens with its board path', async t => {
+test('the hub shows the Report Agent card and the three board cards, the recent items without footers, and a recent card opens with its board path', async t => {
   const { page, errors, srv } = await app(t);
   await openHub(page);
   // 첫 화면의 큰 '게시판' 제목은 리포트 에이전트 머리줄로 갈음(2026-12-04) / the hub's big heading gave way to the Report Agent header
   assert.equal(await page.$('.ai365-bd-hubhead'), null);
   assert.equal(await page.$eval('.ai365-bd-ph h1', el => el.textContent), '리포트 에이전트');
-  assert.deepEqual(await texts(page, '.ai365-bd-hubcard b'), ['내 보관소', '내 그룹', '전체 게시판']);   // 전체 게시판 카드는 두 카드 옆 / the all-hands card next to the two
+  assert.deepEqual(await texts(page, '.ai365-bd-hubcard b'), ['리포트 에이전트', '내 보관소', '내 그룹', '전체 게시판']);   // 맨 왼쪽 리포트 에이전트(2026-12-04) · 전체 게시판은 두 카드 옆 / Report Agent leftmost, all-hands next to the two
+  // 리포트 에이전트 카드 = 빈 대시보드를 위에 바로 연다 / the Report Agent card opens a blank dashboard on top
+  await page.evaluate(() => { window.__rdOpen = []; window.AI365_reportDash = Object.assign({}, window.AI365_reportDash, { open: o => window.__rdOpen.push({ blank: o.blank, host: o.host, close: typeof o.onClose }) }); });
+  await page.click('[data-bd-newdash]');
+  assert.deepEqual(await page.evaluate(() => window.__rdOpen), [{ blank: true, host: 'overlay', close: 'function' }]);
   assert.equal(await page.$eval('.ai365-bd-recent h2', el => el.textContent), '내가 최근 추가한 항목');
   assert.deepEqual(await texts(page, '#ai365BdRecent .ai365-bd-title'), ['2025년 지역별 지점 실적 대시보드', 'Lumicart 데이터 구조 요약', '인사 월간 리포트']);
   assert.equal(await page.$$eval('#ai365BdRecent .ai365-bd-cfoot', es => es.length), 0);   // 첫 화면 카드엔 날짜 줄이 없다(시안) / no footer on the hub (mockup)
@@ -203,7 +207,7 @@ test('English: the redrawn screens use the dictionary, the author template and a
   await until(async () => (await page.$eval('.ai365-bd-ph h1', el => el.textContent)) === 'Report Agent');
   assert.equal(await page.$eval('.ai365-bd-ph .sub', el => el.textContent), 'Share reports and dashboards on boards and keep them in one place.');
   assert.deepEqual(await pillTexts(page), ['Groupware Agent', 'Report Agent', 'Security Agent']);
-  assert.deepEqual(await texts(page, '.ai365-bd-hubcard b'), ['My library', 'My groups', 'All-hands board']);
+  assert.deepEqual(await texts(page, '.ai365-bd-hubcard b'), ['Report Agent', 'My library', 'My groups', 'All-hands board']);
   assert.equal(await page.$eval('.ai365-bd-recent h2', el => el.textContent), 'Recently added by me');
   await page.click('[data-bd-go="group"]');
   await page.waitForSelector('#ai365BdList .ai365-bd-card');
@@ -248,20 +252,22 @@ test('a view-as switch to a member returns to the hub, hides board management an
   assert.deepEqual(errors, []);
 });
 
-test('wide screens follow the Dev original: the hub is one 800px column, lists use the full width, cards stay at three columns', async t => {
+test('wide screens: the hub and lists use the full width (2026-12-04), hub cards are four, content cards stay at three columns', async t => {
+  // 2026-12-04 사용자 지시 '화면 꽉차게': 첫 화면의 800 단일 열을 풀었다(아래 2026-10-28 설명은 옛 기록) / the user asked for the full width, lifting the 800px hub column (the note below is history)
   // 2026-10-28 Dev 원본 정렬(사용자 "원본기준으로"): 첫 화면 = Dev BoardPage 800 단일 열, 카드 = Dev 3열 고정. 2026-10-06 의 넓은 화면 4열 · 넓은 첫 화면은 접었고
   // 좁은 화면의 2열 · 1열만 데모 반응형으로 남는다 / the hub is Dev's 800px column and cards stay at three; only the narrow steps remain as demo responsiveness
   const { page, errors } = await app(t, { width: 1920, height: 1080 });
   await openHub(page);
   const width = () => page.$eval('#ai365BdInner', el => el.getBoundingClientRect().width);
-  assert.equal(await width(), 800);
+  assert.ok((await width()) > 800);
+  const hubW = await width();
   const cols = sel => page.$eval(sel, el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
   assert.equal(await cols('#ai365BdRecent .ai365-bd-grid3'), 3);
-  assert.equal(await cols('.ai365-bd-hubcards'), 3);
+  assert.equal(await cols('.ai365-bd-hubcards'), 4);
   await page.click('[data-bd-go="me"]');
   await page.waitForSelector('#ai365BdList .ai365-bd-card');
   assert.equal(await cols('#ai365BdList .ai365-bd-grid3'), 3);
-  assert.ok((await width()) > 800);
+  assert.equal(await width(), hubW);   // 목록과 첫 화면이 같은 폭 / the list and the hub share the width
   await page.setViewportSize({ width: 1100, height: 1000 });   // 안쪽 780 → 2열(데모 반응형) / 780 inside → two columns (demo responsiveness)
   await until(async () => (await cols('#ai365BdList .ai365-bd-grid3')) === 2);
   assert.deepEqual(errors, []);

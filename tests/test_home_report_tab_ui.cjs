@@ -23,13 +23,14 @@ const MIME = { '.js': 'application/javascript', '.css': 'text/css', '.woff2': 'f
 const INJECT = '<script src="/static/report_dash.js"></script><script src="/static/home_dash.js"></script><script src="/static/widget_agent.js"></script>' +
   '<script src="/static/home-live.js"></script></body>';
 const sz = a => ({ w: a[0], h: a[1], min_w: a[2], max_w: a[3], min_h: a[4], max_h: a[5] });
-// 홈 격자: 날씨 · 그룹웨어 게시판 · 전자결재(서버 크기 = app/home_widgets.SIZES) / the home grid: weather, groupware board, e-Approval
+// 홈 격자: 날씨 · 조직도 · 전자결재(서버 크기 = app/home_widgets.SIZES; 그룹웨어 게시판 위젯은 2026-12-04 에 없앴다)
+// the home grid: weather, org chart, e-Approval (the server's sizes; the groupware board widget went on 2026-12-04)
 const WIDGETS = [
   { key: 'wx', kind: 'builtin', name: '오늘의 날씨', locked: true, size: sz([1, 1, 1, 2, 1, 1]) },
-  { key: 'gwb', kind: 'builtin', name: '그룹웨어 게시판', size: sz([1, 2, 1, 3, 1, 3]) },
+  { key: 'org', kind: 'builtin', name: '조직도', size: sz([1, 2, 1, 3, 2, 3]) },
   { key: 'eap', kind: 'builtin', name: '전자결재', size: sz([1, 2, 1, 2, 1, 3]) },
 ];
-const CONFIG = { saved: true, layout_type: '1:1:1', items: [{ widget_key: 'wx', x: 0, y: 0, w: 1, h: 1 }, { widget_key: 'gwb', x: 1, y: 0, w: 1, h: 2 }, { widget_key: 'eap', x: 2, y: 0, w: 1, h: 2 }] };
+const CONFIG = { saved: true, layout_type: '1:1:1', items: [{ widget_key: 'wx', x: 0, y: 0, w: 1, h: 1 }, { widget_key: 'org', x: 1, y: 0, w: 1, h: 2 }, { widget_key: 'eap', x: 2, y: 0, w: 1, h: 2 }] };
 
 let browser;
 before(async () => { browser = await chromium.launch({ channel: 'msedge', headless: true }); });
