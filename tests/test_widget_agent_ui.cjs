@@ -379,7 +379,9 @@ async function fixture(t, opts) {
       const body = JSON.parse(req.postData());
       (db.conns = db.conns || []).push(body);
       if (opts.connFail) return json({ detail: '시험 호출이 실패해 저장하지 않았습니다: 인증이 거절됐습니다(HTTP 401). 키를 확인해 주세요' }, 422);
-      return json({ connection: { id: 'pc_0123456789ab', name: body.name, url: body.url, auth_type: body.auth_type, has_secret: true, status: 'ok' },
+      // = 서버(2026-12-04): 구성원(숫자 신원)이 만든 연결은 승인 대기, 슈퍼관리자는 바로 사용 중 / a member's connection is pending, the super admin's active
+      const state = /^\d+$/.test(String(body.acting_user_id || '')) ? 'pending' : 'active';
+      return json({ connection: { id: 'pc_0123456789ab', name: body.name, url: body.url, auth_type: body.auth_type, has_secret: true, status: 'ok', state: state, reason: body.reason || '' },
         test: { ok: true, status: 200, error: '', fields: ['total_sales'] } });
     }
     const sec = u.pathname.match(/^\/api\/home\/agent\/connections\/([^/]+)\/secret$/);
@@ -387,9 +389,9 @@ async function fixture(t, opts) {
       (db.secrets = db.secrets || []).push({ ref: sec[1], body: JSON.parse(req.postData()) });
       return json({ connection: { id: sec[1], name: 'ERP 매출', has_secret: true, status: 'ok' }, test: { ok: true, status: 200, error: '', fields: [] } });
     }
-    if (u.pathname === '/api/home/agent/requests' && req.method() === 'POST') {
-      (db.requests = db.requests || []).push(JSON.parse(req.postData()));
-      return json({ request: { id: 'rq_1', status: 'open' }, created: true });
+    if (u.pathname === '/api/home/agent/requests') {   // 2026-12-04 에 없앤 끝점 — 부르면 기록만 / removed on 2026-12-04; a call is only recorded
+      (db.requests = db.requests || []).push(req.method());
+      return json({ detail: 'Not Found' }, 404);
     }
     if (u.pathname === '/api/collections') return json({ collections: [] });
     return json({});
@@ -445,8 +447,8 @@ async function liveStream(page) {
 test('톱니 왼쪽 아이콘 = 오른쪽 패널(알약은 셋): 홈은 그대로 보이고, 머리 아이콘 · 탭 · 첫 화면 · 입력 카드 · 정보 · 기록, 아이콘 · [닫기]로 여닫는다 / the icon left of the gear opens a right panel (three pills remain): Home stays in view; head icons, tabs, first screen, input card, info and history; the icon and [Close] toggle it', async t => {
   const { page } = await fixture(t);
   // 위젯 에이전트는 알약이 아니다(2026-11-20) / the widget agent is no longer a pill
-  assert.deepEqual(await page.locator('#agentSeg .seg-btn').allInnerTexts(), ['그룹웨어 에이전트', '전자결재', '보안 에이전트']);
-  assert.deepEqual(await page.evaluate(() => [].map.call(document.querySelectorAll('#agentSeg .seg-btn'), b => b.dataset.seg)), ['gw', 'eapp', 'sec']);
+  assert.deepEqual(await page.locator('#agentSeg .seg-btn').allInnerTexts(), ['그룹웨어 에이전트', '리포트 에이전트', '보안 에이전트']);   // 2026-12-04 전자결재 → 리포트 에이전트 / e-Approval became Report Agent
+  assert.deepEqual(await page.evaluate(() => [].map.call(document.querySelectorAll('#agentSeg .seg-btn'), b => b.dataset.seg)), ['gw', 'report', 'sec']);
   assert.equal(await page.evaluate(() => document.getElementById('waBtn').nextElementSibling.id), 'editBtn');   // 톱니 바로 왼쪽 / right before the gear
   assert.deepEqual([await page.getAttribute('#waBtn', 'title'), await page.getAttribute('#waBtn', 'aria-pressed'), await page.locator('#waBtn.on').count()], ['위젯 에이전트', 'false', 0]);
   assert.equal(await page.locator('#waView').count(), 0);                 // 처음 열 때 만든다 / built on the first open
@@ -1632,18 +1634,14 @@ test('정보 탭 [위젯 지우기]: 확인 창 → 홈 · 내 위젯 · 대화�
   await page.waitForFunction(() => !document.querySelector('#dash > .wg[data-wg="cw_66666666"]'));
 });
 
-test('전자결재 · 보안 · 배치 편집(톱니)을 고르면 패널이 닫히고, 패널을 닫은 채 끝난 턴도 홈에 반영된다(그동안 아이콘에 점) / e-Approval, security or the gear close the panel, and a turn that ends with the panel closed still lands on Home (a dot on the icon meanwhile)', async t => {
+test('보안 · 배치 편집(톱니)을 고르면 패널이 닫히고(2026-12-04 전자결재 탭은 없앴다), 패널을 닫은 채 끝난 턴도 홈에 반영된다(그동안 아이콘에 점) / security or the gear close the panel (the e-Approval tab went on 2026-12-04), and a turn that ends with the panel closed still lands on Home (a dot on the icon meanwhile)', async t => {
   const { page, db } = await fixture(t, { turns: [TURN1], holdTurn: true });
   await openAgent(page);
-  await page.click('#agentSeg [data-seg="eapp"]');
+  await page.click('#agentSeg [data-seg="sec"]');
   assert.deepEqual([await page.locator('body.wa-open').count(), (await state(page)).shown, await page.locator('#waView').isHidden(), await page.locator('#waBtn').isHidden()],
-    [0, false, true, true]);                                                           // 전자결재 화면에는 아이콘도 없다 / no icon on the e-Approval screen
+    [0, false, true, true]);                                                           // 보안 화면에는 아이콘도 없다 / no icon on the security screen
   await page.click('#agentSeg [data-seg="gw"]');
   assert.deepEqual([await page.locator('#waBtn').isVisible(), (await state(page)).shown], [true, false]);   // 돌아와도 닫힌 채 / still closed on return
-  await openAgent(page);
-  await page.click('#agentSeg [data-seg="sec"]');
-  assert.deepEqual([(await state(page)).shown, await page.locator('#waBtn').isHidden()], [false, true]);
-  await page.click('#agentSeg [data-seg="gw"]');
   await openAgent(page);
   await page.click('#editBtn');                                                       // 한 번에 하나: 배치 편집이 열리면 패널은 닫힌다 / one at a time
   await page.waitForSelector('body.hd-edit #hdEbar');
@@ -1999,7 +1997,17 @@ test('pure: request cards keep only known fields (never a key) and key-like chat
   assert.deepEqual(a.connect, { name: 'n', url: '', auth_type: '', auth_name: '', ref: '', why: '' });
   assert.equal(JSON.stringify(a).indexOf(SECRET), -1);
   assert.deepEqual(PURE.waCleanAsk({ kind: 'permission', permission: { target: '사내 문서', ref: 'p_know' }, done: 'requested' }).permission, { target: '사내 문서', ref: 'p_know', why: '' });
+  assert.equal(PURE.waCleanAsk({ kind: 'permission', done: 'requested' }).done, '');   // 관리자 요청은 없앴다(2026-12-04) / admin requests are gone
   assert.equal(PURE.waCleanAsk({ kind: 'weird' }).kind, 'data');
+  // 승인 상태 카드 · 승인 대기 결과(2026-12-04) / the approval-state card and the pending result
+  assert.deepEqual(PURE.waCleanAsk({ kind: 'approval', approval: { name: 'ERP', ref: 'pc_0123456789ab', state: 'off', why: 'w', key: SECRET } }).approval,
+    { name: 'ERP', ref: 'pc_0123456789ab', state: 'off', why: 'w' });
+  assert.equal(PURE.waCleanAsk({ kind: 'approval', approval: { state: 'evil' } }).approval.state, 'pending');
+  assert.equal(PURE.waCleanAsk({ kind: 'connect', done: 'pending' }).done, 'pending');
+  assert.deepEqual(['pending', 'active', 'off', 'rejected', undefined].map(s => PURE.waConnState({ state: s, status: 'ok' })), ['pending', 'active', 'off', 'rejected', 'active']);
+  assert.deepEqual([PURE.waConnState({ state: 'active', status: 'auth' }), PURE.waConnState({ status: 'fail' }), PURE.waConnState({ state: 'off', status: 'auth' })], ['auth', 'fail', 'off']);
+  assert.deepEqual(['', '7', 'abc', ' 12 '].map(PURE.waIsSuper), [true, false, true, false]);
+  assert.deepEqual(PURE.NEED_KINDS, ['connect', 'permission', 'approval']);
   assert.equal(PURE.waConnCheck({ name: 'a', url: 'http://x', type: 'header', hn: 'bad name', key: 'k' }), 'cnErrHn');
   assert.equal(PURE.waConnCheck({ name: 'a', url: 'http://x', type: 'none' }), '');
   assert.equal(PURE.waConnCheck({ key: '' }, true), 'cnErrKey');
@@ -2048,9 +2056,9 @@ test('connection card: a failed test keeps the card, shows why and clears the ke
   assert.equal(db.turnBodies.length, 1);
 });
 
-test('a key typed into the chat box is not sent; permission cards send an admin request', async t => {
+test('a key typed into the chat box is not sent; a permission card only tells you to ask an administrator (no request button)', async t => {
   const PM = { widget: PURE.waBlank(), model: PURE.waBlankModel(), reply: '', trace: CN_TRACE,
-    ask: { kind: 'permission', question: "'사내 문서'을(를) 쓸 권한이 없습니다", cards: [], need: '연차 규정', hint: '관리자에게 요청을 보내면 …',
+    ask: { kind: 'permission', question: "'사내 문서'을(를) 쓸 권한이 없습니다", cards: [], need: '연차 규정', hint: '권한은 관리자가 엽니다.',
       permission: { target: '사내 문서', ref: 'p_know', why: '사내 문서를 쓰려면 지식 관리 열람 권한이 필요합니다' } } };
   const { page, db } = await fixture(t, { turns: [PM] });
   await openAgent(page);
@@ -2062,11 +2070,68 @@ test('a key typed into the chat box is not sent; permission cards send an admin 
   await page.fill('#waIn', '연차 규정 요약 위젯');
   await page.press('#waIn', 'Enter');
   await idle(page);
-  await page.click('[data-wa-act="pm-go"]');
-  await until(() => (db.requests || []).length === 1);
-  assert.deepEqual([db.requests[0].kind, db.requests[0].title, db.requests[0].ref], ['permission', '사내 문서', 'p_know']);
+  const card = page.locator('.wa-cn.done');
+  await card.waitFor();
+  assert.match(await card.textContent(), /권한이 필요합니다/);
+  assert.match(await card.textContent(), /관리자에게 문의해 주세요/);
+  assert.equal(await card.locator('button').count(), 0);   // 요청 버튼 없음(2026-12-04) / no request button
+  assert.equal(await page.locator('[data-wa-act="pm-go"],[data-wa-act="cn-admin"]').count(), 0);
+  assert.equal((db.requests || []).length, 0);
+});
+
+// 관리자 승인(2026-12-04, 17절): 구성원이 넣은 외부 API = 승인 대기, 사유 칸 · 안내, 이어 가는 턴 없음 / admin approval for a member's external API
+test('a member adding an external API sees the reason field, sends the reason, and the card ends as waiting for admin approval with no follow-up turn', async t => {
+  const { page, db } = await fixture(t, { turns: [CN_TURN, TURN2], width: WIDE });
+  await page.evaluate(() => { window.AI365_ACTING_USER = { no: 7, name: '강수아' }; });   // 뷰애즈 = 구성원 / view-as a member
+  await openAgent(page);
+  await send(page, 'ERP 매출 위젯 만들어줘');
+  await page.waitForSelector('#waCnWhy');
+  assert.match(await page.textContent('.wa-cn'), /관리자가 승인한 뒤에 쓸 수 있습니다/);
+  await page.fill('#waCnUrl', 'https://erp.example.com/api/sales');
+  await page.fill('#waCnKey', SECRET);
+  await page.fill('#waCnWhy', '지점별 매출 위젯에 씁니다');
+  await page.click('[data-wa-act="cn-go"]');
+  await until(() => (db.conns || []).length === 1);
   await page.waitForSelector('.wa-cn.done');
-  assert.match(await page.textContent('.wa-cn.done'), /요청을 보냈습니다/);
+  assert.deepEqual([db.conns[0].acting_user_id, db.conns[0].reason], ['7', '지점별 매출 위젯에 씁니다']);
+  assert.match(await page.textContent('.wa-cn.done'), /관리자 승인을 기다리는 중/);
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(db.turnBodies.length, 1);   // 쓸 수 없는 연결로 턴을 돌리지 않는다 / no turn runs on a connection that cannot be used
+  assert.equal(JSON.stringify(db.chatPuts).indexOf(SECRET), -1);
+  // 대화의 카드도 승인 대기로 남는다(아직 위젯이 없어 대화 저장은 없다) / the card stays 'pending' in the conversation (no widget yet, so no save)
+  const msgs = (await state(page)).msgs.filter(m => m.ask && m.ask.kind === 'connect');
+  assert.deepEqual(msgs.map(m => m.ask.done), ['pending']);
+  assert.equal(JSON.stringify(await state(page)).indexOf(SECRET), -1);
+});
+
+test('the super admin sees no reason field and continues at once; an approval-state card and the info tab pills explain pending, off and rejected', async t => {
+  const HELD = { widget: PURE.waBlank(), model: PURE.waBlankModel(), reply: '', trace: CN_TRACE,
+    ask: { kind: 'approval', question: "'ERP 매출' 연결이 꺼져 있습니다", cards: [], need: 'ERP 매출', hint: '',
+      approval: { name: 'ERP 매출', ref: 'pc_0123456789ab', state: 'off', why: "'ERP 매출' 연결은 관리자가 꺼 두었습니다. 다시 켜지면 쓸 수 있습니다" } } };
+  const conns = [{ id: 'pc_000000000001', name: '승인 대기 API', url: 'https://a.example.com/x', state: 'pending', status: 'ok' },
+    { id: 'pc_000000000002', name: '꺼진 API', url: 'https://b.example.com/x', state: 'off', status: 'ok' },
+    { id: 'pc_000000000003', name: '반려 API', url: 'https://c.example.com/x', state: 'rejected', status: 'ok', reject_reason: '외부 반출 금지' },
+    { id: 'pc_000000000004', name: '쓰는 API', url: 'https://d.example.com/x', state: 'active', status: 'ok' }];
+  const { page, db } = await fixture(t, { turns: [CN_TURN, TURN2, HELD], width: WIDE, connList: conns });
+  await openAgent(page);
+  await send(page, 'ERP 매출 위젯 만들어줘');
+  assert.equal(await page.locator('#waCnWhy').count(), 0);   // 슈퍼관리자 = 바로 승인이라 사유 칸이 없다 / the super admin is approved at once
+  await page.fill('#waCnUrl', 'https://erp.example.com/api/sales');
+  await page.fill('#waCnKey', SECRET);
+  await page.click('[data-wa-act="cn-go"]');
+  await until(() => (db.conns || []).length === 1 && db.turnBodies.length === 2);
+  await idle(page);
+  assert.match(await page.textContent('.wa-cn.done'), /연결했습니다/);
+  await send(page, 'ERP 매출 다시 가져와줘');
+  const held = page.locator('[data-wa-held="off"]');
+  await held.waitFor();
+  assert.match(await held.textContent(), /연결이 꺼져 있습니다/);
+  assert.match(await held.textContent(), /관리자에게 문의해 주세요/);
+  assert.equal(await held.locator('button,input').count(), 0);
+  await tab(page, 'info');
+  await page.waitForSelector('#waConns .wa-cnl-r');
+  const pills = await page.$$eval('#waConns .wa-cnl-r', rs => rs.map(r => [r.dataset.waCnst, r.querySelector('.st').textContent]));
+  assert.deepEqual(pills, [['pending', '승인 대기'], ['off', '꺼짐'], ['rejected', '반려(외부 반출 금지)'], ['active', '사용 중']]);
 });
 
 test('home: a widget whose connection was refused shows Reconnect, which opens a key-only reconnect card', async t => {

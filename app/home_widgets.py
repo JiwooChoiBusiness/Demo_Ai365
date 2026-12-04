@@ -120,7 +120,9 @@ _CHART_DROP = ("drill", "notes", "compare")   # 위젯에서 쓰지 않는 리�
 ORIGIN_KINDS = ("data", "docs", "web", "local", "api")
 ORIGIN_LABEL = {"data": "사내 데이터", "docs": "사내 문서", "web": "웹 검색", "local": "로컬 지식", "api": "업무 시스템 API"}
 REF_KINDS = ("data", "doc", "web", "api")
-NEED_KINDS = ("connect", "permission")
+# approval(2026-12-04) = 내 연결이 승인 대기 · 꺼짐 · 반려라 다시 가져오지 못했다(state) / my connection is pending, off or rejected (state)
+NEED_KINDS = ("connect", "permission", "approval")
+HELD_STATES = ("pending", "off", "rejected")
 _API_REF = re.compile(r"^(?:pc_[0-9a-f]{12}|cn_[A-Za-z0-9_]{1,40})$")   # 내 연결 · 관리자 등록 API / my connection or an admin API
 VIEWS = ("kpi", "chart", "list", "text")
 # 출처는 위젯의 부분마다 따로(2026-11-16 3단계 검토: 출처 하나를 덮어써 사내 데이터 차트가 웹 출처로 바뀌고 다시 가져오지 못했다)
@@ -711,12 +713,16 @@ def _norm_api(raw) -> dict | None:
 
 
 def _norm_need(raw) -> dict | None:
-    """출처의 '연결 필요' 표시(다시 가져오기가 적는다) {kind, why, ref, name, at} / an origin's 'connection needed' mark (set by refreshes)"""
+    """출처의 '연결 필요' 표시(다시 가져오기가 적는다) {kind, why, ref, name, at}, approval 이면 state(pending · off · rejected, 2026-12-04)
+    an origin's 'connection needed' mark (set by refreshes) {kind, why, ref, name, at}; approval adds state (pending, off, rejected; 2026-12-04)"""
     if not isinstance(raw, dict) or raw.get("kind") not in NEED_KINDS:
         return None
     ref = _txt(raw.get("ref"), 40)
-    return {"kind": raw["kind"], "why": _txt(raw.get("why"), 200), "ref": ref if _API_REF.fullmatch(ref) or ref.startswith("p_") else "",
-            "name": _txt(raw.get("name"), 60), "at": _txt(raw.get("at"), 40)}
+    out = {"kind": raw["kind"], "why": _txt(raw.get("why"), 200), "ref": ref if _API_REF.fullmatch(ref) or ref.startswith("p_") else "",
+           "name": _txt(raw.get("name"), 60), "at": _txt(raw.get("at"), 40)}
+    if raw["kind"] == "approval":
+        out["state"] = raw.get("state") if raw.get("state") in HELD_STATES else "pending"
+    return out
 
 
 def _norm_origins(raw) -> list[dict]:
@@ -1129,6 +1135,8 @@ def model_of(clean: dict) -> dict:
         need = o.get("need")
         if need and not any(a["ref"] == need["ref"] and a["kind"] == need["kind"] for a in alerts):   # 연결 필요(16절) / connection needed
             alerts.append({"kind": need["kind"], "ref": need["ref"], "name": need["name"], "why": need["why"]})   # 출처 종류별 하나(가장 늦게 가져온 시각), 근거는 겹치지 않게 / one entry per kind (latest time), unique references
+            if need.get("state"):   # 승인 상태(2026-12-04): 홈 위젯의 '연결이 꺼졌습니다' 등 / the approval state behind 'connection switched off' and the like
+                alerts[-1]["state"] = need["state"]
         hit = next((x for x in origins if x["kind"] == o["kind"]), None)
         if hit is None:
             origins.append({"kind": o["kind"], "label": ORIGIN_LABEL[o["kind"]], "fetched_at": o["fetched_at"]})

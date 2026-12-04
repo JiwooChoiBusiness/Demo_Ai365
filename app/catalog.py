@@ -339,6 +339,11 @@ def build_pv_tree() -> list[dict]:
              "children": [{"id": str(a.get("id")), "label": str(a.get("name") or a.get("id")), "kind": "file"}
                           for a in (_dyn.get("knowledge_agents") or []) if a.get("id")]},
             {"id": "p_data", "label": "데이터 분석", "kind": "page", "children": data_children},
+            # 그룹웨어 에이전트(2026-12-04): 잎 없는 축 하나. 등급은 둘 — 요청자(부여 없음, 모두: 그룹웨어 사용 · 내 API 연결 요청)와
+            # 관리자(manage = mgmt.p_gw: 리소스 관리 › 그룹웨어 화면 · API 연결 승인). 앵커가 항상 있어 부팅 정리에 지워지지 않는다.
+            # Groupware agent (2026-12-04): a leafless axis with two levels, requester (no grant, everyone: use groupware, request own API
+            # connections) and admin (manage = mgmt.p_gw: Resource Management › Groupware, approving API connections). Always present.
+            {"id": "p_gw", "label": "그룹웨어 에이전트", "kind": "page"},
             {"id": "p_auto", "label": "업무 자동화", "kind": "page",
              "children": [{"id": aid, "label": label, "kind": "file"} for aid, label in all_work_agents()]},   # 등록 에이전트 포함(2026-09-22) / includes registered agents
             # 커넥터 축(2026-09-09): 등록된 커넥터 1개 = leaf 1개(id 는 커넥터 id cn_*). 앵커 p_conn grant 는 전체에 캐스케이드.
@@ -491,9 +496,11 @@ def domain_readable(eff: dict | None, domain: str) -> bool:
     """도메인(p_know/p_data/p_auto)에 열람 가능한 하위 리소스가 하나라도 있는지.
 
     eff=None(슈퍼)은 항상 True. effective(no).read 를 우선 신뢰하고, 없으면 허용 집합으로 폴백.
+    p_gw(그룹웨어 에이전트, 2026-12-04)는 사용을 막지 않는 축이라 여기로 판정하지 않는다(관리자 여부는 mgmt.p_gw).
     """
     # Whether the domain (p_know/p_data/p_auto) has any readable child resource.
     # eff=None (super) is always True. Prefer effective(no).read; fall back to the allowed sets.
+    # p_gw (groupware agent, 2026-12-04) never gates use, so it is not judged here (admin = mgmt.p_gw).
     if eff is None:
         return True
     read = eff.get("read")

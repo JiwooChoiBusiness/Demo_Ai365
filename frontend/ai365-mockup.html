@@ -2097,6 +2097,9 @@
               <button type="button" class="hub-card" data-hubcard="flows"><span class="hub-card-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="2.4"/><circle cx="19" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M7 7.5 10.3 16M17 7.5 13.7 16M7.4 6h9.2"/></svg></span><span class="hub-card-tx"><span class="hub-card-tt">워크플로우 설정</span><span class="hub-card-ds">업무별 실행 흐름과 단계별 답변 프롬프트를 그룹에 배포</span></span></button>
               <!-- API 설정(구 커넥터 설정, 2026-09-11 개명) — 워크플로우 API 작업이 호출할 외부 API 등록 / API settings (formerly connectors) — external APIs called by workflow API tasks -->
               <button type="button" class="hub-card" data-hubcard="connectors"><span class="hub-card-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4"/><path d="M17 12h4"/><rect x="7" y="7" width="10" height="10" rx="2.5"/></svg></span><span class="hub-card-tx"><span class="hub-card-tt">API · MCP 연결</span><span class="hub-card-ds">외부 API와 MCP 서버의 도구를 등록하고 워크플로우 외부 도구 작업에 연결</span></span></button>
+              <!-- M365 연동 관리(2026-12-04, Dev AdminCenter.tsx 의 m365 카드 · API 연결 다음): 채팅 @멘션 도구(Outlook 메일 · 일정 · To Do · SharePoint)의 사용 여부. 아이콘 = Dev M365IntegrationIcon 모양을 허브의 선 아이콘으로
+                   M365 integration management (2026-12-04, Dev AdminCenter.tsx's m365 card, after API connections): whether each chat @-mention tool is available; the icon is Dev's M365IntegrationIcon shape drawn as a hub line icon -->
+              <button type="button" class="hub-card" data-hubcard="m365"><span class="hub-card-ic"><svg width="24" height="25" viewBox="-1.2 -1.2 30.4 31.4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" aria-hidden="true"><path d="M18.3571 15.2494C19.258 16.1973 20.7696 16.1971 21.6708 15.2494L22.635 14.236C23.3705 14.5398 24.0465 14.9667 24.6384 15.4927L24.2667 16.7483C23.8966 18.0025 24.6529 19.3114 25.9241 19.6177L27.0413 19.8867C27.1081 20.2948 27.1428 20.7144 27.1429 21.1423C27.1429 21.5518 27.1115 21.954 27.0502 22.3454L25.8783 22.6356C24.6194 22.9471 23.8713 24.2423 24.231 25.4883L24.6138 26.8142C24.0216 27.3358 23.346 27.7584 22.6116 28.0586L21.6406 27.0374C20.7398 26.0895 19.2294 26.0888 18.3281 27.0363L17.365 28.0497C16.6291 27.7457 15.9525 27.3182 15.3605 26.7918L15.731 25.5374C16.1012 24.2831 15.3451 22.9741 14.0737 22.668L12.9587 22.4001C12.8918 21.9915 12.8571 21.5707 12.8571 21.1423C12.8572 20.7331 12.8886 20.3315 12.9498 19.9403L14.1205 19.6501C15.3791 19.3384 16.1264 18.0432 15.7667 16.7974L15.385 15.4726C15.9771 14.9509 16.6519 14.5275 17.3862 14.2271L18.3571 15.2494ZM12.0681 0.16238C12.3677 -0.0541265 12.7729 -0.0541265 13.0725 0.16238C13.8072 0.693091 15.4588 1.66135 17.5257 2.49497C19.5947 3.32945 22.009 3.99943 24.2835 3.99943C24.7565 3.99969 25.1404 4.38356 25.1406 4.85658V13.716C25.1406 13.901 25.1326 14.086 25.1217 14.2695C23.6927 13.203 21.9202 12.5709 20 12.5709C15.2663 12.5709 11.4288 16.4086 11.4286 21.1423C11.4286 23.4679 12.3557 25.5769 13.8594 27.1211C13.469 27.2401 13.0877 27.3356 12.7176 27.4001L12.5703 27.4258L12.423 27.4001C9.90238 26.961 6.82302 25.2101 4.38504 22.8019C1.94567 20.3922 7.71953e-05 17.1756 0 13.716V4.85658C0.000245566 4.3834 0.383907 3.99943 0.857143 3.99943C3.13282 3.99943 5.5464 3.32933 7.61495 2.49497C9.68174 1.66127 11.3335 0.693104 12.0681 0.16238ZM20 19.428C19.0534 19.428 18.2859 20.1957 18.2857 21.1423C18.2857 22.0891 19.0532 22.8566 20 22.8566C20.9468 22.8566 21.7143 22.0891 21.7143 21.1423C21.7141 20.1957 20.9466 19.428 20 19.428Z"/></svg></span><span class="hub-card-tx"><span class="hub-card-tt">M365 연동 관리</span><span class="hub-card-ds">사용자별 Microsoft 365 연동 사용 여부를 설정하고 관리</span></span></button>
               <!-- 시스템 구성(구 System Configuration) — LLM·에이전트별 백엔드 프롬프트 조회(2026-08-24) / System configuration — read-only per-agent prompt inspection -->
               <button type="button" class="hub-card" data-hubcard="sysconfig"><span class="hub-card-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="4.5" x2="10.5" y2="19.5"/></svg></span><span class="hub-card-tx"><span class="hub-card-tt">시스템 구성</span><span class="hub-card-ds">LLM 및 에이전트별로 적용된 프롬프트를 조회</span></span></button>
               <!-- Agentic 설정(2026-10-19) — Agentic 모드(Claude Code 형 작업 환경)의 허용 폴더 · 권한 모드 · 모델 · 차단 명령 · 예산 / Agentic settings (2026-10-19): folders, permission mode, model, denied commands and budgets of Agentic mode -->
@@ -2539,6 +2542,90 @@
         </div>
       </div>
 
+      <!-- ===================== M365 연동 관리(2026-12-04, 관리 센터 › 업무 및 AI 설정 카드 · Dev M365IntegrationManagement.tsx) ===================== -->
+      <!-- ===================== M365 integration management (2026-12-04, an Admin Center › Work and AI settings card, Dev M365IntegrationManagement.tsx) ===================== -->
+      <!-- 채팅 @멘션 도구(Outlook 메일 · 일정 · To Do · SharePoint)의 사용 여부. 리소스 관리 › 그룹웨어 에이전트에 있던 '액션 모드' 토글을 여기로 옮겼다(저장소는 같은 /api/smart-actions).
+           [수정]을 눌러야 스위치가 켜지고 [취소][저장]으로 바뀐다. 모양 · 크기 · 색은 Dev 원본 값 그대로(m365- 규칙), 렌더는 m365Render().
+           Whether each chat @-mention tool (Outlook mail, calendar, To Do, SharePoint) is available; the 'action mode' switches of Resource management ›
+           Groupware agent move here (same store, /api/smart-actions). [Edit] unlocks the switches and turns into [Cancel][Save]. Shapes, sizes and
+           colours are the Dev originals (m365- rules); rendered by m365Render(). -->
+      <style id="m365Style">
+  /* 화면 = 브레드크럼 · 머리(제목 · 설명 + 오른쪽 버튼) · 아래까지 차는 카드(머리 줄 + #FAFCFF 본문의 두 칸 격자). 좌우 20 · 아래 16(Dev px-5 · pb-4)
+     The page: breadcrumb, head (title and description with the buttons on the right) and a card filling the rest (a head row over a #FAFCFF body
+     holding a two-column grid); 20 on each side and 16 below (Dev px-5, pb-4) */
+  #viewPermission #pgM365Scroll{display:flex;flex-direction:column;padding:0 20px 16px;}
+  #pgM365Scroll .m365-page{flex:1 0 auto;display:flex;flex-direction:column;width:100%;margin:0;}
+  #pgM365Scroll .pg-breadcrumb{margin-left:-10px;}
+  #pgM365Scroll .pg-pagehead{align-items:center;}
+  #pgM365Scroll .pg-pagesub{margin-top:8px;}
+  /* 머리 버튼 = 알약 · 최소 96 · 10/12 · 16/24 semibold · 아이콘 20 · 간격 6, [수정][저장] #4450CE(hover #3A45B5) · [취소] 글자만(hover #F6F8FD)
+     head buttons: pills, min 96, 10/12, 16/24 semibold, 20px icons, gap 6; [Edit][Save] #4450CE (hover #3A45B5), [Cancel] text only (hover #F6F8FD) */
+  .m365-acts{display:flex;align-items:center;gap:8px;flex-shrink:0;}
+  .m365-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:96px;padding:10px 12px;border:0;border-radius:9999px;font-size:16px;line-height:24px;font-weight:600;white-space:nowrap;transition:background-color .12s;}
+  .m365-btn svg{width:20px;height:20px;flex-shrink:0;}
+  .m365-btn.pri{background:#4450CE;color:#fff;}
+  .m365-btn.pri:hover:not(:disabled){background:#3A45B5;}
+  .m365-btn.ghost{background:transparent;color:#3E424B;}
+  .m365-btn.ghost:hover:not(:disabled){background:#F6F8FD;}
+  .m365-btn:disabled{opacity:.5;cursor:not-allowed;}
+  /* 카드 = 모서리 16 · 선 #CDD1DC, 머리 줄 안쪽 16 + 아래 선, 본문 #FAFCFF 안쪽 12 · 두 칸 간격 16 / the card: radius 16, #CDD1DC border; head row padding 16 with a bottom rule; body #FAFCFF, padding 12, two columns 16 apart */
+  .m365-card{flex:1 0 auto;display:flex;flex-direction:column;min-height:240px;overflow:hidden;border:1px solid #CDD1DC;border-radius:16px;background:#fff;}
+  .m365-card-hd{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-shrink:0;padding:16px;border-bottom:1px solid #CDD1DC;}
+  .m365-card-tt{margin:0;font-size:16px;line-height:22px;font-weight:600;color:#21242C;}
+  .m365-card-body{flex:1 0 auto;padding:12px;background:#FAFCFF;}
+  .m365-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:16px;}
+  /* 줄 = 흰 상자 모서리 16 · 안쪽 16: 아이콘 칸 44(모서리 12, 켜짐 #E4EDFF · 꺼짐 #E7EBF6) · 이름 16/22 semibold · @토큰 알약 12/16, 꺼지면 글자 · 아이콘 #B9BDC8
+     a row: white box, radius 16, padding 16: the 44px icon tile (radius 12; #E4EDFF on, #E7EBF6 off), the 16/22 semibold name and the 12/16 @token pill; off greys text and icon to #B9BDC8 */
+  .m365-row{display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:0;padding:16px;border:1px solid #CDD1DC;border-radius:16px;background:#fff;}
+  .m365-row-l{display:flex;align-items:center;gap:12px;min-width:0;}
+  .m365-ic{display:flex;align-items:center;justify-content:center;width:44px;height:44px;flex-shrink:0;border-radius:12px;background:#E4EDFF;}
+  .m365-ic path{fill:#4450CE;}
+  .m365-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:22px;font-weight:600;color:#21242C;}
+  .m365-tok{flex-shrink:0;padding:2px 6px;border:1px solid #E4EDFF;border-radius:9999px;font-size:12px;line-height:16px;color:#155DFC;}
+  .m365-row.off .m365-ic{background:#E7EBF6;}
+  .m365-row.off .m365-ic path{fill:#B9BDC8;}
+  .m365-row.off :is(.m365-nm,.m365-tok){color:#B9BDC8;}
+  /* 스위치 40 × 20: 보기 = 선 #DCE0EB · 켜짐 바탕 #EFF2FA · 손잡이 #B9BDC8, 수정 중 = 선 #5D616A · 켜짐 바탕 #4450CE · 손잡이 #5D616A(켜짐 흰색)
+     the 40 × 20 switch: while viewing #DCE0EB line, #EFF2FA when on, #B9BDC8 knob; while editing #5D616A line, #4450CE when on, #5D616A knob (white when on) */
+  .m365-sw{position:relative;display:inline-flex;align-items:center;flex-shrink:0;width:40px;height:20px;cursor:not-allowed;}
+  .m365-sw input{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+  .m365-sw-tr{position:absolute;inset:0;box-sizing:border-box;border:1px solid #DCE0EB;border-radius:10px;background:transparent;transition:background-color .15s,border-color .15s;}
+  .m365-sw-kn{position:absolute;left:3px;width:14px;height:14px;border-radius:50%;background:#B9BDC8;transition:transform .15s,background-color .15s;}
+  .m365-sw input:checked ~ .m365-sw-tr{border-color:transparent;background:#EFF2FA;}
+  .m365-sw input:checked ~ .m365-sw-kn{transform:translateX(20px);}
+  .m365-page.is-edit .m365-sw-tr{border-color:#5D616A;}
+  .m365-page.is-edit .m365-sw input:checked ~ .m365-sw-tr{border-color:transparent;background:#4450CE;}
+  .m365-page.is-edit .m365-sw-kn{background:#5D616A;}
+  .m365-page.is-edit .m365-sw input:checked ~ .m365-sw-kn{background:#fff;}
+  .m365-page.is-edit .m365-sw:has(input:not(:disabled)){cursor:pointer;}
+  .m365-sw input:focus-visible ~ .m365-sw-tr{box-shadow:0 0 0 2px rgba(68,80,206,.4);}
+  .m365-msg{display:flex;align-items:center;justify-content:center;gap:8px;min-height:120px;font-size:14px;line-height:20px;color:#6C707A;}
+  .m365-retry{padding:4px 8px;border-radius:9999px;font-size:14px;line-height:20px;font-weight:600;color:#4450CE;}
+  .m365-retry:hover{background:#F6F8FD;}
+  @media (max-width:860px){ .m365-grid{grid-template-columns:minmax(0,1fr);} }
+      </style>
+      <div class="pg-list-scroll" id="pgM365Scroll" style="display:none">
+        <div class="pg-list-inner m365-page" id="m365Page">
+          <div class="pg-breadcrumb">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            <span class="pg-crumb-sys" style="cursor:pointer">관리 센터</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
+            <span>M365 연동 관리</span>
+          </div>
+          <div class="pg-pagehead">
+            <div>
+              <h1 class="pg-pagetitle">M365 연동 관리</h1>
+              <p class="pg-pagesub">사용자별 Microsoft 365 연동 사용 여부를 설정하고 관리합니다.</p>
+            </div>
+            <div class="m365-acts" id="m365Acts"></div>
+          </div>
+          <section class="m365-card" aria-labelledby="m365CardTt">
+            <div class="m365-card-hd"><h2 class="m365-card-tt" id="m365CardTt">M365 연동 관리</h2></div>
+            <div class="m365-card-body" id="m365Body"></div>
+          </section>
+        </div>
+      </div>
+
       <div class="pg-list-scroll" id="pgSysConfigScroll" style="display:none">
         <div class="pg-list-inner">
           <div class="pg-breadcrumb">
@@ -2836,6 +2923,8 @@
             var hasKids=n.children && n.children.length, open=pvExpanded.has(n.id);
             var caret=hasKids ? '<span class="pv-caret'+(open?' open':'')+'" data-pvcaret="'+pvEsc(n.id)+'">'+CARETPV+'</span>' : '<span class="pv-caret ph"></span>';
             var pill=lvl===2?'<span class="pv-pill manage">관리</span>':lvl===1?'<span class="pv-pill view">열람</span>':'<span class="pv-pill none">차단</span>';
+            // 그룹웨어 에이전트(2026-12-04): 2단 축 — 관리(2) = 관리자, 그 밖 = 요청자(모두 쓸 수 있어 '차단'이 아니다) / two levels: manage = admin, else requester (never 'blocked')
+            if(n.id==='p_gw') pill=lvl===2?'<span class="pv-pill manage">관리자</span>':'<span class="pv-pill view">요청자</span>';
             var src=(lvl>0 && (info.src||[]).length) ? '<span class="pv-src">'+pvEsc(info.src[0])+(info.src.length>1?(' +'+(info.src.length-1)):'')+'</span>' : '';
             html+='<div class="pv-row lvl'+lvl+'" style="padding-left:'+(12+depth*20)+'px">'+caret+'<span class="pv-dot"></span><span class="pv-nname">'+pvEsc(n.label)+'</span>'+src+pill+'</div>';
             if(hasKids && open) n.children.forEach(function(c){ rec(c, depth+1); });
@@ -2849,7 +2938,7 @@
           var menuHtml=((pvData&&pvData.tree)||[]).filter(function(n){ return n.kind==='menu'; }).map(function(n){ var on=!!eff.menus[n.id]; return '<span class="pv-menu'+(on?'':' off')+'">'+(on?EYE:LOCK)+pvEsc(n.label)+'</span>'; }).join('');
           // 관리 축(축 C): 서버 mgmt(도메인 하위 관리(2) 보유 여부) — RM 콘솔 노출 판정과 동일 값
           // Management axis (C): server mgmt (any manage(2) under the domain) — the same value that gates the RM console
-          var MGMT=['p_know','p_klocal','p_data','p_auto'].filter(function(id){ return id!=='p_klocal' || !!PV_NODES[id]; }).map(function(id){ return {id:id, label:(PV_NODES[id]&&PV_NODES[id].label)||id}; });   // 지식 관리 · Local(2026-09-29)도 리소스 관리 진입 축 / Knowledge · Local also opens Resource management
+          var MGMT=['p_know','p_klocal','p_data','p_gw','p_auto'].filter(function(id){ return (id!=='p_klocal' && id!=='p_gw') || !!PV_NODES[id]; }).map(function(id){ return {id:id, label:(PV_NODES[id]&&PV_NODES[id].label)||id}; });   // 지식 관리 · Local(2026-09-29) · 그룹웨어 에이전트(2026-12-04)도 리소스 관리 진입 축 / Knowledge · Local and the groupware agent also open Resource management
           var MGMT_OK='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
           var mgmtHtml=MGMT.map(function(d){ var ok=!!(eff.mgmt&&eff.mgmt[d.id]); return '<span class="pv-mgmt'+(ok?' on':'')+'">'+(ok?MGMT_OK:LOCK)+pvEsc(d.label)+'</span>'; }).join('');
           var anyMgmt=MGMT.some(function(d){ return !!(eff.mgmt&&eff.mgmt[d.id]); });
@@ -2905,7 +2994,7 @@
           var head='<div class="pv-resnode"><span class="pv-resnode-path">'+pvEsc(nodePath(node.id))+'</span></div>';
           if(!acc.length) return '<div class="pv-main-body" style="padding-top:0">'+head+'<div class="pv-empty" style="padding:34px 12px">이 리소스에 접근 가능한 사용자가 없습니다.<br>(어떤 권한 그룹도 부여하지 않음)</div></div>';
           var rows=acc.map(function(a){
-            var pill=a.lvl===2?'<span class="pv-pill manage">관리</span>':'<span class="pv-pill view">열람</span>';
+            var pill=a.lvl===2?'<span class="pv-pill manage">'+(node.id==='p_gw'?'관리자':'관리')+'</span>':'<span class="pv-pill view">'+(node.id==='p_gw'?'요청자':'열람')+'</span>';   // 그룹웨어 에이전트 = 요청자 · 관리자(2026-12-04) / groupware agent levels
             return '<div class="pv-acc"><span class="pv-acc-nm">'+pvEsc(a.p.name)+'</span><span class="pv-acc-dept">'+pvEsc(a.p.dept)+'</span><span class="pv-acc-via">'+a.src.map(pvEsc).join(', ')+'</span>'+pill+'</div>';
           }).join('');
           return '<div style="padding-top:4px">'+head+'<div class="pv-acclist">'+rows+'</div></div>';
@@ -4325,7 +4414,7 @@ document.addEventListener('click', e => {
     qa.forEach((el,i)=>{ el.style.display=''; el.classList.toggle('qa-locked', !!qaDoms[i] && !readDom(qaDoms[i])); });
     // 리소스 관리(편집) 버튼 — 관리(lvl2) 보유 도메인이 하나라도 있을 때만 노출(축 C). 슈퍼=노출.
     // Resource-management (edit) button — shown only if the user has manage(lvl2) on any domain (axis C). Super=shown.
-    const mgmtAny = sup || window.AI365_domMgmt('p_know') || window.AI365_domMgmt('p_data') || window.AI365_domMgmt('p_auto') || window.AI365_domMgmt('p_klocal');   // p_klocal(2026-09-29): Local 만 관리해도 리소스 관리 진입 / Local-only managers enter too
+    const mgmtAny = sup || window.AI365_domMgmt('p_know') || window.AI365_domMgmt('p_data') || window.AI365_domMgmt('p_auto') || window.AI365_domMgmt('p_klocal') || window.AI365_domMgmt('p_gw');   // p_klocal(2026-09-29): Local 만 관리해도 리소스 관리 진입, p_gw(2026-12-04): 그룹웨어 에이전트 관리자도 / Local-only managers enter too, and groupware agent admins
     D($('#rcManageBtn'), mgmtAny);
     // 전환 시 리소스 센터 내부 콘텐츠 재렌더(leaf 마스킹 반영) — 각 IIFE가 window에 노출한 렌더 호출
     // On switch, re-render Resource Center contents (apply leaf masking) — call renders each IIFE exposed on window
@@ -8629,6 +8718,46 @@ renderAll();
   .rm-da-amore{width:22px;height:22px;border-radius:6px;display:none;align-items:center;justify-content:center;color:var(--muted);flex-shrink:0;}
   .rm-da-agent:hover .rm-da-amore{display:flex;}
   .rm-da-amore:hover{background:var(--soft-3);color:var(--primary);}
+  /* ── 그룹웨어 탭 › API 연결 승인(2026-12-04): 승인 대기 · 승인한 연결 · 반려한 연결(접힘) ── */
+  /* ── Groupware tab › API connection approval (2026-12-04): pending, approved, rejected (folded) ── */
+  .gwap-sec + .gwap-sec{margin-top:20px;}
+  .gwap-sec-t{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:14px;font-weight:700;color:var(--ink);}
+  .gwap-cnt{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;}
+  .gwap-list{display:flex;flex-direction:column;gap:10px;}
+  .gwap-row{display:flex;align-items:flex-start;gap:14px;padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:#fff;}
+  .gwap-row.off{background:var(--sidebar-bg);}
+  .gwap-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;}
+  .gwap-l1{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;}
+  .gwap-name{font-size:14px;font-weight:700;color:var(--ink);overflow-wrap:anywhere;}
+  .gwap-host{font-size:12px;color:var(--ink-2);background:var(--soft-3);border-radius:6px;padding:1px 7px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;}
+  .gwap-auth{font-size:12px;color:var(--muted);}
+  .gwap-desc{font-size:12px;color:var(--muted);overflow-wrap:anywhere;}
+  .gwap-l2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;font-size:12px;line-height:18px;color:var(--ink-2);}
+  .gwap-kv{display:inline-flex;align-items:baseline;gap:6px;min-width:0;}
+  .gwap-k{color:var(--muted);flex-shrink:0;}
+  .gwap-v{overflow-wrap:anywhere;}
+  .gwap-pill{font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;}
+  .gwap-pill.active{background:#E8F6EE;color:var(--success);}
+  .gwap-pill.off{background:#ECEEF3;color:var(--muted);}
+  .gwap-pill.auth,.gwap-pill.fail{background:#FFF3E0;color:#8A5A00;}
+  .gwap-acts{display:flex;align-items:center;gap:8px;flex-shrink:0;}
+  .gwap-btn{height:32px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:600;border:1px solid var(--border);background:#fff;color:var(--ink-2);cursor:pointer;}
+  .gwap-btn:hover:not(:disabled){border-color:var(--primary);color:var(--primary);}
+  .gwap-btn.ok{border-color:var(--primary);background:var(--primary);color:#fff;}
+  .gwap-btn.ok:hover:not(:disabled){background:var(--primary-hover);color:#fff;}
+  .gwap-btn.no:hover:not(:disabled){border-color:var(--danger);color:var(--danger);}
+  .gwap-btn:disabled{opacity:.55;cursor:default;}
+  .gwap-btn:focus-visible,.gwap-del:focus-visible,.gwap-fold:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}
+  .gwap-del{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted);background:none;border:0;cursor:pointer;}
+  .gwap-del:hover:not(:disabled){background:#FDECEC;color:var(--danger);}
+  .gwap-del:disabled{opacity:.5;cursor:default;}
+  .gwap-rej{display:flex;align-items:center;gap:8px;margin-top:6px;}
+  .gwap-rej input{flex:1;min-width:0;height:32px;padding:0 10px;border:1.5px solid var(--border);border-radius:8px;font-size:13px;color:var(--ink);}
+  .gwap-rej input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft);}
+  .gwap-empty{padding:14px 16px;border:1px dashed var(--border);border-radius:12px;font-size:13px;color:var(--muted);}
+  .gwap-fold{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0;font-size:14px;font-weight:700;color:var(--ink);cursor:pointer;}
+  .gwap-fold svg{transition:transform .15s;color:var(--muted);}
+  .gwap-fold[aria-expanded="true"] svg{transform:rotate(90deg);}
   /* ── 업무 자동화 탭 ── */
   /* ── Task Automation tab ── */
   .rm-auto-typecards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px;}   /* 방식 카드 2종 API·MCP(2026-09-22) / two method cards */
@@ -9259,6 +9388,14 @@ renderAll();
             {lv:2,name:'KPI 대시보드 시트',checks:[0,0,0,0]},
           ]
         },
+        /* 그룹웨어 에이전트(2026-12-04) — 축 p_gw 한 줄, 2단: 요청자(부여 없음 = 모두, 그룹웨어 사용 · 내 API 연결 요청) / 관리자(manage = mgmt.p_gw:
+           리소스 관리 › 그룹웨어 화면 · API 연결 승인). 행은 고정이라 다시 짓지 않는다. */
+        /* Groupware agent (2026-12-04): one row on the p_gw axis with two levels, requester (no grant = everyone: use groupware, request own
+           API connections) and admin (manage = mgmt.p_gw: Resource Management › Groupware, approving API connections). The row is fixed. */
+        { key:'groupware', icon:'gw', shape:'square', bg:'#E7F6EF', title:'그룹웨어 에이전트', count:'0',
+          desc:'그룹웨어 사용은 모두 가능합니다. 관리자는 리소스 관리의 그룹웨어 화면을 보고 API 연결 요청을 승인합니다.', type:'tree',
+          rows:[ {lv:0,name:'그룹웨어 에이전트',node:'p_gw',open:false,level:0} ]
+        },
         { key:'automation', icon:'robot', shape:'circle', bg:'#FEF3D7', title:'업무 자동화', count:'1',
           desc:'에이전트·세부 기능별 차단 / 열람 설정', type:'tree',
           rows:[
@@ -9311,10 +9448,11 @@ renderAll();
   /* Per-node permission level options — vary by domain/depth:
      knowledge=block/view/upload/manage · data LV1=block/view/manage·children=block/view ·
      automation=block/view/manage (manage(2) feeds mgmt.p_auto — RM console/widget-save rights) */
-  const LV_CLS = {'차단':'lv-none','열람':'lv-view','업로드':'lv-upload','관리':'lv-manage','허용':'lv-view'};
+  const LV_CLS = {'차단':'lv-none','열람':'lv-view','업로드':'lv-upload','관리':'lv-manage','허용':'lv-view','요청자':'lv-view','관리자':'lv-manage'};
   function levelsFor(card, row){
     if(!card) return ['차단','열람','관리'];
     if(card.key==='connectors') return ['차단','허용'];   // API(2026-09-11): 허용=워크플로우 API 작업에서 선택·호출 가능 / API: allow = selectable and callable by workflow API tasks
+    if(card.key==='groupware') return ['요청자','관리자'];   // 그룹웨어 에이전트(2026-12-04): 화면 0 = 부여 없음, 1 = 서버 관리(2) / groupware agent: screen 0 = no grant, 1 = server manage (2)
     if(card.key==='knlocal') return ['차단','열람','관리'];   // 지식 관리 · Local(2026-09-29): 에이전트 단위 서버 0/1/2 / Knowledge · Local: per agent, server 0/1/2
     if(card.key==='knowledge') return ['차단','열람','업로드','관리'];
     if(card.key==='data') return (row && row.lv===1) ? ['차단','열람','관리'] : (row && row.board) ? ['차단','열람','관리'] : ['차단','열람'];   // 게시판(bd_*)은 관리(삭제 어포던스)까지 / boards allow manage (delete affordance)
@@ -9502,6 +9640,10 @@ renderAll();
         if(ex2[r.node]==='exclude'||ex2['p_conn']==='exclude') lvl=0;
         r.level=Math.min(lvl,1); });
     }
+    // 그룹웨어 에이전트 행(p_gw) ← 그룹 grants/exceptions(2026-12-04): 서버 레벨 2 = 관리자(화면 1), 그 밖 = 요청자(화면 0)
+    // Groupware agent row (p_gw) ← group grants/exceptions (2026-12-04): server level 2 = admin (screen 1), anything else = requester (screen 0)
+    const gc=PG_FLAT.find(c=>c.key==='groupware');
+    if(gc) gc.rows.forEach(r=>{ if(r.node==='p_gw') r.level=gwChainLevel(group&&group.grants, group&&group.exceptions)>=2?1:0; });
     loadLocalPerms(group);   // 지식 관리 · Local 행(kl_*) — 2026-09-29 / Knowledge · Local rows
     // 로드 스냅숏 — 저장 시 "실제로 편집한 도메인만 재파생"의 기준선(적대적 리뷰 반영)
     // Load snapshot — the baseline for "re-derive only actually edited domains" on save (review fix)
@@ -9656,6 +9798,39 @@ renderAll();
     return {grants:grants, exceptions:exceptions};
   }
   const isKlNode = n => { n=String(n||''); return n==='p_klocal'||n.indexOf('kl_')===0; };
+  /* 그룹웨어 에이전트(p_gw, 2026-12-04) — 서버 access.group_map 을 체인 [m_res, p_gw] 에 재생: grant 최대치(열람 1 · 관리 2) → 예외를 목록 순서대로
+     (exclude = 체인 어디든 0, manage = p_gw 만 2, 그 밖 = p_gw 가 1 미만이면 1). 2 = 관리자, 그 밖 = 요청자(그룹웨어 사용은 막지 않는다).
+     Groupware agent (p_gw, 2026-12-04): replays the server's access.group_map on [m_res, p_gw]: the max grant (view 1, manage 2), then the
+     exceptions in order (exclude anywhere = 0, manage on p_gw = 2, any other type on p_gw = 1 when below 1). 2 = admin, else requester. */
+  function gwChainLevel(grants, exceptions){
+    const chain=['m_res','p_gw']; let lvl=0;
+    (grants||[]).forEach(g=>{ if(g && chain.indexOf(g.node)>=0){ const v=g.action==='manage'?2:1; if(v>lvl) lvl=v; } });
+    (exceptions||[]).forEach(e=>{ if(!e) return;
+      if(e.type==='exclude'){ if(chain.indexOf(e.node)>=0) lvl=0; }
+      else if(e.type==='manage'){ if(e.node==='p_gw') lvl=2; }
+      else if(e.node==='p_gw' && lvl<1) lvl=1; });
+    return lvl;
+  }
+  /* 그룹웨어 에이전트 카드 → grants/exceptions(더티일 때만 쓴다 — 저장 필터가 옛 p_gw grant · 예외를 걷어 내고 여기 결과를 붙인다).
+     관리자 = 남는 것(m_res grant 등)으로 이미 2 가 아니면 p_gw manage grant(m_res 차단 예외 아래면 manage 예외), 요청자 = m_res 관리가 내려와 2 이면 p_gw 차단 예외.
+     Groupware agent card → grants/exceptions (used only when dirty; the save filter strips old p_gw grants and exceptions and appends this).
+     Admin = a p_gw manage grant unless what remains (an m_res grant, …) already gives 2 (a manage exception under an m_res exclude);
+     requester = a p_gw exclude when an inherited m_res manage would give 2. */
+  function deriveGwPerms(origGrants, origExceptions){
+    const gc=PG_FLAT.find(c=>c.key==='groupware'); if(!gc) return null;
+    const keepG=(origGrants||[]).filter(g=>g && !isGwNode(g.node)), keepE=(origExceptions||[]).filter(e=>e && !isGwNode(e.node));
+    const admin=gc.rows.some(r=>r.node==='p_gw' && (r.level||0)>=1), inh=gwChainLevel(keepG, keepE);
+    const grants=[], exceptions=[];
+    if(admin && inh<2){
+      const g={node:'p_gw', action:'manage'};
+      if(gwChainLevel(keepG.concat([g]), keepE)===2) grants.push(g);
+      else exceptions.push({node:'p_gw', type:'manage'});   // m_res 차단 예외 아래에서는 예외로만 오른다 / under an m_res exclude only an exception lifts it
+    } else if(!admin && inh>=2){
+      exceptions.push({node:'p_gw', type:'exclude'});   // 내려오는 관리를 끊어 요청자로 / cut the inherited manage so the group stays a requester
+    }
+    return {grants:grants, exceptions:exceptions};
+  }
+  const isGwNode = n => String(n||'')==='p_gw';
   /* 도메인별 로드 스냅숏(레벨 시그니처) — 저장 시 "건드린 도메인만 재파생"의 판정 기준(적대적 리뷰 반영).
      무언(no-op) 저장이 도메인 앵커(p_know/p_data/p_auto)·슬롯 manage 등 UI가 표현 못 하는 grants를
      소비·강등하던 결함의 근본 수정 — 트리를 실제로 편집한 도메인만 grants를 재파생 교체한다. */
@@ -9668,7 +9843,7 @@ renderAll();
     return c ? c.rows.map(r=>(r.node||r.name||'')+':'+(r.level||0)).join('|') : '';
   }
   function pgSnapLoaded(){
-    PG_LOADED = { kn: pgCardSig('knowledge'), data: pgCardSig('data'), auto: pgCardSig('automation'), conn: pgCardSig('connectors'), kl: pgCardSig('knlocal') };
+    PG_LOADED = { kn: pgCardSig('knowledge'), data: pgCardSig('data'), auto: pgCardSig('automation'), conn: pgCardSig('connectors'), kl: pgCardSig('knlocal'), gw: pgCardSig('groupware') };
   }
 
   /* ── Step3 사용자 데이터 (데모 mock) ── */
@@ -9750,7 +9925,7 @@ renderAll();
   /* ── 상세 화면 데이터/상태 (데모: 모든 그룹 공통 대표 데이터, 이름·설명만 그룹별) ── */
   /* ── Detail screen data/state (demo: representative data common to all groups, only name/description per group) ── */
   const DETAIL_TABS = [
-    {label:'전체', key:'all'},{label:'지식 관리', key:'knowledge'},{label:'데이터 분석', key:'data'},
+    {label:'전체', key:'all'},{label:'지식 관리', key:'knowledge'},{label:'데이터 분석', key:'data'},{label:'그룹웨어 에이전트', key:'groupware'},   // 그룹웨어 에이전트(2026-12-04) / groupware agent
     {label:'업무 자동화', key:'automation'},{label:'API', key:'connectors'},{label:'콘텐츠 정책', key:'banned'},
   ];
   const DETAIL_EXCLUDE = new Set(); // 2026-08-24 실배선 — 업무 자동화도 실제 grants를 표시(종전 캡처 기준 제외 해제)
@@ -9762,6 +9937,7 @@ renderAll();
     doc:'<svg width="22" height="22" viewBox="0 0 24 24" fill="#4F7DF3"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" opacity=".92"/><path d="M14 2v5h5" fill="#9DB8F8"/><rect x="8" y="11" width="8" height="1.6" rx=".8" fill="#fff"/><rect x="8" y="14.4" width="8" height="1.6" rx=".8" fill="#fff"/></svg>',
     pie:'<svg width="22" height="22" viewBox="0 0 24 24" fill="#8B43E6"><path d="M11 3.05A9 9 0 1 0 20.95 13H11z"/><path d="M13 2.05V11h8.95A9.01 9.01 0 0 0 13 2.05z" opacity=".55"/></svg>',
     plug:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4"/><path d="M17 12h4"/><rect x="7" y="7" width="10" height="10" rx="2.5"/></svg>',   /* 커넥터(2026-09-09) / connectors */
+    gw:'<svg width="22" height="22" viewBox="0 0 24 24" fill="#16A37A"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2" opacity=".55"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2" opacity=".55"/><rect x="13" y="13" width="7.5" height="7.5" rx="2"/></svg>',   /* 그룹웨어 에이전트(2026-12-04) / groupware agent */
     robot:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="8" width="16" height="11" rx="3.4" fill="#E8920B"/><circle cx="9.2" cy="13.4" r="1.7" fill="#fff"/><circle cx="14.8" cy="13.4" r="1.7" fill="#fff"/><path d="M12 4.4v3.4" stroke="#E8920B" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="3.4" r="1.5" fill="#E8920B"/><path d="M2.9 12.6v2.4M21.1 12.6v2.4" stroke="#E8920B" stroke-width="1.8" stroke-linecap="round"/></svg>',
     shield:'<svg width="21" height="21" viewBox="0 0 24 24" fill="#16A34A"><path d="M12 2.2l7.5 2.8v5.6c0 4.6-3.2 7.9-7.5 10.2-4.3-2.3-7.5-5.6-7.5-10.2V5z"/><circle cx="12" cy="10.4" r="1.9" fill="#fff"/><rect x="11.1" y="11.1" width="1.8" height="4" rx=".9" fill="#fff"/></svg>',
     ban:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2.1"><circle cx="12" cy="12" r="8.4"/><line x1="6.1" y1="6.1" x2="17.9" y2="17.9" stroke-linecap="round"/></svg>'
@@ -10019,6 +10195,7 @@ renderAll();
     // Connector card → cn_* grants/exceptions (2026-09-09)
     const klPerms = deriveLocalPerms(editingGroup?editingGroup.grants:null, editingGroup?editingGroup.exceptions:null);   // 지식 관리 · Local 탭 → p_klocal · kl_* grants/예외 (2026-09-29)
     // Knowledge · Local tab → p_klocal and kl_* grants/exceptions (2026-09-29)
+    const gwPerms = deriveGwPerms(editingGroup?editingGroup.grants:null, editingGroup?editingGroup.exceptions:null);   // 그룹웨어 에이전트 카드 → p_gw (2026-12-04) / groupware agent card → p_gw
     if(editingGroup){
       editingGroup.name = ($id('pgName').value.trim()) || editingGroup.name;
       editingGroup.desc = $id('pgDesc').value.trim() || editingGroup.desc;
@@ -10043,20 +10220,23 @@ renderAll();
       // 지식 관리 · Local(2026-09-29)은 자기 더티 판정 — Local 만 고친 저장이 dirtyKn 을 켜면 Public 파생이 p_know 앵커를 갈아 치운다.
       // Knowledge · Local (2026-09-29) has its own dirty check — a Local-only edit must not set dirtyKn, or the Public derivation replaces the p_know anchor.
       const dirtyKl = (!PG_LOADED || pgCardSig('knlocal') !== PG_LOADED.kl) && !!klPerms;
+      const dirtyGw = (!PG_LOADED || pgCardSig('groupware') !== PG_LOADED.gw) && !!gwPerms;   // 그룹웨어 에이전트(2026-12-04) / groupware agent
       editingGroup.grants = (editingGroup.grants||[]).filter(g=>
           (!dirtyKn || !isKnNode(g.node))
           && (!dirtyData || !isDataNode(g.node))
           && (!dirtyAuto || !isAutoNode(g.node))
           && (!dirtyConn || !isConnNode(g.node))
-          && (!dirtyKl || !isKlNode(g.node)))
-        .concat(dirtyKn?knGrants:[]).concat(dirtyData?dataPerms.grants:[]).concat(dirtyAuto?autoGrants:[]).concat(dirtyConn?connPerms.grants:[]).concat(dirtyKl?klPerms.grants:[]);
+          && (!dirtyKl || !isKlNode(g.node))
+          && (!dirtyGw || !isGwNode(g.node)))
+        .concat(dirtyKn?knGrants:[]).concat(dirtyData?dataPerms.grants:[]).concat(dirtyAuto?autoGrants:[]).concat(dirtyConn?connPerms.grants:[]).concat(dirtyKl?klPerms.grants:[]).concat(dirtyGw?gwPerms.grants:[]);
       editingGroup.exceptions = (editingGroup.exceptions||[]).filter(e=>
           (!dirtyKn || !isKnNode(e.node))
           && (!dirtyData || !isDataNode(e.node))
           && (!dirtyAuto || !isAutoNode(e.node))
           && (!dirtyConn || !isConnNode(e.node))
-          && (!dirtyKl || !isKlNode(e.node)))
-        .concat(dirtyKn?knPerms.exceptions:[]).concat(dirtyData?dataPerms.exceptions:[]).concat(dirtyConn?connPerms.exceptions:[]).concat(dirtyKl?klPerms.exceptions:[]);
+          && (!dirtyKl || !isKlNode(e.node))
+          && (!dirtyGw || !isGwNode(e.node)))
+        .concat(dirtyKn?knPerms.exceptions:[]).concat(dirtyData?dataPerms.exceptions:[]).concat(dirtyConn?connPerms.exceptions:[]).concat(dirtyKl?klPerms.exceptions:[]).concat(dirtyGw?gwPerms.exceptions:[]);
       editingGroup.menus = pgMenusFromToggles(editingGroup.menus);   // 메뉴 접근 토글 → group.menus(실제 마스킹 반영)
       // Menu-access toggles → group.menus (actually drives masking)
       closeModal(); renderGroups();
@@ -10065,7 +10245,7 @@ renderAll();
     } else {
       const name = ($id('pgName').value.trim()) || '새 권한 그룹';
       const desc = ($id('pgDesc').value.trim()) || '권한 그룹';
-      pgGroups().unshift({ id:'g'+(gidSeq++), name, desc, memberIds:selIds, teams:selTeams, menus:pgMenusFromToggles([]), grants:knGrants.concat(dataPerms?dataPerms.grants:[]).concat(autoGrants).concat(connPerms?connPerms.grants:[]).concat(klPerms?klPerms.grants:[]), exceptions:knPerms.exceptions.concat(dataPerms?dataPerms.exceptions:[]).concat(connPerms?connPerms.exceptions:[]).concat(klPerms?klPerms.exceptions:[]) });   // 커넥터 grants 포함(2026-09-09), 지식 폴더 예외 포함(2026-09-21), 지식 관리 · Local grants 포함(2026-09-29, 앵커 없음 A=0) / connector grants, knowledge folder exceptions and Knowledge · Local grants (no anchor, A=0) included
+      pgGroups().unshift({ id:'g'+(gidSeq++), name, desc, memberIds:selIds, teams:selTeams, menus:pgMenusFromToggles([]), grants:knGrants.concat(dataPerms?dataPerms.grants:[]).concat(autoGrants).concat(connPerms?connPerms.grants:[]).concat(klPerms?klPerms.grants:[]).concat(gwPerms?gwPerms.grants:[]), exceptions:knPerms.exceptions.concat(dataPerms?dataPerms.exceptions:[]).concat(connPerms?connPerms.exceptions:[]).concat(klPerms?klPerms.exceptions:[]).concat(gwPerms?gwPerms.exceptions:[]) });   // 커넥터 grants 포함(2026-09-09), 지식 폴더 예외 포함(2026-09-21), 지식 관리 · Local grants 포함(2026-09-29, 앵커 없음 A=0), 그룹웨어 에이전트 관리자(2026-12-04) / connector grants, knowledge folder exceptions, Knowledge · Local grants (no anchor, A=0) and the groupware agent admin included
       pgGroupQ=''; pgPage=1; const gs=document.getElementById('pgGroupSearch'); if(gs) gs.value='';
       renderGroups();
       closeModal();
@@ -10168,6 +10348,7 @@ renderAll();
     var cn=document.getElementById('pgConnScroll'); if(cn) cn.style.display = s==='connectors'?'':'none';   // API · MCP 연결(목록 + 편집 두 칸, 2026-10-08) / API and MCP connections (list + editor panes)
     var bl=document.getElementById('pgBillingScroll'); if(bl) bl.style.display = s==='billing'?'':'none';   // 청구 현황(2026-09-15) / billing
     var au=document.getElementById('pgAuditScroll'); if(au) au.style.display = s==='audit'?'':'none';   // AI 감사 보고서(2026-11-23) / AI audit report
+    var m3=document.getElementById('pgM365Scroll'); if(m3) m3.style.display = s==='m365'?'':'none';   // M365 연동 관리(2026-12-04) / M365 integration management
     var lm=document.getElementById('pgLlmScroll'); if(lm) lm.style.display = s==='llm'?'':'none';
     var ag=document.getElementById('pgAgenticScroll'); if(ag) ag.style.display = s==='agentic'?'':'none';   // Agentic 설정(2026-10-19) / Agentic settings
     var le=document.getElementById('pgLlmEditScroll'); if(le) le.style.display = s==='llmedit'?'':'none';   // 로컬 설정 › 지식 에이전트 등록/수정 페이지(2026-09-29) / local settings › knowledge agent page
@@ -10388,6 +10569,106 @@ renderAll();
     });
   }
   function showAudit(){ auMount(); showPermSection('audit'); var s=document.getElementById('pgAuditScroll'); if(s) s.scrollTop=0; }
+
+  /* ── M365 연동 관리(2026-12-04, 관리 센터 › 업무 및 AI 설정 카드, Dev M365IntegrationManagement.tsx): 채팅 @멘션 도구의 사용 여부(#pgM365Scroll).
+     리소스 관리 › 그룹웨어 에이전트의 '액션 모드' 토글을 여기로 옮겼다(같은 저장소 GET/PUT /api/smart-actions). 줄 목록 · 순서 · 이름은 서버 카탈로그(namespaces),
+     토큰은 '@'+ns, 아이콘은 Dev 경로(M365_ICONS). 열 때마다 다시 읽고 보기 상태로 시작한다. [수정]은 M365.draft(사본)에서 스위치를 바꾸고 [취소]는 사본을 버린다.
+     [저장] = PUT(도구 키 전부: 서버가 정확한 키 묶음을 요구), 성공하면 window.AI365_SMART_ACTIONS 를 서버 정규화본으로 바꿔 @ 목록 · 빠른 실행이 바로 따른다.
+     실패하면 수정 상태를 그대로 두고 알린다. 저장 중에 다시 열면 다시 읽지 않는다(저장 응답이 화면을 마무리), 늦게 온 읽기 응답은 M365.seq 로 거른다. ── */
+  /* ── M365 integration management (2026-12-04, an Admin Center › Work and AI settings card, Dev M365IntegrationManagement.tsx): whether each chat
+     @-mention tool is available (#pgM365Scroll). The 'action mode' switches of Resource management › Groupware agent moved here (same store,
+     GET/PUT /api/smart-actions). Rows, order and names come from the server catalog (namespaces), the token is '@'+ns and the icons are the Dev
+     paths (M365_ICONS). Every open reloads and starts in view mode. [Edit] flips switches on M365.draft (a copy) and [Cancel] drops the copy.
+     [Save] = PUT with every tool key (the server wants the exact key set); on success window.AI365_SMART_ACTIONS takes the server's normalized
+     copy so the @ list and quick actions follow at once. A failed save stays in edit mode and says why. Reopening during a save does not reload
+     (the save reply finishes the page); late load replies are dropped with M365.seq. ── */
+  const M365_ICONS={   // [너비, 높이, 경로] = Dev RESOURCE_ICON_SIZE · RESOURCE_ICON_PATHS / [width, height, path] from Dev
+    mail:[24,19,'M3.75 0C1.67893 0 0 1.67893 0 3.75V15.25C0 17.3211 1.67894 19 3.75 19H20.2466C22.3177 19 23.9966 17.3211 23.9966 15.25V3.75C23.9966 1.67893 22.3177 0 20.2466 0H3.75ZM1.5 3.75C1.5 2.50736 2.50736 1.5 3.75 1.5H20.2466C21.4893 1.5 22.4966 2.50736 22.4966 3.75V4.5289L11.9959 9.90735L1.5 4.53141V3.75ZM1.5 6.21672L11.654 11.4175C11.8686 11.5275 12.1231 11.5275 12.3378 11.4175L22.4966 6.21421V15.25C22.4966 16.4926 21.4893 17.5 20.2466 17.5H3.75C2.50736 17.5 1.5 16.4926 1.5 15.25V6.21672Z'],
+    calendar:[28,28,'M21.75 3C23.5449 3 25 4.45507 25 6.25V21.75C25 23.5449 23.5449 25 21.75 25H6.25C4.45507 25 3 23.5449 3 21.75V6.25C3 4.45507 4.45507 3 6.25 3H21.75ZM23.5 9.503H4.5V21.75C4.5 22.7165 5.2835 23.5 6.25 23.5H21.75C22.7165 23.5 23.5 22.7165 23.5 21.75V9.503ZM8.74878 17.5014C9.43913 17.5014 9.99878 18.0611 9.99878 18.7514C9.99878 19.4418 9.43913 20.0014 8.74878 20.0014C8.05842 20.0014 7.49878 19.4418 7.49878 18.7514C7.49878 18.0611 8.05842 17.5014 8.74878 17.5014ZM14.0033 17.5014C14.6936 17.5014 15.2533 18.0611 15.2533 18.7514C15.2533 19.4418 14.6936 20.0014 14.0033 20.0014C13.3129 20.0014 12.7533 19.4418 12.7533 18.7514C12.7533 18.0611 13.3129 18.5014 14.0033 18.5014ZM8.74878 12.5014C9.43913 12.5014 9.99878 13.0611 9.99878 13.7514C9.99878 14.4418 9.43913 15.0014 8.74878 15.0014C8.05842 15.0014 7.49878 14.4418 7.49878 13.7514C7.49878 13.0611 8.05842 12.5014 8.74878 12.5014ZM14.0033 12.5014C14.6936 12.5014 15.2533 13.0611 15.2533 13.7514C15.2533 14.4418 14.6936 15.0014 14.0033 15.0014C13.3129 15.0014 12.7533 14.4418 12.7533 14.0033C12.7533 13.0611 13.3129 12.5014 14.0033 12.5014ZM19.2577 12.5014C19.9481 12.5014 20.5077 13.0611 20.5077 13.7514C20.5077 14.4418 19.9481 15.0014 19.2577 15.0014C18.5674 15.0014 18.0077 14.4418 18.0077 13.7514C18.0077 13.0611 18.5674 12.5014 19.2577 12.5014ZM21.75 4.5H6.25C5.2835 4.5 4.5 5.2835 4.5 6.25V8.003H23.5V6.25C23.5 5.2835 22.7165 4.5 21.75 4.5Z'],
+    todo:[24,24,'M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2ZM12 3.5C7.30558 3.5 3.5 7.30558 3.5 12C3.5 16.6944 7.30558 20.5 12 20.5C16.6944 20.5 20.5 16.6944 20.5 12C20.5 7.30558 16.6944 3.5 12 3.5ZM10.75 13.4393L15.2197 8.96967C15.5126 8.67678 15.9874 8.67678 16.2803 8.96967C16.5466 9.23594 16.5708 9.6526 16.3529 9.94621L16.2803 10.0303L11.2803 15.0303C11.0141 15.2966 10.5974 15.3208 10.3038 15.1029L10.2197 15.0303L7.71967 12.5303C7.42678 12.2374 7.42678 11.7626 7.71967 11.4697C7.98594 11.2034 8.4026 11.1792 8.69621 11.3971L8.78033 11.4697L10.75 13.4393L15.2197 8.96967L10.75 13.4393Z'],
+    sharepoint:[25,21,'M3.75 0C1.67893 0 0 1.67893 0 3.75V18C0 18.0157 0.000480808 18.0312 0.00142848 18.0467C0.000476985 18.0768 0 18.1069 0 18.1371C0 19.7183 1.2818 21.0001 2.86296 21.0001H17.4685C18.8056 21.0001 20.0416 20.2881 20.7124 19.1314L24.4821 12.6313C25.932 10.1313 24.1282 7 21.2382 7H20.9966V6.75C20.9966 4.67893 19.3177 3 17.2466 3H11.6603C11.594 3 11.5304 2.97366 11.4835 2.92678L9.36221 0.805456C8.84649 0.289731 8.14701 0 7.41767 0H3.75ZM19.4966 7H7.3854C5.94215 7 4.62699 7.82825 4.00345 9.12984L1.5 14.3556V3.75C1.5 2.50736 2.50736 1.5 3.75 1.5H7.41767C7.74919 1.5 8.06713 1.6317 8.30155 1.86612L10.4229 3.98744C10.7511 4.31563 11.1962 4.5 11.6603 4.5H17.2466C18.4893 4.5 19.4966 5.50736 19.4966 6.75V7ZM17.4685 19.5001H2.86296C2.11022 19.5001 1.5 18.8898 1.5 18.1371C1.5 17.9333 1.54571 17.7321 1.63377 17.5483L5.35623 9.77791C5.73035 8.99695 6.51945 8.5 7.3854 8.5H21.2382C22.9722 8.5 24.0545 10.3788 23.1846 11.8788L19.4148 18.3789C19.0123 19.0729 18.2707 19.5001 17.4685 19.5001Z']
+  };
+  // 머리 버튼 아이콘 = lucide Pencil · X · Save(Dev 와 같은 모양) / head button icons: lucide Pencil, X and Save, as in Dev
+  const M365_SVG={
+    edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>',
+    cancel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+    save:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg>'
+  };
+  const M365={saved:null, order:[], labels:{}, draft:null, loading:false, saving:false, seq:0};
+  function m365T(s){ return (typeof ai365T==='function') ? ai365T(s) : s; }
+  // 지금 보이는 값: 수정 중이면 사본, 아니면 저장본. 설정이 없는 도구는 켜짐으로 본다(서버 기본값) / the shown value: the draft while editing, else the saved copy; a tool without a setting counts as on (the server default)
+  function m365On(k){ const c=(M365.draft||M365.saved||{})[k]; return !c || c.enabled!==false; }
+  function m365Icon(k){ const d=M365_ICONS[k]; return d ? '<svg width="'+d[0]+'" height="'+d[1]+'" viewBox="0 0 '+d[0]+' '+d[1]+'" fill="none" aria-hidden="true"><path d="'+d[2]+'"/></svg>' : ''; }
+  function m365Render(){
+    const page=document.getElementById('m365Page'), acts=document.getElementById('m365Acts'), body=document.getElementById('m365Body');
+    const edit=!!M365.draft, busy=M365.saving, ready=!M365.loading && !!M365.saved && M365.order.length>0;
+    if(page) page.classList.toggle('is-edit', edit);
+    if(acts) acts.innerHTML = edit
+      ? '<button type="button" class="m365-btn ghost" data-m365="cancel"'+(busy?' disabled':'')+'>'+M365_SVG.cancel+'취소</button>'
+        +'<button type="button" class="m365-btn pri" data-m365="save"'+(busy?' disabled':'')+'>'+M365_SVG.save+(busy?'저장 중…':'저장')+'</button>'
+      : '<button type="button" class="m365-btn pri" data-m365="edit"'+(ready?'':' disabled')+'>'+M365_SVG.edit+'수정</button>';
+    if(!body) return;
+    if(M365.loading){ body.innerHTML='<div class="m365-msg">설정을 불러오는 중…</div>'; return; }
+    if(!ready){ body.innerHTML='<div class="m365-msg"><span>설정을 불러오지 못했습니다</span><button type="button" class="m365-retry" data-m365="retry">다시 시도</button></div>'; return; }
+    body.innerHTML='<div class="m365-grid">'+M365.order.map(k=>{
+      const on=m365On(k), nm=M365.labels[k]||k;
+      return '<div class="m365-row'+(on?'':' off')+'" data-m365row="'+esc(k)+'">'
+        +'<div class="m365-row-l"><span class="m365-ic">'+m365Icon(k)+'</span><span class="m365-nm">'+esc(nm)+'</span><span class="m365-tok" data-i18n-skip>@'+esc(k)+'</span></div>'
+        +'<label class="m365-sw"><input type="checkbox" role="switch" data-m365sw="'+esc(k)+'" aria-label="'+esc(m365T(nm))+'"'+(on?' checked':'')+((edit&&!busy)?'':' disabled')+'><span class="m365-sw-tr"></span><span class="m365-sw-kn"></span></label>'
+        +'</div>';
+    }).join('')+'</div>';
+  }
+  function m365Load(){
+    const my=++M365.seq;
+    M365.loading=true; M365.draft=null; m365Render();
+    fetch('/api/smart-actions').then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }).then(d=>{
+      if(my!==M365.seq) return;   // 더 새 요청이 있다 / a newer request exists
+      const ns=(d && Array.isArray(d.namespaces)) ? d.namespaces : [];
+      M365.order=ns.map(n=>n.ns); M365.labels={}; ns.forEach(n=>{ M365.labels[n.ns]=n.label; });
+      M365.saved=(d && d.actions) || {}; M365.loading=false; m365Render();
+    }).catch(()=>{
+      if(my!==M365.seq) return;
+      M365.saved=null; M365.order=[]; M365.labels={}; M365.loading=false; m365Render();
+    });
+  }
+  function m365Save(){
+    if(!M365.draft || M365.saving || !M365.saved) return;
+    // 서버는 도구 키 묶음이 정확히 같아야 받는다: 받은 actions 의 키 + 카탈로그 순서를 모두 싣는다 / the server wants the exact key set: every key of the loaded actions plus the catalog order
+    const actions={};
+    Object.keys(M365.saved).concat(M365.order).forEach(k=>{ actions[k]={enabled:m365On(k)}; });
+    M365.saving=true; m365Render();
+    fetch('/api/smart-actions',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({actions:actions})})
+      .then(r=>r.json().catch(()=>({})).then(d=>({ok:r.ok, st:r.status, d:d})))
+      .then(res=>{
+        if(!res.ok || !res.d || !res.d.actions) throw new Error((res.d && typeof res.d.detail==='string' && res.d.detail) || ('HTTP '+res.st));
+        window.AI365_SMART_ACTIONS=res.d.actions;   // @ 목록 · 빠른 실행에 바로 반영 / the @ list and quick actions follow at once
+        M365.saved=res.d.actions; M365.draft=null; M365.saving=false; m365Render();
+        if(typeof toast==='function') toast(m365T('저장했습니다.'), 'success');
+      })
+      .catch(err=>{
+        M365.saving=false; m365Render();   // 수정 상태 · 사본은 그대로 / the edit state and draft stay
+        if(typeof toast==='function') toast(m365T('저장 실패')+': '+((err && err.message) || ''), 'error');
+      });
+  }
+  function showM365(){ if(M365.saving) m365Render(); else m365Load(); showPermSection('m365'); var s=document.getElementById('pgM365Scroll'); if(s) s.scrollTop=0; }
+  (function(){
+    const root=document.getElementById('pgM365Scroll'); if(!root) return;
+    root.addEventListener('click', e=>{
+      const b=e.target.closest('[data-m365]'); if(!b || b.disabled) return;
+      const a=b.dataset.m365;
+      if(a==='edit'){ if(M365.loading || !M365.saved || !M365.order.length) return; M365.draft=JSON.parse(JSON.stringify(M365.saved)); m365Render(); }
+      else if(a==='cancel'){ if(M365.saving) return; M365.draft=null; m365Render(); }
+      else if(a==='save') m365Save();
+      else if(a==='retry') m365Load();
+    });
+    root.addEventListener('change', e=>{
+      const t=e.target.closest('[data-m365sw]'); if(!t) return;
+      if(!M365.draft || M365.saving){ t.checked=!t.checked; return; }   // 보기 상태 · 저장 중에는 바뀌지 않는다 / never changes while viewing or saving
+      const k=t.dataset.m365sw;
+      M365.draft[k]=Object.assign({}, M365.draft[k], {enabled:t.checked});
+      const row=t.closest('.m365-row'); if(row) row.classList.toggle('off', !t.checked);   // 제자리 갱신(포커스 유지) / update in place, keeping focus
+    });
+  })();
   function showLlm(){ klAgentsLoad(true); llmRender(); llmTab('agents'); showPermSection('llm'); var s=document.getElementById('pgLlmScroll'); if(s) s.scrollTop=0; }
 
   /* ── Agentic 설정(2026-10-19, 관리 센터 카드) — Agentic 모드가 쓰는 허용 폴더 · 기본 권한 모드 · 기본 모델 · 차단 명령 · 예산.
@@ -11381,6 +11662,7 @@ renderAll();
     else if(k==='flows') showFlows();
     else if(k==='sysconfig') showSysConfig();
     else if(k==='connectors') showConnectors();   // 커넥터 설정(2026-09-09) / connector settings
+    else if(k==='m365') showM365();   // M365 연동 관리(2026-12-04) / M365 integration management
     else if(k==='billing') showBilling();   // 청구 현황(2026-09-15) / billing
     else if(k==='audit') showAudit();   // AI 감사 보고서(2026-11-23) / AI audit report
     else if(k==='llm') showLlm();   // 로컬 설정(2026-09-29 개편: 지식 관리 에이전트 MCP · API) / local settings (knowledge agents over MCP and API)
@@ -14896,11 +15178,9 @@ renderAll();
   function rmFmtSize(b){ if(b>=1048576) return (b/1048576).toFixed(1)+'MB'; if(b>=1024) return Math.round(b/1024)+'KB'; return (b||0)+'B'; }
   // 리소스 관리 탭 manage-gating(축 C): 관리(lvl2) 보유 도메인 탭만 노출. 슈퍼=전부.
   // Resource-management tab manage-gating (axis C): only domains with manage(lvl2) show their tab. Super=all.
-  // groupware는 별도 탭이지만 권한 축은 업무 자동화(p_auto)를 공유한다 — 신규 권한 축 생성은
-  // 접근 제어 체계 전반(그룹·유효권한·미리보기)을 건드리는 별도 작업(의도된 결정).
-  // groupware is its own tab but shares the 업무 자동화 permission axis (p_auto) — introducing a new
-  // axis would touch the whole access system (groups, effective, preview); deliberate decision.
-  const RM_TAB_DOM={knowledge:'p_know',data:'p_data',auto:'p_auto',groupware:'p_auto'};
+  // groupware 탭 = 그룹웨어 에이전트 관리자(p_gw, 2026-12-04): 위젯 에이전트 API 연결 승인만 나눈다. 그룹웨어 사용은 축 없이 모두.
+  // the groupware tab = groupware agent admins (p_gw, 2026-12-04): only widget-agent API approvals are split; using groupware stays ungated.
+  const RM_TAB_DOM={knowledge:'p_know',data:'p_data',auto:'p_auto',groupware:'p_gw'};   // 그룹웨어 = 그룹웨어 에이전트 관리자(p_gw, 2026-12-04 — 종전 p_auto) / groupware = the groupware agent admin (p_gw; was p_auto)
   // 지식 탭 = p_know 또는 p_klocal 관리(2026-09-29: Local 만 관리하는 사용자도 들어온다) / the knowledge tab opens with manage on p_know or p_klocal
   function rmTabAllowed(t){ return !window.AI365_domMgmt || window.AI365_domMgmt(RM_TAB_DOM[t]) || (t==='knowledge' && window.AI365_domMgmt('p_klocal')); }
   /* 콘솔 관할 헬퍼(P2): 노드 관리(레벨2) 여부 + 뷰애즈 신원 — 서버 강제와 동일 불변식의 프론트 어포던스 */
@@ -16462,20 +16742,18 @@ renderAll();
     }).catch(()=>{});
   }
   /* ── 그룹웨어 에이전트(기본 제공) — 추가·삭제 불가 ──
-     액션 모드 설정(@ 도구 /api/smart-actions 사용 여부)을 관리 센터에서 여기(리소스 관리>그룹웨어)로 이관(2026-08-27 사용자 지시).
-     기존 위젯 칸은 제거. 아이콘 SVG만 페이지 로컬 — 라벨·순서는 서버 카탈로그에서 파생. */
+     2026-12-04: 오른쪽 칸 = API 연결 승인(사용자가 위젯 에이전트에서 직접 넣은 외부 API — 승인 대기 · 승인한 연결 · 반려한 연결).
+     종전의 액션 모드 카드(@ 도구 사용 여부)는 관리 센터 'M365 연동 관리' 카드로 옮겨 갔다. 탭 관문 = 그룹웨어 에이전트 관리자(p_gw).
+     목록 · 결정은 /api/groupware/api-connections(관리자만, 응답은 호스트까지 — 키 · 전체 주소 없음). */
   /* ── Groupware agent (built-in) — cannot be added or removed ──
-     Action-mode settings (@ tool enable/disable, /api/smart-actions) moved back from the Admin Center into
-     here (리소스 관리>그룹웨어) on 2026-08-27. The old Widget pane is removed. Icon SVGs are page-local;
-     labels/order derive from the server catalog. */
-  const RM_GW_ICONS={
-    mail:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
-    calendar:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>',
-    sharepoint:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
-    teams:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.4 8.9 8.9 0 0 1-3.9-.9L3 20.5l1.5-5.1a8.4 8.4 0 1 1 16.5-3.9z"/></svg>',
-    todo:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></svg>'
-  };
-  const RM_GW={cfg:null, order:[], labels:{}, lock:false, sel:'gw'};   // sel: 'gw'(그룹웨어 에이전트) | 'sec'(보안 에이전트) / selected row
+     2026-12-04: the right pane = API connection approval (external APIs users added in the widget agent: pending, approved, rejected).
+     The old action-mode card (@ tool switches) moved to the Admin Center 'M365 integration management' card. Tab gate = the groupware
+     agent admin (p_gw). Lists and decisions go through /api/groupware/api-connections (admins only; host only, never the key or URL). */
+  const RM_GW={sel:'gw'};   // sel: 'gw'(그룹웨어 에이전트) | 'sec'(보안 에이전트) / selected row
+  // 승인 화면 상태: data = {pending, approved, rejected} | null(읽는 중 · 실패), busy = 처리 중인 연결, reject = 반려 사유를 적는 연결, showRej = 반려한 연결 펼침
+  // approval screen state: data = {pending, approved, rejected} | null (loading or failed), busy = the connection being processed,
+  // reject = the one whose rejection reason is being typed, showRej = the rejected list unfolded
+  const RM_GWAP={data:null, err:false, busy:'', reject:'', rejText:'', showRej:false, seq:0, actor:null};
   /* ── 보안 에이전트(그룹웨어 하위, AI) — 이메일·교육과 같은 열람 전용 API 레지스트리(2026-09-07 사용자 지시).
      리소스 관리 > 그룹웨어 탭에서 그룹웨어 에이전트 아래 중첩 행으로 표시하며, 실제 라우터 app/security_api.py 의
      엔드포인트 4종을 그대로 기록한다(등록·수정은 슈퍼관리자 전용 예정 — 편집 UI 없음). */
@@ -16497,23 +16775,99 @@ renderAll();
     ],
     sel:null
   };
-  function rmGwCatalog(d){ const ns=(d&&d.namespaces)||[]; RM_GW.order=ns.map(n=>n.ns); RM_GW.labels={}; ns.forEach(n=>{ RM_GW.labels[n.ns]=n.label; }); return RM_GW.order.length>0; }
-  function rmGwLoad(){
-    // 액션 모드 설정(@ 도구 사용 여부)을 관리 센터에서 여기로 이관(2026-08-27 사용자 지시). off = 해당 @ 도구 조회·실행 차단.
-    // Action-mode settings (@ tool enable/disable) moved back from the Admin Center to here (2026-08-27). Off blocks that tool's reads/actions.
-    fetch('/api/smart-actions').then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{
-      RM_GW.cfg=d.actions||{}; rmGwCatalog(d); RM_GW.lock=!(RM_GW.order.length>0);
-      renderRmGwPanel();
-    }).catch(()=>{
-      RM_GW.cfg=null; RM_GW.order=[]; RM_GW.labels={}; RM_GW.lock=true;
-      renderRmGwPanel();
-    });
+  /* API 연결 승인(2026-12-04) — 목록 읽기 · 결정(승인 · 반려 · 켜기/끄기 · 삭제). 신원 = 뷰애즈(빈 값 = 슈퍼관리자)이고 서버가 다시 확인한다
+     (그룹웨어 에이전트 관리자 · 슈퍼관리자만). 신원이 바뀌면 예전 목록을 지우고 다시 읽는다.
+     API connection approval (2026-12-04): reading the list and deciding (approve, reject, on/off, delete). Identity = view-as ('' = the
+     super admin), re-checked by the server (groupware agent admins and the super admin only). A changed identity drops the old list. */
+  function rmGwApActor(){ const u=window.AI365_ACTING_USER; return (u&&u.no!=null)?String(u.no):''; }
+  function rmGwApLoad(){
+    const seq=++RM_GWAP.seq, actor=rmGwApActor();
+    if(RM_GWAP.actor!==actor){ RM_GWAP.data=null; RM_GWAP.reject=''; RM_GWAP.rejText=''; RM_GWAP.actor=actor; }
+    RM_GWAP.err=false;
+    fetch('/api/groupware/api-connections?acting_user_id='+encodeURIComponent(actor))
+      .then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(d=>{ if(seq!==RM_GWAP.seq) return; RM_GWAP.data={pending:d.pending||[], approved:d.approved||[], rejected:d.rejected||[]}; renderRmGwPanel(); })
+      .catch(()=>{ if(seq!==RM_GWAP.seq) return; RM_GWAP.data=null; RM_GWAP.err=true; renderRmGwPanel(); });
+  }
+  const RM_GWAP_DONE={approve:'승인했습니다', reject:'반려했습니다', on:'연결을 켰습니다', off:'연결을 껐습니다', delete:'연결을 삭제했습니다'};
+  function rmGwApAct(ref, kind, body){
+    if(!ref || RM_GWAP.busy) return;
+    RM_GWAP.busy=ref; renderRmGwPanel();
+    const actor=rmGwApActor(), base='/api/groupware/api-connections/'+encodeURIComponent(ref);
+    const req=kind==='delete' ? fetch(base+'?acting_user_id='+encodeURIComponent(actor), {method:'DELETE'})
+      : fetch(base+'/'+(kind==='on'||kind==='off'?'toggle':kind), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(Object.assign({acting_user_id:actor}, body||{}))});
+    req.then(r=>r.json().catch(()=>({})).then(d=>({ok:r.ok, status:r.status, d:d})))
+      .then(res=>{
+        RM_GWAP.busy='';
+        if(!res.ok) throw new Error((res.d&&typeof res.d.detail==='string'&&res.d.detail)||('HTTP '+res.status));
+        if(kind==='reject'){ RM_GWAP.reject=''; RM_GWAP.rejText=''; }
+        if(typeof toast==='function') toast(RM_GWAP_DONE[kind]||'');
+        rmGwApLoad();
+      })
+      .catch(err=>{ RM_GWAP.busy=''; renderRmGwPanel(); rmGwApLoad(); if(typeof toast==='function') toast('처리하지 못했습니다: '+((err&&err.message)||'')); });
+  }
+  const RM_GWAP_AUTH={none:'인증 없음', bearer:'Bearer 토큰', header:'헤더', query:'쿼리 파라미터'};
+  const RM_GWAP_CHEV='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>';
+  const RM_GWAP_TRASH='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
+  // 서버 시각(KST, 2026-12-04T10:31:00) → 12/04 10:31 / a server time (KST) → MM/DD HH:MM
+  function rmGwApTime(s){ s=String(s||''); return /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(s) ? s.slice(5,10).replace('-','/')+' '+s.slice(11,16) : ''; }
+  // 이름표 + 값(값은 사용자 데이터라 번역하지 않는다) / a label and its value (user data, never translated)
+  function rmGwApKv(k, v){ return v ? '<span class="gwap-kv"><span class="gwap-k">'+k+'</span><span class="gwap-v" data-i18n-skip>'+esc(v)+'</span></span>' : ''; }
+  function rmGwApWho(p){ p=p||{}; return (p.name||'')+(p.dept?' · '+p.dept:''); }
+  function rmGwApHead(x, pill){
+    return '<div class="gwap-l1"><span class="gwap-name" data-i18n-skip>'+esc(x.name)+'</span>'+(x.host?'<span class="gwap-host" data-i18n-skip>'+esc(x.host)+'</span>':'')
+      +'<span class="gwap-auth">'+(RM_GWAP_AUTH[x.auth_type]||'')+'</span>'+(pill||'')+'</div>'+(x.description?'<div class="gwap-desc" data-i18n-skip>'+esc(x.description)+'</div>':'');
+  }
+  // 승인 대기 한 줄: 요청자 · 요청 시각 · 사유 + [승인] [반려](반려는 사유 칸이 펼쳐진다) / a pending row with [Approve] [Reject] (reject opens a reason field)
+  function rmGwApPendingRow(x){
+    const dis=RM_GWAP.busy?' disabled':'', open=RM_GWAP.reject===x.id;
+    let h='<div class="gwap-row" data-gwap-row="'+esc(x.id)+'"><div class="gwap-main">'+rmGwApHead(x,'')
+      +'<div class="gwap-l2">'+rmGwApKv('요청자', rmGwApWho(x.requester))+rmGwApKv('요청 시각', rmGwApTime(x.requested_at))+'</div>'
+      +'<div class="gwap-l2">'+(x.reason?rmGwApKv('사유', x.reason):'<span class="gwap-kv"><span class="gwap-k">사유</span><span class="gwap-v">적지 않음</span></span>')+'</div>';
+    if(open) h+='<div class="gwap-rej"><input type="text" id="gwapRejIn" maxlength="200" placeholder="반려 사유(선택)" value="'+esc(RM_GWAP.rejText)+'">'
+      +'<button type="button" class="gwap-btn no" data-gwap-rejgo="'+esc(x.id)+'"'+dis+'>반려하기</button><button type="button" class="gwap-btn" data-gwap-rejcancel>취소</button></div>';
+    h+='</div>';
+    if(!open) h+='<div class="gwap-acts"><button type="button" class="gwap-btn ok" data-gwap-approve="'+esc(x.id)+'"'+dis+'>승인</button><button type="button" class="gwap-btn no" data-gwap-reject="'+esc(x.id)+'"'+dis+'>반려</button></div>';
+    return h+'</div>';
+  }
+  // 승인한 연결 한 줄: 요청자 · 승인한 사람(자동 승인) · 승인 시각 · 마지막 호출 + 켜기/끄기 · 삭제 / an approved row with on/off and delete
+  function rmGwApApprovedRow(x){
+    const on=x.state==='active', dis=RM_GWAP.busy?' disabled':'';
+    const st=x.status==='auth'?'auth':x.status==='fail'?'fail':'ok';
+    const last='<span class="gwap-kv"><span class="gwap-k">마지막 호출</span><span class="gwap-pill '+(st==='ok'?'active':st)+'">'+(st==='ok'?'정상':st==='auth'?'다시 연결 필요':'오류')+'</span>'
+      +(st==='ok'&&x.last_ok_at?'<span class="gwap-v" data-i18n-skip>'+esc(rmGwApTime(x.last_ok_at))+'</span>':'')+'</span>';
+    const by=x.auto?'<span class="gwap-kv"><span class="gwap-k">승인한 사람</span><span class="gwap-v">자동 승인</span></span>':rmGwApKv('승인한 사람', x.decided_by);
+    return '<div class="gwap-row'+(on?'':' off')+'" data-gwap-row="'+esc(x.id)+'"><div class="gwap-main">'+rmGwApHead(x, '<span class="gwap-pill '+(on?'active':'off')+'">'+(on?'사용 중':'꺼짐')+'</span>')
+      +'<div class="gwap-l2">'+rmGwApKv('요청자', rmGwApWho(x.requester))+by+rmGwApKv('승인 시각', rmGwApTime(x.decided_at))+'</div>'
+      +'<div class="gwap-l2">'+last+'</div></div>'
+      +'<div class="gwap-acts"><label class="sm-sw" title="사용"><input type="checkbox" data-gwap-toggle="'+esc(x.id)+'"'+(on?' checked':'')+dis+' aria-label="'+esc(x.name)+'"><span></span></label>'
+      +'<button type="button" class="gwap-del" data-gwap-del="'+esc(x.id)+'" title="삭제" aria-label="삭제"'+dis+'>'+RM_GWAP_TRASH+'</button></div></div>';
+  }
+  // 반려한 연결 한 줄: 요청자 · 반려한 사람 · 반려 시각 · 반려 사유 + 삭제 / a rejected row with delete
+  function rmGwApRejectedRow(x){
+    const dis=RM_GWAP.busy?' disabled':'';
+    return '<div class="gwap-row off" data-gwap-row="'+esc(x.id)+'"><div class="gwap-main">'+rmGwApHead(x,'')
+      +'<div class="gwap-l2">'+rmGwApKv('요청자', rmGwApWho(x.requester))+rmGwApKv('반려한 사람', x.decided_by)+rmGwApKv('반려 시각', rmGwApTime(x.decided_at))+'</div>'
+      +(x.reject_reason?'<div class="gwap-l2">'+rmGwApKv('반려 사유', x.reject_reason)+'</div>':'')+'</div>'
+      +'<div class="gwap-acts"><button type="button" class="gwap-del" data-gwap-del="'+esc(x.id)+'" title="삭제" aria-label="삭제"'+dis+'>'+RM_GWAP_TRASH+'</button></div></div>';
+  }
+  function rmGwApHtml(){
+    const D=RM_GWAP.data;
+    let h='<div class="rm-fcard"><div class="rm-fcard-t">API 연결 승인 '+rmDaTip('사용자가 위젯 에이전트에서 직접 넣은 외부 API 입니다. 승인해야 쓸 수 있고, 끄면 바로 쓰이지 않습니다')+'</div>';
+    if(!D) return h+'<div class="rm-da-empty">'+(RM_GWAP.err?'승인 목록을 불러오지 못했습니다':'승인 목록을 불러오는 중…')+'</div></div>';
+    const sec=(title, list, row, none)=>'<div class="gwap-sec"><div class="gwap-sec-t"><span>'+title+'</span><span class="gwap-cnt">'+list.length+'</span></div>'
+      +(list.length?'<div class="gwap-list">'+list.map(row).join('')+'</div>':'<div class="gwap-empty">'+none+'</div>')+'</div>';
+    h+=sec('승인 대기', D.pending, rmGwApPendingRow, '승인 대기 중인 연결이 없습니다');
+    h+=sec('승인한 연결', D.approved, rmGwApApprovedRow, '승인한 연결이 없습니다');
+    if(D.rejected.length) h+='<div class="gwap-sec"><div class="gwap-sec-t"><button type="button" class="gwap-fold" data-gwap-fold aria-expanded="'+(RM_GWAP.showRej?'true':'false')+'">'+RM_GWAP_CHEV+'<span>반려한 연결</span></button>'
+      +'<span class="gwap-cnt">'+D.rejected.length+'</span></div>'+(RM_GWAP.showRej?'<div class="gwap-list">'+D.rejected.map(rmGwApRejectedRow).join('')+'</div>':'')+'</div>';
+    return h+'</div>';
   }
   /* 그룹웨어 탭 렌더 — 그룹웨어 에이전트(기본) 행 + 그 아래 중첩된 보안 에이전트(AI) 행(2026-09-07). 선택은 RM_GW.sel,
-     설정 패널은 선택 행에 따라 액션 모드(그룹웨어) 또는 API 레지스트리(보안)를 즉시 표시 */
+     설정 패널은 선택 행에 따라 API 연결 승인(그룹웨어, 2026-12-04) 또는 API 레지스트리(보안)를 즉시 표시 */
   /* Groupware tab render — the groupware agent (built-in) row plus the security agent (AI) row nested under it
-     (2026-09-07). Selection lives in RM_GW.sel; the settings panel shows action mode (groupware) or the API
-     registry (security) right away */
+     (2026-09-07). Selection lives in RM_GW.sel; the settings panel shows API connection approval (groupware, 2026-12-04)
+     or the API registry (security) right away */
   function renderRmGwPanel(){ const el=document.getElementById('rmGwSettings'); if(el) renderRmGwSettings(el); }
   function renderRmGw(){
     const slot=document.getElementById('rmGwSlot');
@@ -16525,24 +16879,11 @@ renderAll();
     // 보안 에이전트 행 선택 시 — 업무 자동화 탭(이메일·교육)과 같은 열람 전용 API 레지스트리(공용 렌더러 재사용)
     // Security agent row selected — the same read-only API registry as the automation tab (email/edu), shared renderer
     if(RM_GW.sel==='sec'){ renderRmAgentApi(el, RM_SECURITY_API, {label:'보안 에이전트', backId:'rmSecApiBack', epAttr:'data-rmsecep'}); return; }
-    // 액션 모드 설정 — 채팅에서 @멘션으로 호출하는 M365 도구(메일·일정·Teams·To Do·SharePoint)의 사용 여부.
-    // 관리 센터에서 여기로 이관(2026-08-27 사용자 지시). off = 해당 @ 도구의 조회·실행 차단.
-    // Action-mode settings — enable/disable the M365 @ tools (mail/calendar/teams/todo/sharepoint) called via @mention.
-    // Moved here from the Admin Center (2026-08-27). Off blocks that @ tool's reads/actions.
-    let h='<div class="rm-da-set-head"><span class="rm-ag-type">기본</span>그룹웨어 에이전트</div><div class="rm-da-set-body">';
-    h+='<div class="rm-fcard"><div class="rm-fcard-t">액션 모드 '+rmDaTip('채팅에서 @멘션으로 호출하는 Microsoft 365 도구입니다. 끄면 해당 도구의 조회·실행이 차단됩니다')+'</div>';
-    if(!RM_GW.cfg||!RM_GW.order.length) h+='<div class="rm-da-empty">'+(RM_GW.lock?'설정을 불러오지 못했습니다':'설정을 불러오는 중…')+'</div>';
-    else h+='<div class="sm-grid">'+RM_GW.order.map(k=>{
-      const on=(RM_GW.cfg[k]||{}).enabled!==false;
-      return '<div class="sm-card'+(on?'':' off')+'"><div class="sm-head">'
-        +'<span class="sm-ic">'+(RM_GW_ICONS[k]||'')+'</span>'
-        +'<div class="sm-name">'+esc(RM_GW.labels[k]||k)+' <span class="sm-tok">@'+esc(k)+'</span></div>'
-        +'<label class="sm-sw"><input type="checkbox" data-rmgwtoggle="'+k+'"'+(on?' checked':'')+(RM_GW.lock?' disabled':'')+'><span></span></label>'
-        +'</div></div>';
-    }).join('')+'</div>';
-    h+='</div>';
-    h+='</div>';
-    el.innerHTML=h;
+    // API 연결 승인(2026-12-04) — 액션 모드 카드는 관리 센터 'M365 연동 관리'로 옮겨 갔다 / API connection approval; action mode moved to the Admin Center
+    const focused=document.activeElement&&document.activeElement.id==='gwapRejIn';
+    el.innerHTML='<div class="rm-da-set-head"><span class="rm-ag-type">기본</span>그룹웨어 에이전트</div><div class="rm-da-set-body">'+rmGwApHtml()+'</div>';
+    const ri=document.getElementById('gwapRejIn');
+    if(ri && focused){ ri.focus(); ri.setSelectionRange(ri.value.length, ri.value.length); }
   }
   /* ── 교육 에이전트(기본 제공 2호, AI) — 열람 전용 API 레지스트리(데모 시드, 2026-08-19).
      엔드포인트는 교육 시안(/edu)의 [BACKEND] 주석(문서 수집·라이선스 카탈로그·검증 워커·학습 현황)에서
@@ -16965,7 +17306,7 @@ renderAll();
     if(sh) sh.style.display='none'; if(rcs) rcs.style.display='none'; if(rms) rms.style.display='';
     tab=(typeof tab==='string')?tab:null;   // 이벤트 객체 방어 / guards against an event object
     rmMode='view'; rmTab=(tab&&rmTabAllowed(tab))?tab:rmFirstAllowedTab(); rmSel=rmFirstId(); rmFilePage=1; rmDaSel=null; rmDaForm=null; rmDsForm=null; rmDsEditId=null; rmAutoSel=null; rmAutoForm=null; klResetTab('rm'); renderRmAll();   // 지식 탭은 Public 으로 연다(2026-09-29) / the knowledge tab opens on Public
-    if(rmTab==='groupware') rmGwLoad();
+    if(rmTab==='groupware') rmGwApLoad();   // API 연결 승인 목록(2026-12-04) / the API connection approvals
     if(rmTab==='auto') rmWaLoad();   // 업무 자동화 에이전트 목록(2026-09-22) / registered work agents
   }
   /* 전환 시 리소스 관리 페이지 재게이팅: 관리 권한 전무면 리소스 센터로 복귀, 아니면 허용 탭으로 정렬 */
@@ -16973,10 +17314,11 @@ renderAll();
   if(typeof window!=='undefined') window.AI365_remaskRm=function(){
     const rms=document.getElementById('rcManageScroll');
     if(!rms || rms.style.display==='none') return;   // rm 페이지가 열려 있지 않으면 무시
-    const anyMgmt = !window.AI365_domMgmt || window.AI365_domMgmt('p_know')||window.AI365_domMgmt('p_data')||window.AI365_domMgmt('p_auto')||window.AI365_domMgmt('p_klocal');   // p_klocal(2026-09-29): rcManageBtn 게이트와 같게 / same as the rcManageBtn gate
+    const anyMgmt = !window.AI365_domMgmt || window.AI365_domMgmt('p_know')||window.AI365_domMgmt('p_data')||window.AI365_domMgmt('p_auto')||window.AI365_domMgmt('p_klocal')||window.AI365_domMgmt('p_gw');   // p_klocal(2026-09-29) · p_gw(2026-12-04): rcManageBtn 게이트와 같게 / same as the rcManageBtn gate
     if(!anyMgmt){ showRcMain(); return; }
     if(!rmTabAllowed(rmTab)) rmTab=rmFirstAllowedTab();
     renderRmAll();
+    if(rmTab==='groupware') rmGwApLoad();   // 새 신원으로 승인 목록을 다시(2026-12-04) / the approvals again under the new identity
   };
   function showRcMain(){
     const sh=document.querySelector('#viewResource .sub-header'), rcs=document.querySelector('#viewResource .rc-scroll'), rms=document.getElementById('rcManageScroll');
@@ -17758,7 +18100,18 @@ renderAll();
       if(e.target.closest('#rmDaSaveBtn')){ rmDaSaveAgent(); return; }
       if(e.target.closest('#rmAutoAdd')){ rmAutoSel={kind:'new'}; rmAutoForm=rmWaNewForm(); renderRmAuto(); return; }
       if(b=e.target.closest('[data-rmautomore]')){ const id=b.dataset.rmautomore, r=b.getBoundingClientRect(); rmOpenMenu(r.right, r.bottom+4, {type:'autoagent', agentId:id}, [{act:'delete',label:'삭제',icon:RM_MI_ICONS.del,danger:true}]); return; }
-      if(e.target.closest('[data-rmgwagent]')){ RM_GW.sel='gw'; renderRmGw(); rmGwLoad(); return; }   // 그룹웨어 행 선택 + 액션 모드 재조회 / select the groupware row + refetch action mode
+      if(e.target.closest('[data-rmgwagent]')){ RM_GW.sel='gw'; renderRmGw(); rmGwApLoad(); return; }   // 그룹웨어 행 선택 + 승인 목록 재조회(2026-12-04) / select the groupware row + refetch the approvals
+      // API 연결 승인(2026-12-04): 승인 · 반려(사유 칸) · 삭제(확인) · 반려한 연결 펼치기 — 켜기/끄기는 change 에서 / approve, reject (reason field), delete (confirm), unfold rejected; on/off is a change
+      if(b=e.target.closest('[data-gwap-approve]')){ rmGwApAct(b.dataset.gwapApprove, 'approve'); return; }
+      if(b=e.target.closest('[data-gwap-reject]')){ RM_GWAP.reject=b.dataset.gwapReject; RM_GWAP.rejText=''; renderRmGwPanel(); const ri=document.getElementById('gwapRejIn'); if(ri) ri.focus(); return; }
+      if(b=e.target.closest('[data-gwap-rejgo]')){ rmGwApAct(b.dataset.gwapRejgo, 'reject', {reason:RM_GWAP.rejText}); return; }
+      if(e.target.closest('[data-gwap-rejcancel]')){ RM_GWAP.reject=''; RM_GWAP.rejText=''; renderRmGwPanel(); return; }
+      if(e.target.closest('[data-gwap-fold]')){ RM_GWAP.showRej=!RM_GWAP.showRej; renderRmGwPanel(); return; }
+      if(b=e.target.closest('[data-gwap-del]')){
+        const id=b.dataset.gwapDel, D=RM_GWAP.data||{}, x=[].concat(D.pending||[], D.approved||[], D.rejected||[]).find(c=>c.id===id);
+        if(x && window.confirm("'"+x.name+"' 연결을 삭제할까요?\n보관소의 키도 함께 지워지고, 이 연결을 쓰던 위젯은 '연결이 필요합니다'로 표시됩니다.")) rmGwApAct(id, 'delete');
+        return;
+      }
       // 보안 에이전트(그룹웨어 하위) — 열람 전용 API 레지스트리: 행 선택 → 엔드포인트 상세 → ← 목록으로 / security agent (nested) — read-only API registry
       if(e.target.closest('[data-rmsecagent]')){ RM_GW.sel='sec'; RM_SECURITY_API.sel=null; renderRmGw(); return; }
       if(b=e.target.closest('[data-rmsecep]')){ RM_SECURITY_API.sel=+b.dataset.rmsecep; renderRmGwPanel(); return; }
@@ -17796,7 +18149,7 @@ renderAll();
         items.push({sep:true},{act:'delete',label:'삭제',icon:RM_MI_ICONS.del,danger:true});   // 클릭=비파괴 스텁(rmDeleteStub) — ⋯ 자체가 관리 노드에서만 열림 / click = non-destructive stub; the ⋯ opens only on managed nodes
         rmOpenMenu(r.right, r.bottom+4, {type:'node', id:id}, items); return;
       }
-      if(b=e.target.closest('[data-rmtab]')){ const t=b.dataset.rmtab; if(t!==rmTab){ rmTab=t; rmSel=rmFirstId(); rmFilePage=1; renderRmAll(); if(t==='groupware') rmGwLoad(); if(t==='auto') rmWaLoad(); } return; }
+      if(b=e.target.closest('[data-rmtab]')){ const t=b.dataset.rmtab; if(t!==rmTab){ rmTab=t; rmSel=rmFirstId(); rmFilePage=1; renderRmAll(); if(t==='groupware') rmGwApLoad(); if(t==='auto') rmWaLoad(); } return; }
       if(b=e.target.closest('[data-rmreidx]')){ const node=rmSel?rmFind(rmSel):null, gi=+b.dataset.rmreidx; if(node&&node.files&&node.files[gi]){ const f=node.files[gi]; f.idxState='ing'; renderRmFiles(); setTimeout(()=>{ f.idxState='done'; renderRmFiles(); },800); } return; }
       if(e.target.closest('[data-rmdl]')){ if(typeof toast==='function') toast('파일을 다운로드합니다.'); return; }
       if(b=e.target.closest('[data-rmfilemore]')){
@@ -17822,7 +18175,8 @@ renderAll();
       if(b=e.target.closest('[data-rmdssel]')){ if(e.target.closest('[data-rmdsupload]')) return; e.preventDefault(); rmDaSel={kind:'ds', dsId:b.dataset.rmdssel}; rmDsEditId=null; rmDsForm=null; rmWsAdd=null; renderRmData(); return; }   // 행 안의 업로드 버튼은 자체 클릭으로 처리 / the upload button inside the row handles its own click
       if(b=e.target.closest('[data-rmws]')){ e.preventDefault(); rmDaSel={kind:'ws', wsId:b.dataset.rmws}; rmWsAdd=null; renderRmData(); return; }
       if(b=e.target.closest('[data-rmdaagent]')){ e.preventDefault(); const parts=b.dataset.rmdaagent.split('|'), a=rmDaFindAgent(parts[0],parts[1]); if(a){ rmDaSel={kind:'agent', groupId:parts[0], agentId:parts[1]}; rmDaForm=rmDaCloneAgent(a, parts[0]); renderRmData(); } return; }
-      if(e.target.closest('[data-rmgwagent]')){ e.preventDefault(); rmGwLoad(); return; }
+      if(e.target.closest('[data-rmgwagent]')){ e.preventDefault(); RM_GW.sel='gw'; renderRmGw(); rmGwApLoad(); return; }
+      if(e.key==='Enter' && e.target.id==='gwapRejIn'){ e.preventDefault(); rmGwApAct(RM_GWAP.reject, 'reject', {reason:RM_GWAP.rejText}); return; }   // 반려 사유 칸에서 Enter = 반려하기 / Enter in the reason field rejects
       if(e.target.closest('[data-rmemailagent]')){ e.preventDefault(); rmAutoSel={kind:'email'}; rmAutoForm=null; delete RM_WA.view.agent_email; renderRmAuto(); return; }
       if(e.target.closest('[data-rmeduagent]')){ e.preventDefault(); rmAutoSel={kind:'edu'}; rmAutoForm=null; renderRmAuto(); return; }
       if(b=e.target.closest('[data-rmautoagent]')){ e.preventDefault(); rmWaSelect(b.dataset.rmautoagent); return; }
@@ -17830,6 +18184,7 @@ renderAll();
     });
     rcManageScroll.addEventListener('input', e=>{
       let t;
+      if(e.target.id==='gwapRejIn'){ RM_GWAP.rejText=e.target.value; return; }   // 반려 사유(2026-12-04) / the rejection reason
       if(rmDaForm){
         if(t=e.target.closest('#rmDaName')){ rmDaForm.name=t.value; rmDaUpdateSave(); return; }
         if(t=e.target.closest('#rmDaDesc')){ rmDaForm.desc=t.value; return; }
@@ -17864,25 +18219,10 @@ renderAll();
     });
     rcManageScroll.addEventListener('change', e=>{
       let t;
-      if(t=e.target.closest('[data-rmgwtoggle]')){
-        // 그룹웨어 액션 토글 = 즉시 저장(PUT). 성공 시 전역 상태를 갱신해 @ 목록·⚡에 바로 반영한다
-        // Groupware action toggle = save immediately (PUT); on success the global state updates so the @ list & ⚡ reflect it right away
-        if(!RM_GW.cfg||RM_GW.lock){ t.checked=!t.checked; return; }
-        const k=t.dataset.rmgwtoggle, prev=(RM_GW.cfg[k]||{}).enabled!==false, next=t.checked;
-        (RM_GW.cfg[k]=RM_GW.cfg[k]||{}).enabled=next;
-        const card=t.closest('.sm-card'); if(card) card.classList.toggle('off', !next);
-        fetch('/api/smart-actions',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({actions:RM_GW.cfg})})
-          .then(r=>r.json().then(d=>({ok:r.ok,d:d})))
-          .then(res=>{
-            if(!res.ok) throw new Error((res.d&&res.d.detail)||'저장 실패');
-            RM_GW.cfg=res.d.actions; window.AI365_SMART_ACTIONS=res.d.actions;   // @ 목록·⚡에 즉시 반영 / reflected in the @ list & ⚡ right away
-            if(typeof toast==='function') toast("'@"+k+"' "+(next?'사용함':'사용 안 함')+"으로 저장되었습니다.");
-          })
-          .catch(err=>{
-            (RM_GW.cfg[k]=RM_GW.cfg[k]||{}).enabled=prev;
-            renderRmGwPanel();
-            if(typeof toast==='function') toast('저장 실패: '+err.message);
-          });
+      if(t=e.target.closest('[data-gwap-toggle]')){
+        // 승인한 연결 켜기 · 끄기(2026-12-04) = 바로 저장, 결과는 다시 읽은 목록으로 그린다 / approved connection on/off: saved at once, redrawn from the reloaded list
+        if(RM_GWAP.busy){ t.checked=!t.checked; return; }
+        rmGwApAct(t.dataset.gwapToggle, t.checked?'on':'off', {enabled:t.checked});
         return;
       }
       if(rmWsAdd){

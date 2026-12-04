@@ -16,13 +16,13 @@ app/home_widgets.py, 대화 한 턴은 app/widget_agent.py.
   PUT    /api/home/agent/chat/{key}                        {acting_user_id, chat} → {key, updated_at}
   POST   /api/home/agent/model                             {acting_user_id, widget} → {widget, model} 작업본의 표시 모델(변경 기록 미리보기)
   POST   /api/home/agent/refresh                           {acting_user_id, widget} → {changed, widget?, model?, fetched_at} 작업본의 출처를 지금 다시
-  GET    /api/home/agent/connections?acting_user_id=       {connections} 내 연결(비밀 없음, 2026-12-02 16절)
-  POST   /api/home/agent/connections                       {acting_user_id, name, url, auth_type, auth_name, secret, description} → 시험 호출이
-                                                           성공해야 저장 → {connection, test}(비밀은 응답 · 로그 어디에도 없다), 실패 422
-  PUT    /api/home/agent/connections/{ref}/secret          {acting_user_id, secret} → 다시 연결(시험 성공 뒤에 바꾼다) → {connection, test}
+  GET    /api/home/agent/connections?acting_user_id=       {connections} 내 연결(비밀 없음, 2026-12-02 16절; state = pending · active · off · rejected)
+  POST   /api/home/agent/connections                       {acting_user_id, name, url, auth_type, auth_name, secret, description, reason} → 시험 호출이
+                                                           성공해야 저장 → {connection, test}(비밀은 응답 · 로그 어디에도 없다), 실패 422. 저장은 승인 대기
+                                                           (슈퍼관리자가 만든 것만 바로 승인 — 2026-12-04, 관리자 화면 = /api/groupware/api-connections)
+  PUT    /api/home/agent/connections/{ref}/secret          {acting_user_id, secret} → 다시 연결(시험 성공 뒤에 바꾼다, 승인 상태는 그대로) → {connection, test}
   DELETE /api/home/agent/connections/{ref}?acting_user_id= {ok}
-  GET    /api/home/agent/requests?acting_user_id=          {requests} 관리자에게 보낸 요청
-  POST   /api/home/agent/requests                          {acting_user_id, kind: connect | permission, title, detail, ref} → {request, created}
+  (2026-12-04: 관리자에게 보내던 요청 /api/home/agent/requests 는 없앴다 — 요청은 사용자가 직접 넣은 외부 API 연결의 승인뿐이다)
 
 신원 = acting_user_id 의 앞뒤 공백을 뺀 값(빈 문자열 = 데모 기본 사용자). GET · DELETE 는 쿼리, PUT · POST 는 본문.
 오류: 정의 · 배치 · 개수 상한 · 틀린 신원 422(detail = 사용자에게 보일 문장), 없는 위젯 · 남의 위젯 404, 기본 위젯 삭제 400.
@@ -445,9 +445,9 @@ def agent_refresh(body: DraftIn) -> dict:
 
 
 # ────────────────────────────────────────────────────────
-# 연결 · 관리자 요청(2026-12-02, 문서 16절) — 키는 이 요청 본문으로만 들어와 보관소에 암호화된다(모델 · 대화 저장본 · 응답 · 로그에 없음)
-# connections and admin requests (2026-12-02, section 16): keys arrive only in these bodies and are encrypted in the vault
-# (never in the model, the saved conversation, a response or a log)
+# 내 연결(2026-12-02, 문서 16절 · 승인 2026-12-04 17절) — 키는 이 요청 본문으로만 들어와 보관소에 암호화된다(모델 · 대화 저장본 · 응답 · 로그에 없음)
+# my connections (2026-12-02, section 16; approval 2026-12-04, section 17): keys arrive only in these bodies and are encrypted in the
+# vault (never in the model, the saved conversation, a response or a log)
 # ────────────────────────────────────────────────────────
 
 class ConnIn(BaseModel):
@@ -458,19 +458,12 @@ class ConnIn(BaseModel):
     auth_name: Any = ""
     secret: Any = ""
     description: Any = ""
+    reason: Any = ""          # 요청 사유(관리자가 승인할 때 본다, 200자) / the request reason the approving admin reads (200 chars)
 
 
 class SecretIn(BaseModel):
     acting_user_id: Any = ""
     secret: Any = ""
-
-
-class RequestIn(BaseModel):
-    acting_user_id: Any = ""
-    kind: Any = ""
-    title: Any = ""
-    detail: Any = ""
-    ref: Any = ""
 
 
 def _conn_error(exc: agent_connections.ConnError) -> HTTPException:
@@ -484,7 +477,8 @@ def list_connections(acting_user_id: str = "") -> dict:
 
 @router.post("/agent/connections")
 def create_connection(body: ConnIn) -> dict:
-    """연결 만들기 — 시험 호출이 성공해야 저장한다 / creates a connection; stored only after a successful test call"""
+    """연결 만들기 — 시험 호출이 성공해야 저장한다. 슈퍼관리자가 아니면 승인 대기로(connection.state = pending)
+    creates a connection; stored only after a successful test call, as pending unless the super admin made it"""
     owner = _owner(body.acting_user_id)
     try:
         conn, test = agent_connections.create(owner, body.model_dump(exclude={"acting_user_id"}))
@@ -507,21 +501,5 @@ def reconnect(ref: str, body: SecretIn) -> dict:
 @router.delete("/agent/connections/{ref}")
 def delete_connection(ref: str, acting_user_id: str = "") -> dict:
     if not agent_connections.delete(_owner(acting_user_id), ref):
-        raise HTTPException(status_code=404, detail="연결을 찾지 못했습니다")
+        raise HTTPException(status_code=404, detail=agent_connections.NOT_FOUND)
     return {"ok": True}
-
-
-@router.get("/agent/requests")
-def list_requests(acting_user_id: str = "") -> dict:
-    return {"requests": agent_connections.list_requests(_owner(acting_user_id))}
-
-
-@router.post("/agent/requests")
-def create_request(body: RequestIn) -> dict:
-    """관리자에게 요청(연결 등록 · 권한) — 같은 열린 요청은 한 번만 / asks an administrator; one open request per identical ask"""
-    owner = _owner(body.acting_user_id)
-    try:
-        req, created = agent_connections.request_admin(owner, body.model_dump(exclude={"acting_user_id"}))
-    except agent_connections.ConnError as exc:
-        raise _conn_error(exc) from exc
-    return {"request": req, "created": created}

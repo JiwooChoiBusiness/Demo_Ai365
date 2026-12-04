@@ -97,7 +97,7 @@ def _eff(acting_user_id: str) -> dict | None:
     except Exception:  # noqa: BLE001
         logger.warning("effective 조회 실패(no=%s), 전부 차단으로 처리", aid, exc_info=True)
         return {"no": None, "menus": {}, "nodes": {}, "mgmt": {},
-                "read": {"p_know": False, "p_data": False, "p_auto": False, "p_klocal": False}}
+                "read": {"p_know": False, "p_data": False, "p_auto": False, "p_klocal": False, "p_gw": False}}
 
 
 def _actor(value) -> str:

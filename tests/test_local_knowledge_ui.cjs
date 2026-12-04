@@ -386,9 +386,9 @@ test('the Admin Center hub keeps the Local LLM & DB setting card in Work and AI 
   await page.evaluate(() => document.getElementById('navPerm').click());
   await page.waitForSelector('#pgHubScroll .hub-card');
   const sec = await page.$$eval('#pgHubScroll .hub-sec', els => els.map(s => [s.querySelector('.hub-sec-tt').textContent, [...s.querySelectorAll('[data-hubcard]')].map(c => c.dataset.hubcard)]));
-  // 순서 = Dev AdminCenter.tsx(로컬 LLM & DB → 워크플로우 → API · MCP) 다음 데모 전용 시스템 구성 · Agentic(2026-10-28)
-  // order = Dev AdminCenter.tsx (Local LLM & DB, Workflow, API and MCP), then the demo-only System configuration and Agentic
-  assert.deepEqual(sec.find(s => s[0] === '업무 및 AI 설정'), ['업무 및 AI 설정', ['llm', 'flows', 'connectors', 'sysconfig', 'agentic']]);
+  // 순서 = Dev AdminCenter.tsx(로컬 LLM & DB → 워크플로우 → API · MCP → M365 연동 관리, 2026-12-04) 다음 데모 전용 시스템 구성 · Agentic(2026-10-28)
+  // order = Dev AdminCenter.tsx (Local LLM & DB, Workflow, API and MCP, M365 integration management since 2026-12-04), then the demo-only System configuration and Agentic
+  assert.deepEqual(sec.find(s => s[0] === '업무 및 AI 설정'), ['업무 및 AI 설정', ['llm', 'flows', 'connectors', 'm365', 'sysconfig', 'agentic']]);
   assert.deepEqual(await page.$eval('[data-hubcard="llm"]', c => [c.querySelector('.hub-card-tt').textContent, c.querySelector('.hub-card-ds').textContent]),
     ['로컬 LLM & DB 설정', '고객 환경에 배포한 로컬 에이전트의 MCP · API 연결']);
   await page.click('[data-hubcard="llm"]');

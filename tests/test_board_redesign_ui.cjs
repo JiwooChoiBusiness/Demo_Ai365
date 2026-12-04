@@ -55,13 +55,14 @@ async function app(t, viewport) {
     if (p === '/') return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: HTML });
     if (p === '/static/adapter.js') return route.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', body: adapter });
     if (p === '/api/access/bootstrap') return json({ pvtree: [], groups: [], members: [MEMBER], teams: [] });
-    if (p === '/api/access/effective/7') return json({ super: false, menus: { m_home: true, m_chat: true }, nodes: {}, mgmt: {}, read: { p_board: true } });
+    // read 에 p_board 가 없다: 2026-09-22 에 없앤 축이라 서버가 보내지 않는다(2026-12-04 그 축으로 닫던 게이트를 걷었다) / no p_board in read: the server stopped sending that retired axis (the gate keyed on it went on 2026-12-04)
+    if (p === '/api/access/effective/7') return json({ super: false, menus: { m_home: true, m_chat: true }, nodes: {}, mgmt: {}, read: {} });
     if (!p.startsWith('/api/boards')) return p.startsWith('/api/') ? json({ detail: 'stub' }, 404) : route.abort();
     const actor = url.searchParams.get('acting_user_id') || ((req.postData() && JSON.parse(req.postData()).acting_user_id) || '');
     const sup = actor === '';
     srv.urls.push(method + ' ' + p + url.search);
     const pick = (list, q, kind) => list.filter(x => (!kind || x.kind === kind) && (!q || (x.title + x.summary).includes(q)));
-    if (p === '/api/boards/notifications') return json({ unread: 0, notifications: [] });
+    if (p === '/api/boards/notifications') return json({ unread: srv.unread || 0, notifications: [] });
     if (p === '/api/boards') {
       const groups = sup ? [['og3', '인사총무 표준'], ['og9', '팀장']] : [['og9', '팀장']];
       return json({ boards: [{ id: 'all', name: '전체 게시판', count: 1, mine: true, canManage: sup, canPost: false }]
@@ -98,15 +99,20 @@ async function app(t, viewport) {
 async function until(fn) { for (let i = 0; i < 300 && !(await fn()); i++) await new Promise(r => setTimeout(r, 50)); assert.ok(await fn()); }
 const texts = (page, sel) => page.$$eval(sel, es => es.map(e => e.textContent.trim()));
 const crumbs = page => texts(page, '.ai365-bd-crumbs .lk, .ai365-bd-crumbs .cur');
+// 머리줄 알약 글(숨은 새 글 수는 빼고) / the header pill labels (without the hidden new-post count)
+const pillTexts = page => page.locator('.ai365-bd-seg .ai365-bd-segbtn').allInnerTexts();
+// 사이드바 [게시판] 메뉴는 2026-12-04 에 없앴다. 홈의 리포트 에이전트 알약 · AI365_openBoard 로 연다 / the sidebar item went on 2026-12-04; the home's Report Agent pill or AI365_openBoard opens the boards
 async function openHub(page) {
-  await page.click('#ai365BoardNav');
+  await page.evaluate(() => window.AI365_openBoard());
   await page.waitForSelector('#ai365BdRecent .ai365-bd-card');
 }
 
 test('the hub shows the three board cards, the recent items without footers, and a recent card opens with its board path', async t => {
   const { page, errors, srv } = await app(t);
   await openHub(page);
-  assert.equal(await page.$eval('.ai365-bd-hubhead h1', el => el.textContent), '게시판');
+  // 첫 화면의 큰 '게시판' 제목은 리포트 에이전트 머리줄로 갈음(2026-12-04) / the hub's big heading gave way to the Report Agent header
+  assert.equal(await page.$('.ai365-bd-hubhead'), null);
+  assert.equal(await page.$eval('.ai365-bd-ph h1', el => el.textContent), '리포트 에이전트');
   assert.deepEqual(await texts(page, '.ai365-bd-hubcard b'), ['내 보관소', '내 그룹', '전체 게시판']);   // 전체 게시판 카드는 두 카드 옆 / the all-hands card next to the two
   assert.equal(await page.$eval('.ai365-bd-recent h2', el => el.textContent), '내가 최근 추가한 항목');
   assert.deepEqual(await texts(page, '#ai365BdRecent .ai365-bd-title'), ['2025년 지역별 지점 실적 대시보드', 'Lumicart 데이터 구조 요약', '인사 월간 리포트']);
@@ -194,7 +200,9 @@ test('English: the redrawn screens use the dictionary, the author template and a
   const { page, errors } = await app(t);
   await openHub(page);
   await page.click('#ai365-lang-toggle');
-  await until(async () => (await page.$eval('.ai365-bd-hubhead h1', el => el.textContent)) === 'Boards');
+  await until(async () => (await page.$eval('.ai365-bd-ph h1', el => el.textContent)) === 'Report Agent');
+  assert.equal(await page.$eval('.ai365-bd-ph .sub', el => el.textContent), 'Share reports and dashboards on boards and keep them in one place.');
+  assert.deepEqual(await pillTexts(page), ['Groupware Agent', 'Report Agent', 'Security Agent']);
   assert.deepEqual(await texts(page, '.ai365-bd-hubcard b'), ['My library', 'My groups', 'All-hands board']);
   assert.equal(await page.$eval('.ai365-bd-recent h2', el => el.textContent), 'Recently added by me');
   await page.click('[data-bd-go="group"]');
@@ -210,6 +218,8 @@ test('English: the redrawn screens use the dictionary, the author template and a
   await page.click('#ai365-lang-toggle');   // 다시 한국어 — 틀 문구도 되돌아온다 / back to Korean, templates included
   await until(async () => (await page.$eval('[data-bd-take]', el => el.textContent)) === '내 보관소에 저장');
   assert.match(await page.$eval('.ai365-bd-dthead .meta', el => el.textContent), /김지영님이 추가/);
+  assert.deepEqual([await page.$eval('.ai365-bd-ph h1', el => el.textContent), await pillTexts(page)],
+    ['리포트 에이전트', ['그룹웨어 에이전트', '리포트 에이전트', '보안 에이전트']]);   // 머리줄도 한국어로 돌아온다 / the header comes back too
   assert.deepEqual(errors, []);
 });
 
@@ -225,6 +235,9 @@ test('a view-as switch to a member returns to the hub, hides board management an
   await page.waitForSelector('.ai365-bd-hubcards');   // 이전 신원의 글을 남겨 두지 않는다 / the previous identity's post does not stay
   await until(async () => srv.urls.includes('GET /api/boards/feed?scope=recent&limit=8&acting_user_id=7'));
   assert.equal(await page.$('[data-bd-admin]'), null);
+  // 구성원이 되어도 화면은 열린 채, 머리줄 · HOME 선택 그대로(폐지된 p_board 게이트가 닫지 않는다) / still open as a member, header and HOME kept (no retired p_board gate)
+  assert.deepEqual([await page.$eval('#ai365BoardView', el => el.classList.contains('active')), await page.$eval('.ai365-bd-ph h1', el => el.textContent), await page.$$eval('#navHome.selected', es => es.length)],
+    [true, '리포트 에이전트', 1]);
   await page.click('[data-bd-go="group"]');
   await page.waitForSelector('#ai365BdList .ai365-bd-card');
   assert.deepEqual(await page.$$eval('#ai365BdGroup option', os => os.map(o => o.textContent)), ['전체 그룹', '팀장']);
@@ -258,8 +271,16 @@ test('the Dev look: hub cards, 60px breadcrumb row, 64px filter bar, r12 cards w
   const { page, errors } = await app(t);
   await openHub(page);
   const css = (sel, props, pseudo) => page.$eval(sel, (el, a) => { const s = getComputedStyle(el, a[1] || null); return a[0].map(p => s.getPropertyValue(p)); }, [props, pseudo]);
+  // 리포트 에이전트 머리줄 = 홈 머리줄 값(제목 28/36 600, 알약 #EFF2FA · 안쪽 6, 버튼 32 · 14/600, 켜짐 #4450CE 흰 글) / the Report Agent header uses the home header's values
+  assert.deepEqual(await css('.ai365-bd-ph h1', ['font-size', 'line-height', 'font-weight', 'color']), ['28px', '36px', '600', 'rgb(62, 66, 75)']);
+  assert.deepEqual(await css('.ai365-bd-ph .sub', ['font-size', 'line-height', 'color', 'margin-top']), ['16px', '22px', 'rgb(108, 112, 122)', '4px']);
+  assert.deepEqual(await css('.ai365-bd-seg', ['background-color', 'padding-top', 'padding-left', 'column-gap', 'border-top-left-radius']), ['rgb(239, 242, 250)', '6px', '6px', '4px', '9999px']);
+  assert.deepEqual(await css('.ai365-bd-segbtn.on', ['height', 'padding-left', 'font-size', 'line-height', 'font-weight', 'background-color', 'color']),
+    ['32px', '12px', '14px', '20px', '600', 'rgb(68, 80, 206)', 'rgb(255, 255, 255)']);
+  assert.deepEqual(await css('.ai365-bd-segbtn:not(.on)', ['background-color', 'color']), ['rgba(0, 0, 0, 0)', 'rgb(62, 66, 75)']);
+  // 홈처럼 위 60 띠 아래 좌우 24 에서 시작 / like the home, the title starts 60 down and 24 in
+  assert.deepEqual(await page.evaluate(() => { const v = document.getElementById('ai365BoardView').getBoundingClientRect(), h = document.querySelector('.ai365-bd-ph h1').getBoundingClientRect(); return [h.left - v.left, h.top - v.top]; }), [24, 60]);
   // 첫 화면(Dev BoardPage · Category · RecentItems) / the hub
-  assert.deepEqual(await css('.ai365-bd-hubhead h1', ['font-size', 'line-height', 'font-weight', 'color']), ['28px', '36px', '700', 'rgb(62, 66, 75)']);
   assert.deepEqual(await css('.ai365-bd-hubcard', ['min-height', 'background-color', 'border-top-color', 'border-top-left-radius', 'padding-top', 'padding-left']),
     ['98px', 'rgb(242, 246, 255)', 'rgb(228, 237, 255)', '16px', '16px', '12px']);
   assert.equal(await page.$eval('.ai365-bd-hubcard .ic', el => getComputedStyle(el).color), 'rgb(97, 116, 245)');
@@ -321,5 +342,61 @@ test('delete asks in the Dev-shaped confirm (no window.confirm): [취소] keeps 
   await until(() => srv.urls.some(u => u.startsWith('DELETE /api/boards/posts/a1')));
   await page.waitForSelector('.ai365-bd-filter');   // 보던 목록으로 / back to the list
   assert.deepEqual(dialogs, []);   // 브라우저 확인 창은 뜨지 않는다 / no native dialog
+  assert.deepEqual(errors, []);
+});
+
+// 2026-12-04 게시판 = 홈의 리포트 에이전트 탭: 사이드바 메뉴 없음 · 어디로 들어와도 같은 머리줄 · HOME 선택 · 머리줄 알약은 그 화면의 홈으로 · 경로 줄은 위 60 띠
+// 2026-12-04 the boards as the home's Report Agent tab: no sidebar item, the same header from any entry, HOME selected, header pills go to the home on that screen, the breadcrumb in the 60px band
+test('report agent tab: no sidebar item, the header on every entry with HOME selected, the breadcrumb in the top band, and the pills open the home on that screen', async t => {
+  const { page, errors } = await app(t);
+  assert.equal(await page.$('#ai365BoardNav'), null);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.nav-item')].some(n => n.textContent.trim() === '게시판')), false);
+  // 목록으로 바로 들어와도(AI365_openBoard({tab})) 같은 머리줄, 경로 줄은 위 띠에 / straight into a list: the same header, the breadcrumb in the band
+  await page.evaluate(() => window.AI365_openBoard({ tab: 'group' }));
+  await page.waitForSelector('#ai365BdList .ai365-bd-card');
+  assert.deepEqual([await page.$eval('.ai365-bd-ph h1', el => el.textContent), await page.$eval('.ai365-bd-ph .sub', el => el.textContent),
+    await pillTexts(page), await page.$eval('.ai365-bd-segbtn.on', el => el.dataset.bdSeg), await page.$eval('.ai365-bd-segbtn.on', el => el.getAttribute('aria-selected'))],
+  ['리포트 에이전트', '리포트와 대시보드를 게시판에서 공유하고 모아 봅니다.', ['그룹웨어 에이전트', '리포트 에이전트', '보안 에이전트'], 'report', 'true']);
+  assert.deepEqual(await crumbs(page), ['게시판', '내 그룹']);
+  assert.equal(await page.$$eval('#ai365BdBand > .ai365-bd-crumbs', es => es.length), 1);
+  assert.equal(await page.$$eval('#ai365BdInner .ai365-bd-crumbs', es => es.length), 0);
+  assert.deepEqual(await page.$$eval('.nav-item.selected', es => es.map(e => e.id)), ['navHome']);
+  // 경로 줄의 '게시판' = 첫 화면, 띠는 비고 머리줄은 그대로 / the crumb root goes to the hub; the band empties and the header stays
+  await page.click('#ai365BdBand [data-bd-go="hub"]');
+  await page.waitForSelector('.ai365-bd-hubcards');
+  assert.equal(await page.$eval('#ai365BdBand', el => el.children.length), 0);
+  assert.ok(await page.$('#ai365BdHeadTools [data-bd-admin]'));   // 슈퍼 = 머리줄의 [게시판 관리] / super gets board management in the header
+  await page.click('#ai365BdHeadTools [data-bd-admin]');
+  await page.waitForSelector('[data-bd-adminback]');
+  assert.equal(await page.$('#ai365BdHeadTools [data-bd-admin]'), null);   // 관리 화면에서는 숨는다 / hidden on the management screen
+  assert.deepEqual([await crumbs(page), await page.$$eval('#ai365BdBand > .ai365-bd-crumbs', es => es.length)], [['게시판', '게시판 관리'], 1]);   // 관리 화면의 경로 줄도 위 띠에 / the management breadcrumb sits in the band too
+  // 머리줄 알약: 보안 → 홈(탭 진입 + 보안 화면), 게시판은 닫히고 HOME 은 켜진 채 / header pill: security → the home (tab entry, security screen); the boards close, HOME stays selected
+  await page.click('.ai365-bd-segbtn[data-bd-seg="sec"]');
+  await page.waitForSelector('#ai365GwView.active');
+  assert.deepEqual([await page.$eval('#ai365BoardView', el => el.classList.contains('active')), await page.$eval('#ai365GwFrame', el => el.getAttribute('src')),
+    await page.$$eval('.nav-item.selected', es => es.map(e => e.id))], [false, '/home?entry=tab&view=sec', ['navHome']]);
+  await page.evaluate(() => window.AI365_openBoard());
+  await page.waitForSelector('#ai365BoardView.active');
+  assert.deepEqual([await page.$$eval('#ai365GwView.active', es => es.length), await page.$$eval('.nav-item.selected', es => es.map(e => e.id))], [0, ['navHome']]);
+  // 다른 화면으로 가면 HOME 선택이 풀린다 / leaving for another screen clears HOME
+  await page.evaluate(() => window.showView('home'));
+  assert.deepEqual([await page.$eval('#ai365BoardView', el => el.classList.contains('active')), await page.$$eval('#navHome.selected', es => es.length)], [false, 0]);
+  assert.deepEqual(errors, []);
+});
+
+test('report agent tab: the new-post count sits on the Report Agent pill (the sidebar badge is gone) and clears on a view-as switch', async t => {
+  const { page, errors, srv } = await app(t);
+  srv.unread = 2;
+  await page.evaluate(() => window.AI365_openBoard());
+  await page.waitForSelector('#ai365BdRecent .ai365-bd-card');
+  // 알림은 30초마다 돈다. 신원 전환이 곧바로 다시 묻는다 / notices poll every 30s; a view-as switch asks again at once
+  await page.evaluate(() => window.AI365_setActingUser(null));
+  await until(async () => (await page.$eval('#ai365BdUnread', el => !el.hidden && el.textContent)) === '2');
+  assert.equal(await page.$eval('#ai365BdUnread', el => el.closest('.ai365-bd-segbtn').dataset.bdSeg), 'report');
+  assert.deepEqual(await page.$eval('.ai365-bd-segbtn.on .ai365-bd-segcnt', el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]),
+    ['rgb(255, 255, 255)', 'rgb(68, 80, 206)']);   // 켜진 알약 위에서는 흰 바탕 / white on the selected pill
+  srv.unread = 0;
+  await page.evaluate(() => window.AI365_setActingUser(7));
+  await until(async () => page.$eval('#ai365BdUnread', el => el.hidden));
   assert.deepEqual(errors, []);
 });

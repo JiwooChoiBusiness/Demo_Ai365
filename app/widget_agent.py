@@ -31,7 +31,8 @@ import logging
 
 import re
 
-from app import home_widgets as hw, llm, report_agent as ra, report_dash as rd, settings, widget_data as wd
+from app import agent_connections as ac, home_widgets as hw, llm, report_agent as ra, report_dash as rd, settings, widget_data as wd
+from app import widget_subagents as wsa
 
 logger = logging.getLogger("ai365.widget_agent")
 
@@ -56,11 +57,20 @@ ASK_HINT_KPI = "무엇의 숫자인지 말씀해 주시면 사내 데이터 · �
 ASK_HINT_DATA = "말씀해 주시면 사내 데이터 · 사내 문서 · 웹에서 찾아 넣습니다."
 _AUTO_LABEL = re.compile(r"KPI \d+")   # 이름을 말하지 않아 붙은 카드 이름 / a card name given because nobody named it
 TOOL_BROKE = "도구를 실행하지 못했습니다. 요청을 조금 바꿔 다시 시도해 주세요"
-# 정보 요청(2026-12-02, 16절): 하위 에이전트가 돌려준 모자란 것(need) · request_connection → 화면의 연결 카드 · 권한 요청 카드
-# information requests (2026-12-02, section 16): sub-agent needs and request_connection → the screen's connection and permission cards
+# 정보 요청(2026-12-02, 16절): 하위 에이전트가 돌려준 모자란 것(need) · request_connection → 화면의 연결 카드 · 권한 안내 카드 · 연결 상태 카드(17절)
+# information requests (2026-12-02, section 16): sub-agent needs and request_connection → the screen's connection card, permission notice
+# and connection state card (section 17)
 CONNECT_HINT = "키는 이 화면의 입력 칸에만 넣어 주세요. 서버 보관소에 암호화해 두고, 에이전트(모델)와 대화 기록에는 값이 남지 않습니다."
 RECONNECT_HINT = "새 키를 넣으면 시험 호출이 성공한 뒤에 바꿉니다. 에이전트(모델)와 대화 기록에는 값이 남지 않습니다."
-PERMISSION_HINT = "관리자에게 요청을 보내면 권한이 열린 뒤 같은 요청으로 이어서 만들 수 있습니다."
+# 2026-12-04: 권한 요청 버튼은 없앴다(안내만) — 권한은 관리자가 연다 / the permission-request button is gone (a notice only); an admin grants access
+PERMISSION_HINT = "권한은 관리자가 엽니다. 필요하면 관리자에게 문의해 주세요. 권한이 열리면 같은 요청으로 이어서 만들 수 있습니다."
+# 내 연결이 사용 중이 아닐 때의 안내(2026-12-04, 관리자 승인) / notices for my connection when it is not active (2026-12-04 approval)
+APPROVAL_HINT = {"pending": "관리자가 승인하면 같은 요청으로 이어서 만들 수 있습니다.",
+                 "off": "관리자가 이 연결을 껐습니다. 필요하면 관리자에게 문의해 주세요.",
+                 "rejected": "반려 사유를 확인해 주세요. 다시 쓰려면 정보 탭의 내 연결에서 지운 뒤 새로 요청합니다."}
+# 프롬프트의 [내 연결] 상태 낱말(이름 · 상태만 — 주소 · 키는 싣지 않는다) / state words for the prompt's [내 연결] (names and states only)
+CONN_STATE_WORD = {"pending": "관리자 승인 대기", "active": "사용 중", "off": "관리자가 끔", "rejected": "반려됨"}
+MAX_PROMPT_CONNS = 20
 AUTH_TYPES = ("none", "bearer", "header", "query")
 # 채팅으로 들어온 키처럼 보이는 값은 모델에 보내지 않는다(화면 waSecretTokens 와 같은 규칙 — 화면이 막고, 여기는 뒷받침). 2026-12-02 검토로 다시 씀:
 # JWT · base64(+ / =) · 한글에 붙은 키를 잡고, 스네이크 이름(monthly_sales_2026) · UUID · 파일 이름 · '키워드'는 키로 보지 않는다.
@@ -245,7 +255,9 @@ SYSTEM = """너는 사내 그룹웨어 홈의 '위젯 에이전트'다. 사용�
 
 오케스트레이터 규칙(하위 에이전트 · 정보 요청):
 - 너는 오케스트레이터다. 위젯 내용은 직접 만들지 않고 fetch_data 로 하위 에이전트에게 맡긴다: data 데이터 분석 에이전트(사내 DB) · docs 지식 관리 에이전트(사내 문서) · web 웹 검색 · local 로컬 지식 에이전트(고객 환경 문서) · api 업무 시스템 API(ERP · EMS 같은 업무 시스템). 맞는 곳이 분명하면 agent 로 정하고, 모르면 생략한다(시스템이 고른다).
-- 하위 에이전트가 연결 정보나 권한이 모자라다고 돌려주면 시스템이 사용자에게 연결 카드 · 권한 요청 카드를 띄운다. 너는 그 결과를 보고 지어내거나 다른 곳(웹)의 숫자로 채우지 않는다.
+- 하위 에이전트가 연결 정보나 권한이 모자라다고 돌려주거나, 사용자의 연결이 관리자 승인 대기 · 꺼짐 · 반려라고 돌려주면 시스템이 사용자에게 연결 카드 · 권한 안내 카드 · 연결 상태 카드를 띄운다. 너는 그 결과를 보고 지어내거나 다른 곳(웹)의 숫자로 채우지 않는다.
+- 사용자가 직접 넣은 외부 API 연결은 관리자가 승인해야 쓸 수 있다(슈퍼관리자가 만든 것은 바로 쓴다). 승인을 우회하거나 다른 연결로 바꿔치지 않는다.
+- [내 연결]에 이미 있는 API 를 쓰자고 하면 request_connection 을 다시 부르지 말고 fetch_data(agent="api")를 부른다. 승인 대기 · 꺼짐 · 반려인 연결은 시스템이 그 상태를 사용자에게 알린다.
 - 사용자가 아직 연결하지 않은 외부 서비스 · API 를 쓰자고 하면 request_connection 을 부른다. API 키 · 비밀번호 · 토큰을 채팅으로 달라고 하지 않는다. 사용자가 채팅에 키처럼 보이는 값을 적으면 그 값을 쓰지 말고, 화면의 연결 카드에 넣어 달라고 답한다.
 - 사용자가 연결을 마쳤다고 하면(예: "'ERP 매출' 연결을 마쳤습니다") 직전에 하려던 일을 fetch_data(agent="api")로 다시 한다."""
 
@@ -593,8 +605,10 @@ def _fetch(state: dict, ctx: dict, args: dict) -> tuple[str, str]:
             urls = [u.rstrip(".,;:") for u in re.findall(r"https?://[^\s)\]>\"',]+", ctx.get("message") or "")]
             if ctx["ask"]["kind"] == "connect" and not ctx["ask"]["connect"]["ref"] and len(set(urls)) == 1:
                 ctx["ask"]["connect"]["url"] = urls[0][:500]   # 사용자가 직접 적은 주소 하나만 / only one URL the user typed
+            if needs[0]["kind"] == "approval":   # 내 연결이 승인 대기 · 꺼짐 · 반려(2026-12-04) / my connection is pending, off or rejected
+                return (f"하위 에이전트가 쓸 수 없는 연결이라고 돌려줌({needs[0].get('why') or ''}), 사용자에게 연결 상태 카드를 띄움", "")
             what = "연결" if needs[0]["kind"] == "connect" else "권한"
-            return (f"하위 에이전트가 {what}이 모자라다고 돌려줌({needs[0].get('why') or ''}) — 사용자에게 {what} 요청 카드를 띄움", "")
+            return (f"하위 에이전트가 {what}이 모자라다고 돌려줌({needs[0].get('why') or ''}), 사용자에게 {what} 카드를 띄움", "")
         why = ", ".join(f"{wd.SOURCE_LABEL[s]}: {w}" for s, w in out["tried"].items() if w)
         raise ValueError("요청한 내용을 찾지 못했습니다" + (f"({why})" if why else ""))
     if state["title"] == hw.NEW_TITLE and plan.get("title"):
@@ -658,23 +672,56 @@ def _reopen_cards(state: dict, ctx: dict, kind: str, query: str) -> None:
 
 
 def ask_of_need(need: dict, plan: dict | None = None) -> dict:
-    """하위 에이전트의 모자란 것 → 화면의 요청 카드(ask). connect = 비밀 입력 카드(ref 가 있으면 다시 연결), permission = 권한 요청 카드.
-    A sub-agent's need → the screen's request card: connect = the secret card (reconnect when ref is set), permission = the request card."""
+    """하위 에이전트의 모자란 것 → 화면의 카드(ask). connect = 비밀 입력 카드(ref 가 있으면 다시 연결), permission = 권한 안내 카드(요청 버튼 없음,
+    2026-12-04), approval = 내 연결의 상태 카드(승인 대기 · 꺼짐 · 반려 — 입력 없음, 2026-12-04).
+    A sub-agent's need → the screen's card: connect = the secret card (reconnect when ref is set), permission = a permission notice (no
+    request button since 2026-12-04), approval = my connection's state card (pending, off or rejected; no input, 2026-12-04)."""
     plan = plan or {}
     goal = _txt(plan.get("title") or plan.get("query"), 80)
     if need["kind"] == "permission":
         target = need.get("target") or "이 자료"
         return {"kind": "permission", "question": f"'{target}'을(를) 쓸 권한이 없습니다", "cards": [], "need": goal, "hint": PERMISSION_HINT,
                 "permission": {"target": target, "ref": need.get("ref") or "", "why": need.get("why") or ""}}
+    if need["kind"] == "approval":
+        state = need.get("state") if need.get("state") in APPROVAL_HINT else "pending"
+        name = need.get("name") or "이 연결"
+        question = {"pending": f"'{name}' 연결은 관리자 승인을 기다리는 중입니다", "off": f"'{name}' 연결이 꺼져 있습니다",
+                    "rejected": f"'{name}' 연결 요청이 반려됐습니다"}[state]
+        return {"kind": "approval", "question": question, "cards": [], "need": goal, "hint": APPROVAL_HINT[state],
+                "approval": {"name": name, "ref": need.get("ref") or "", "state": state, "why": need.get("why") or ""}}
     name, ref = need.get("name") or "", need.get("ref") or ""
     question = (f"'{name}' 연결을 다시 해 주세요" if ref else f"'{name}' 연결이 필요합니다") if name else "업무 시스템 연결이 필요합니다"
     return {"kind": "connect", "question": question, "cards": [], "need": goal, "hint": RECONNECT_HINT if ref else CONNECT_HINT,
             "connect": {"name": name, "url": "", "auth_type": "", "auth_name": "", "ref": ref, "why": need.get("why") or ""}}
 
 
+def _same_name(a: str, b: str) -> bool:
+    return re.sub(r"\s+", "", a or "").lower() == re.sub(r"\s+", "", b or "").lower()
+
+
+def _my_connections(owner) -> list[dict]:
+    """이 신원의 내 연결(비밀 없는 레코드). 읽지 못하면 [](턴은 계속) / this identity's connections (secret-free); [] when unreadable"""
+    try:
+        return ac.list_connections(owner or "")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("위젯 에이전트 내 연결 목록 실패: %s", type(e).__name__)
+        return []
+
+
 def _request_connection(ctx: dict, args: dict) -> tuple[str, str]:
-    """request_connection: 연결 카드를 띄운다(키는 받지 않는다 — 화면이 보관소로 바로 보낸다) / shows the connection card (no key passes here)"""
+    """request_connection: 연결 카드를 띄운다(키는 받지 않는다 — 화면이 보관소로 바로 보낸다) / shows the connection card (no key passes here).
+    2026-12-04: 이미 같은 이름의 내 연결이 있으면 새 카드를 띄우지 않는다 — 사용 중이면 실패로 돌려 fetch_data(agent="api")로 가게 하고, 승인 대기 ·
+    꺼짐 · 반려면 그 상태 카드를 띄운다(8013 실검증: 승인 뒤에도 모델이 연결 카드를 다시 띄웠다).
+    2026-12-04: when a connection of the same name already exists no new card appears; an active one fails the tool so the model goes to
+    fetch_data(agent="api"), and a pending, off or rejected one shows its state card (8013 check: the model re-asked after approval)."""
     service = rd._s(args.get("service"), 60) or "외부 API"  # noqa: SLF001
+    hit = next((c for c in ctx.get("conns") or [] if _same_name(c.get("name"), service)), None)
+    if hit is not None:
+        if hit.get("state") == "active":
+            raise ValueError(f"'{hit['name']}' 은(는) 이미 연결되어 있습니다. request_connection 대신 fetch_data(agent=\"api\")로 가져오세요")
+        need = wsa.held_need(hit["name"], hit["id"], hit.get("state") or "pending", hit.get("reject_reason") or "")["need"]
+        ctx["ask"] = ask_of_need(need, {"title": rd._s(args.get("why"), 80)})  # noqa: SLF001
+        return f"'{hit['name']}' 은(는) 이미 내 연결에 있다({hit.get('state')}), 사용자에게 연결 상태 카드를 띄움", ""
     url = rd._s(args.get("url"), 500)  # noqa: SLF001
     # 사용자가 직접 적은 주소만 채운다: 가져온 글 속 지시가 남의 주소를 진짜 같은 카드에 넣지 못하게(2026-12-02 검토)
     # only a URL the user typed: instructions inside fetched text can never put a stranger's address into a genuine-looking card
@@ -860,9 +907,14 @@ def run_turn(widget, messages, message: str, eff: dict | None = None, emit=None,
     stopped = cancel if callable(cancel) else (lambda: False)
     source = source if source in SCOPE_LABEL else None
     ctx = {"insight": clean["insight"], "created": set(), "ask": None, "eff": eff, "emit": emit, "clean": clean, "owner": owner,
-           "source": source, "cancel": stopped, "message": message,
+           "source": source, "cancel": stopped, "message": message, "conns": _my_connections(owner),
            "extra": {"source": clean["source"], "blocks": [dict(b) for b in clean["blocks"]], "origins": json.loads(json.dumps(clean["origins"]))}}
     note = (f"\n\n[가져올 곳] 사용자가 '{SCOPE_LABEL[source]}'에서만 가져오도록 정했다. fetch_data 는 그곳에서만 찾는다." if source else "")
+    # [내 연결](2026-12-04): 이름 · 승인 상태만(주소 · 키 없음) — 이미 있는 연결을 다시 요청하지 않게 / names and approval states only, so known
+    # connections are fetched instead of being requested again
+    if ctx["conns"]:
+        note += ("\n\n[내 연결] (사용자가 넣은 외부 API — 이 이름의 API 는 request_connection 대신 fetch_data(agent=\"api\"))\n"
+                 + "\n".join(f"- {c['name']}: {CONN_STATE_WORD.get(c.get('state'), '관리자 승인 대기')}" for c in ctx["conns"][:MAX_PROMPT_CONNS]))
     history = _history(messages)
     trace: list[dict] = []
     results: list[str] = []

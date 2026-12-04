@@ -180,11 +180,13 @@ def seed_groups(members: list[dict]) -> list[dict]:
     # Team lead = axis-anchor defaults (user decision 2026-09-26): manage knowledge, data and automation, view every API
     # and MCP tool. Anchor grants cascade through group_map, so later-registered tools and agents are covered automatically.
     # The Knowledge · Local anchor (p_klocal, 2026-09-29) is managed for the same reason (new local agents are included).
+    # 그룹웨어 에이전트 관리자(p_gw, 2026-12-04): 업무 자동화 관리자였던 팀장이 리소스 관리 › 그룹웨어 화면을 잃지 않게(기존 DB 는 _migrate_gw_axis_v1).
+    # Groupware agent admin (p_gw, 2026-12-04): the team lead, an automation manager, keeps the Groupware screen (existing DBs: _migrate_gw_axis_v1).
     groups.append({"id": "og" + str(gi), "name": "팀장", "desc": "전 팀 파트장 — 전 축 기본 권한(횡단)",
                    "memberIds": leads, "menus": ["m_home", "m_chat", "m_coll", "m_res"],
                    "grants": [{"node": "p_know", "action": "manage"}, {"node": "p_data", "action": "manage"},
                               {"node": "p_auto", "action": "manage"}, {"node": "p_conn", "action": "view"},
-                              {"node": "p_klocal", "action": "manage"}],
+                              {"node": "p_klocal", "action": "manage"}, {"node": "p_gw", "action": "manage"}],
                    "exceptions": []})
     gi += 1
     groups.append({"id": "og" + str(gi), "name": "데이터 분석가", "desc": "데이터 분석 심화 — BI 관리(횡단)",
@@ -425,12 +427,16 @@ def _effective_union(my_groups: list[dict]) -> dict:
             del res[nid]
     # p_klocal(2026-09-29): 지식 관리 · Local 축 — p_know 와 별도로 판정한다(Local 만 가진 사용자의 read.p_know 는 그대로 False)
     # p_klocal (2026-09-29): the Knowledge · Local axis, judged apart from p_know (a Local-only user keeps read.p_know False)
+    # p_gw(2026-12-04): 그룹웨어 에이전트 축 — mgmt.p_gw = 관리자(리소스 관리 › 그룹웨어 · API 연결 승인). 요청자는 부여가 없어(모두 쓸 수 있다)
+    # read.p_gw 는 관리자에게만 True 다(그룹웨어 사용을 막는 데 쓰지 않는다).
+    # p_gw (2026-12-04): the groupware agent axis; mgmt.p_gw = admin (Resource Management › Groupware, approving API connections). Requesters
+    # hold no grant (everyone may use it), so read.p_gw is True for admins only and never gates groupware use.
     mgmt = {dom: any((res[nid]["lvl"] == 2) for nid in descendants(dom) if nid in res)
-            for dom in ("p_know", "p_data", "p_auto", "p_klocal")}
+            for dom in ("p_know", "p_data", "p_auto", "p_klocal", "p_gw")}
     # read: 도메인 하위에 열람(>=1) 노드가 하나라도 있으면 True — 도메인 섹션 노출 판단(부분 grant도 포함)
     # read: True if any descendant node under the domain is readable (>=1) — used to show the domain section (covers partial grants)
     read = {dom: any((res[nid]["lvl"] >= 1) for nid in descendants(dom) if nid in res)
-            for dom in ("p_know", "p_data", "p_auto", "p_conn", "p_klocal")}   # p_conn(2026-09-09): 커넥터 축 / connector axis
+            for dom in ("p_know", "p_data", "p_auto", "p_conn", "p_klocal", "p_gw")}   # p_conn(2026-09-09): 커넥터 축 / connector axis
     return {"menus": {k: True for k in mv}, "nodes": res, "mgmt": mgmt, "read": read}
 
 
@@ -449,7 +455,7 @@ def allowed_connectors(acting_user_id: str) -> set[str] | None:
 def effective(member_no: int) -> dict:
     """한 사용자의 실효 권한 — 소속 그룹 합집합(max) + 메뉴 게이트.
 
-    반환: {no, menus:{id:True}, nodes:{id:lvl}, mgmt:{p_know,p_data,p_auto:bool}, read:{...}}
+    반환: {no, menus:{id:True}, nodes:{id:lvl}, mgmt:{p_know,p_data,p_auto,p_klocal,p_gw:bool}, read:{...}}
     계산은 effective_full 위임(엔진 단일화) — nodes 를 {id:lvl} 로 축약해 기존 계약을 유지한다.
     """
     # A single user's effective permissions — union (max) of their groups + menu gate.
@@ -512,7 +518,7 @@ def resolve_eff(acting_user_id: str) -> dict | None:
     except Exception:
         logger.warning("effective 조회 실패(no=%s) — 전부 차단", aid, exc_info=True)
         return {"no": None, "menus": {}, "nodes": {}, "mgmt": {},
-                "read": {"p_know": False, "p_data": False, "p_auto": False}}
+                "read": {"p_know": False, "p_data": False, "p_auto": False, "p_gw": False}}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -612,6 +618,11 @@ def init_access() -> None:
     # 팀장(og9) 지식 관리 · Local 관리 앵커 1회 이관(2026-09-29, access_meta 플래그) — sanitize 뒤에 둔다(p_klocal 은 항상 유니버스에 있다).
     # One-time Knowledge · Local manage anchor for the team lead (og9), flagged in access_meta; runs after sanitize (p_klocal is always in the universe).
     _migrate_klocal_og9_v1()
+    # 그룹웨어 에이전트 관리자(p_gw) 1회 이관(2026-12-04, access_meta 플래그) — 업무 자동화 관리자(mgmt.p_auto)였던 그룹에 p_gw 관리를 준다.
+    # 리소스 관리 › 그룹웨어 탭의 관문이 p_auto 에서 p_gw 로 옮겨 가도 그 화면을 잃는 사람이 없게. sanitize 뒤(p_gw 는 항상 유니버스에 있다).
+    # One-time groupware-agent admin (p_gw) migration, flagged in access_meta: groups that managed automation (mgmt.p_auto) get p_gw manage, so
+    # nobody loses the Groupware tab when its gate moves from p_auto to p_gw. Runs after sanitize (p_gw is always in the universe).
+    _migrate_gw_axis_v1()
     # 데모: 홍서연 제한 권한을 정확히 1회 적용(access_meta 플래그) — 이후 관리 센터 편집은 보존.
     # Demo: apply 홍서연's limited permissions exactly once (access_meta flag) — admin-center edits afterward are preserved.
     with _conn() as conn:
@@ -651,6 +662,28 @@ def _migrate_klocal_og9_v1() -> None:
         replace_groups(groups)
     with _conn() as conn:
         conn.execute("INSERT OR REPLACE INTO access_meta(k, v) VALUES('klocal_og9_v1', '1')")
+
+
+def _migrate_gw_axis_v1() -> None:
+    """기존 DB 1회 이관(2026-12-04): 업무 자동화를 관리하던 그룹(그 그룹만으로 mgmt.p_auto — p_auto 나 그 아래 에이전트의 관리, m_res 관리
+    포함)에 {"node":"p_gw","action":"manage"} 를 더한다. 이미 p_gw 관리가 되는 그룹(m_res 관리 등)은 건드리지 않는다. 새 DB 는 seed_groups 가 넣는다.
+    One-time migration for existing DBs: every group that by itself manages automation (mgmt.p_auto: manage on p_auto or an agent under it,
+    m_res manage included) gets {"node":"p_gw","action":"manage"}; groups that already manage p_gw (m_res manage, …) are left alone. New DBs
+    get it from seed_groups."""
+    with _conn() as conn:
+        if conn.execute("SELECT 1 FROM access_meta WHERE k = 'gw_axis_v1'").fetchone():
+            return
+    groups = list_groups()
+    changed = False
+    for g in groups:
+        mg = _effective_union([g])["mgmt"]
+        if mg.get("p_auto") and not mg.get("p_gw"):
+            g["grants"] = list(g.get("grants") or []) + [{"node": "p_gw", "action": "manage"}]
+            changed = True
+    if changed:
+        replace_groups(groups)
+    with _conn() as conn:
+        conn.execute("INSERT OR REPLACE INTO access_meta(k, v) VALUES('gw_axis_v1', '1')")
 
 
 def _seed_retired_members_v1() -> None:

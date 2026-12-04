@@ -863,8 +863,9 @@ class PermissionTests(_DbCase):
         access.rebuild_universe()
         eff = access.effective(7)
         self.assertEqual(eff["nodes"], {"kl_demo_hq": 1})
-        self.assertEqual(eff["read"], {"p_know": False, "p_data": False, "p_auto": False, "p_conn": False, "p_klocal": True})
-        self.assertEqual(eff["mgmt"], {"p_know": False, "p_data": False, "p_auto": False, "p_klocal": False})
+        # p_gw(2026-12-04): 그룹웨어 에이전트 축도 같은 표에 실린다 / the groupware agent axis rides in the same maps
+        self.assertEqual(eff["read"], {"p_know": False, "p_data": False, "p_auto": False, "p_conn": False, "p_klocal": True, "p_gw": False})
+        self.assertEqual(eff["mgmt"], {"p_know": False, "p_data": False, "p_auto": False, "p_klocal": False, "p_gw": False})
         self.assertFalse(catalog.domain_readable(eff, "p_know"))
 
     def test_seed_groups_and_two_argument_set_dynamic(self):

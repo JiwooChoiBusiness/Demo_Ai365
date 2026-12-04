@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
 """위젯 에이전트 오케스트레이터(2026-12-02, docs/widget-agent.md 16절): 비밀 보관소 · 내 연결(시험 뒤 저장 · 주인만 · 사내망 차단 · 키가 응답에
 없다) · 하위 에이전트 계약(업무 시스템 API · 로컬 지식 · need) · need → 요청 카드(연결 · 권한) · 웹으로 넘어가지 않기 · 다시 가져오기의 '연결 필요'
-· 키처럼 보이는 채팅 가리기 · /api/home/agent/connections · requests. 실제 LLM · 네트워크 · 실제 DB 없음(격리 DB + 가짜 전송).
+· 키처럼 보이는 채팅 가리기 · /api/home/agent/connections. 실제 LLM · 네트워크 · 실제 DB 없음(격리 DB + 가짜 전송).
+2026-12-04: 사용자가 넣은 연결은 관리자 승인 뒤에 쓰인다 — 여기의 연결은 만든 뒤 승인해 둔다(Base.connect). 승인 자체 · 관리자 화면 API 는
+tests/test_gw_approvals.py. 관리자 요청(/api/home/agent/requests)은 없앴다.
 
 The widget-agent orchestrator (2026-12-02, docs/widget-agent.md section 16): the vault and my connections (stored after a test, owner
 only, private network blocked, the key never in a response), the sub-agent contract (business-system APIs, local knowledge, need),
-needs → request cards, no web fallback, 'connection needed' on refresh, masking key-like chat and the connections and requests API.
-No real LLM, network or DB (an isolated DB and fake transports)."""
+needs → request cards, no web fallback, 'connection needed' on refresh, masking key-like chat and the connections API.
+No real LLM, network or DB (an isolated DB and fake transports). 2026-12-04: connections users add are used only after an admin
+approves them, so connections here are approved right after they are made (Base.connect); approval itself and the admin API live in
+tests/test_gw_approvals.py. The admin requests (/api/home/agent/requests) are gone."""
 import json
 import os
 import sqlite3
@@ -48,9 +52,13 @@ class Base(unittest.TestCase):
         self.addCleanup(ac._FERNET.clear)
 
     def connect(self, owner="7", name="ERP 매출", auth_type="bearer", auth_name="", key=KEY, seen=None):
+        """만들고(구성원이면 승인 대기) 관리자가 승인한 연결 → (연결, 시험 요약) / made (pending for a member) and approved by an admin"""
         with patch.object(ac, "TRANSPORT", transport(seen)):
-            return ac.create(owner, {"name": name, "url": URL, "auth_type": auth_type, "auth_name": auth_name, "secret": key,
-                                     "description": "지점별 매출 요약"})
+            conn, test = ac.create(owner, {"name": name, "url": URL, "auth_type": auth_type, "auth_name": auth_name, "secret": key,
+                                           "description": "지점별 매출 요약"})
+        if conn["state"] == "pending":
+            ac.approve(conn["id"], "관리자")
+        return ac.get_connection(owner, conn["id"]), test
 
 
 class VaultTests(Base):
@@ -124,14 +132,10 @@ class VaultTests(Base):
             got, test = ac.reconnect("7", conn["id"], {"secret": "new-key-2027-abcdef"})
         self.assertEqual((got["status"], test["ok"]), ("ok", True))
 
-    def test_admin_requests_are_kept_once(self):
-        r1, new1 = ac.request_admin("7", {"kind": "permission", "title": "사내 문서", "detail": "열람 권한", "ref": "p_know"})
-        r2, new2 = ac.request_admin("7", {"kind": "permission", "title": "사내 문서", "ref": "p_know"})
-        self.assertEqual((new1, new2, r1["id"]), (True, False, r2["id"]))
-        self.assertEqual([r["title"] for r in ac.list_requests("7")], ["사내 문서"])
-        self.assertEqual(ac.list_requests("12"), [])
-        with self.assertRaises(ac.ConnError):
-            ac.request_admin("7", {"kind": "x", "title": "a"})
+    def test_admin_requests_are_gone(self):
+        # 2026-12-04: 이름만 적는 관리자 요청(연결 · 권한)은 없앴다 — 요청은 사용자가 넣은 외부 API 연결의 승인뿐
+        # 2026-12-04: the name-only admin requests are gone; the only request is the approval of an external API a user added
+        self.assertFalse(hasattr(ac, "request_admin") or hasattr(ac, "list_requests"))
 
     # ── 2026-12-02 독립 검토 반영 / fixes from the independent review ──
     def test_the_urls_own_query_stays_model_values_join_and_auth_comes_last(self):
@@ -139,6 +143,7 @@ class VaultTests(Base):
         url = "http://localhost:8000/mock/erp/v1/sales/summary?region=kr&type=daily"
         with patch.object(ac, "TRANSPORT", transport(seen)):
             conn, _ = ac.create("7", {"name": "q", "url": url, "auth_type": "query", "auth_name": "api_key", "secret": KEY})
+            ac.approve(conn["id"], "관리자")   # 구성원의 연결은 승인 뒤에 쓰인다(2026-12-04) / a member's connection is usable once approved
             ac.call("7", conn["id"], {"region": "us", "period": "2026-11", "api_key": "x"})
         first, last = seen[0].url.params, seen[-1].url.params
         self.assertEqual((first.get("region"), first.get("type"), first.get_list("api_key")), ("kr", "daily", [KEY]))
@@ -153,6 +158,7 @@ class VaultTests(Base):
             return httpx.Response(200, json={"self": str(request.url), "next": "?api_key=" + quote(key, safe="").lower(), "total_tokens": 5})
         with patch.object(ac, "TRANSPORT", httpx.MockTransport(echo)):
             conn, _ = ac.create("7", {"name": "e", "url": URL, "auth_type": "query", "auth_name": "api_key", "secret": key})
+            ac.approve(conn["id"], "관리자")
             out = ac.call("7", conn["id"])
         blob = json.dumps(out, ensure_ascii=False)
         for form in (key, quote(key, safe=""), quote(key, safe="").lower()):
@@ -393,22 +399,24 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test") as c:
             return await c.request(method, path, json=body)
 
-    async def test_connections_and_requests(self):
-        body = {"acting_user_id": "7", "name": "ERP 매출", "url": URL, "auth_type": "bearer", "secret": KEY}
+    async def test_connections_api(self):
+        body = {"acting_user_id": "7", "name": "ERP 매출", "url": URL, "auth_type": "bearer", "secret": KEY, "reason": "매출 위젯"}
         with patch.object(ac, "TRANSPORT", transport()):
             r = await self.req("POST", "/api/home/agent/connections", body)
             self.assertEqual(r.status_code, 200, r.text)
             self.assertNotIn(KEY, r.text)
+            self.assertEqual((r.json()["connection"]["state"], r.json()["connection"]["reason"]), ("pending", "매출 위젯"))   # 구성원 = 승인 대기 / a member = pending
             ref = r.json()["connection"]["id"]
             r = await self.req("POST", "/api/home/agent/connections", {**body, "secret": "wrong-xxxxxxxxxxxx"})
             self.assertEqual(r.status_code, 422)
             r = await self.req("PUT", f"/api/home/agent/connections/{ref}/secret", {"acting_user_id": "12", "secret": KEY})
             self.assertEqual(r.status_code, 404)
         r = await self.req("GET", "/api/home/agent/connections?acting_user_id=7")
-        self.assertEqual([c["name"] for c in r.json()["connections"]], ["ERP 매출"])
+        self.assertEqual([(c["name"], c["state"]) for c in r.json()["connections"]], [("ERP 매출", "pending")])
         self.assertNotIn(KEY, r.text)
-        r = await self.req("POST", "/api/home/agent/requests", {"acting_user_id": "7", "kind": "connect", "title": "그룹 ERP"})
-        self.assertEqual((r.status_code, r.json()["created"]), (200, True))
+        # 관리자 요청 끝점은 없다(2026-12-04) / the admin request endpoints are gone
+        self.assertEqual((await self.req("GET", "/api/home/agent/requests?acting_user_id=7")).status_code, 404)
+        self.assertIn((await self.req("POST", "/api/home/agent/requests", {"acting_user_id": "7", "kind": "connect", "title": "그룹 ERP"})).status_code, (404, 405))
         self.assertEqual((await self.req("DELETE", f"/api/home/agent/connections/{ref}?acting_user_id=12")).status_code, 404)
         self.assertEqual((await self.req("DELETE", f"/api/home/agent/connections/{ref}?acting_user_id=7")).status_code, 200)
 

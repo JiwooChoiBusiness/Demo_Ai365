@@ -589,7 +589,10 @@ def branch_note(src: str, res: dict) -> dict:
 
 
 CANCEL_POLL = 0.5   # 멈춤을 확인하는 간격(초) / how often a stop is checked (s)
-NEED_KINDS = ("connect", "permission")
+# approval(2026-12-04) = 내 연결이 사용 중이 아니다(승인 대기 · 꺼짐 · 반려) — 사용자가 고칠 수 없고 관리자가 정한다
+# approval (2026-12-04) = my connection is not active (pending, off, rejected); an admin decides it, not the user
+NEED_KINDS = ("connect", "permission", "approval")
+HELD_STATES = ("pending", "off", "rejected")
 
 
 def clean_need(raw) -> dict | None:
@@ -597,8 +600,10 @@ def clean_need(raw) -> dict | None:
     if not isinstance(raw, dict) or raw.get("kind") not in NEED_KINDS:
         return None
     out = {"kind": raw["kind"], "why": _txt(raw.get("why"), 200), "ref": _txt(raw.get("ref"), 40)}
-    if raw["kind"] == "connect":
+    if raw["kind"] in ("connect", "approval"):
         out["name"] = _txt(raw.get("name"), 60)
+        if raw["kind"] == "approval":
+            out["state"] = raw.get("state") if raw.get("state") in HELD_STATES else "pending"
     else:
         out["target"] = _txt(raw.get("target"), 80)
     return out
@@ -771,11 +776,13 @@ def _refresh_part(new: dict, o: dict, eff: dict | None, owner: str = "") -> str:
 
 
 def _rerun_checked(o: dict, eff: dict | None, view: str, labels: list[str], owner: str):
-    """다시 가져오기 + 모자란 것 확인 → (결과, 상태 또는 None). 연결이 모자라면 출처에 need 를 적고 'need'.
-    re-run plus the need check → (result, status or None); a missing connection marks the origin and gives 'need'"""
+    """다시 가져오기 + 모자란 것 확인 → (결과, 상태 또는 None). 연결이 모자라거나(지워짐 · 401) 쓸 수 없는 상태면(승인 대기 · 꺼짐 · 반려,
+    2026-12-04) 출처에 need 를 적고 'need' — 내용은 그대로 두고 홈 위젯에 표시만.
+    re-run plus the need check → (result, status or None); a missing connection (deleted, 401) or one that cannot be used (pending, off,
+    rejected; 2026-12-04) marks the origin and gives 'need' — the content stays and the home widget shows the mark"""
     res = _rerun(o, eff, view, labels, owner)
     need = clean_need(res.get("need"))
-    if need and need["kind"] == "connect":
+    if need and need["kind"] in ("connect", "approval"):
         o["need"] = {**need, "at": kst.now_iso()}   # 시도한 시각 — 같은 TTL 동안 다시 부르지 않는다(stale) / when tried; not retried within the TTL
         return res, "need"
     if res.get("denied"):
@@ -866,7 +873,10 @@ def refresh(spec: dict, eff: dict | None, force: bool = False, owner: str = "") 
     2026-12-02(16절): owner = 신원(업무 시스템 API 의 내 연결). 연결이 모자라면(내 연결의 401 · 403 · 지워진 연결) 내용은 그대로 두고 그 출처에
     need 를 적는다 — 홈 위젯에 '연결 필요'가 보인다. 다음에 성공하면 지운다. / owner = the identity (my connections). A missing connection
     (401/403 on my connection, a deleted one) keeps the content and marks the origin with need, so the home widget shows 'connection
-    needed'; the next success clears it."""
+    needed'; the next success clears it.
+    2026-12-04(17절): 관리자가 끄거나(off) 승인 대기 · 반려인 연결도 같은 길 — need.kind = approval(+ state), 홈 위젯에 '연결이 꺼졌습니다' 등.
+    2026-12-04 (section 17): a connection the admin switched off, or one pending or rejected, takes the same path with need.kind =
+    approval (+ state), and the home widget shows 'connection switched off' and the like."""
     origins = [dict(o, cards=[dict(c) for c in o.get("cards") or []]) for o in (spec or {}).get("origins") or []]
     # force = 위젯 에이전트의 [지금 새로 가져오기](2026-11-19): 때와 상관없이 다시 가져올 수 있는 출처 모두 / every refreshable origin, due or not
     todo = [o for o in origins if ((hw.refreshable(o) and o.get("kind") in REFRESH_TTL) if force else stale(o))]

@@ -220,6 +220,12 @@ test('3단계 본문: 글 · 목록(http(s) 만 링크) · 출처 줄(근거 둘
   assert.match(al, /class="hw-alert"/);
   assert.match(al, /data-ref="pc_0123456789ab"/);
   assert.ok(al.indexOf('<b>x</b>') < 0 && al.indexOf('&lt;b&gt;x&lt;/b&gt;') >= 0);
+  // 승인 상태(2026-12-04, 17절): 꺼짐 · 승인 대기 · 반려는 그 상태만, [다시 연결] 없음 / the approval state: off, pending or rejected, no [Reconnect]
+  const held = st => PURE.hdWidgetHtml({ v: 2, title: 't', kpis: [{ id: 'k1', label: 'a', unit: '', note: '', pending: false, text: '1', manual: true, delta: null, period: '' }],
+    chart: null, blocks: [], empty: false, origins: [], refs: [], alerts: [{ kind: 'approval', state: st, ref: 'pc_0123456789ab', name: 'ERP', why: 'w' }] });
+  assert.ok(held('off').includes('<div class="hw-alert held" role="status" data-held="off">') && held('off').includes('연결이 꺼졌습니다') && !held('off').includes('hw-fix'));
+  assert.ok(held('pending').includes('관리자 승인 대기 중') && held('rejected').includes('연결 요청이 반려됐습니다'));
+  assert.ok(held('evil').includes('data-held="pending"'));   // 모르는 상태 = 승인 대기 / an unknown state reads as pending
   // 미리 그리기: 아직 없는 칸만 자리, 출처 줄 대신 찾는 곳 / the early draft: placeholders for what is missing, the places instead of the origin line
   const sk = v => PURE.hdWidgetHtml({ v: 2, title: 't', kpis: [], chart: null, blocks: [], empty: false, origins: [], skeleton: { view: v, labels: ['원달러', '엔화'], sources: ['웹 검색', '사내 문서'] } });
   assert.equal((sk('kpi').match(/class="hw-kt sk"/g) || []).length, 2);
@@ -884,10 +890,11 @@ test('앱 안에서는 배치 편집 동안 우상단 고정 묶음을 숨겨 �
   assert.equal(await page.evaluate(() => [].map.call(document.querySelectorAll('main.main > .view.active'), v => v.id).join()), 'viewHome');   // 그 메시지가 화면을 옮기지도 않는다 / nor does it navigate
 });
 
-test('홈 머리줄 알약 = 그룹웨어 에이전트 → 전자결재 → 보안 에이전트(2026-11-20: 위젯 에이전트는 알약이 아니라 톱니 왼쪽 아이콘 = 오른쪽 패널), 고르면 그 화면 / the home header pill runs Groupware → e-Approval → Security (the widget agent is now an icon left of the gear that opens a right panel), and a pick shows that screen', async t => {
+test('홈 머리줄 알약 = 그룹웨어 에이전트 → 리포트 에이전트 → 보안 에이전트(2026-12-04: 전자결재 탭 자리에 리포트 에이전트 = 부모 앱의 게시판, 2026-11-20: 위젯 에이전트는 톱니 왼쪽 아이콘 = 오른쪽 패널), 고르면 그 화면 / the home header pill runs Groupware → Report → Security (2026-12-04: Report Agent = the parent app\'s boards in place of e-Approval; the widget agent is an icon left of the gear that opens a right panel), and a pick shows that screen', async t => {
   const { page } = await fixture(t, {});
-  assert.deepEqual(await page.locator('#agentSeg .seg-btn').allInnerTexts(), ['그룹웨어 에이전트', '전자결재', '보안 에이전트']);
-  assert.deepEqual(await page.evaluate(() => [].map.call(document.querySelectorAll('#agentSeg .seg-btn'), b => b.dataset.seg)), ['gw', 'eapp', 'sec']);
+  assert.deepEqual(await page.locator('#agentSeg .seg-btn').allInnerTexts(), ['그룹웨어 에이전트', '리포트 에이전트', '보안 에이전트']);
+  assert.deepEqual(await page.evaluate(() => [].map.call(document.querySelectorAll('#agentSeg .seg-btn'), b => b.dataset.seg)), ['gw', 'report', 'sec']);
+  assert.equal(await page.locator('#eappDash, body.eapp-on').count(), 0);           // 전자결재 탭은 없다(위젯은 남는다) / no e-Approval tab (the widget stays)
   assert.deepEqual(await page.evaluate(() => { const b = document.getElementById('waBtn'); return [b.nextElementSibling.id, b.title, b.getAttribute('aria-pressed')]; }), ['editBtn', '위젯 에이전트', 'false']);
   // 아이콘 = 오른쪽 패널, 홈(제목 · 격자)은 그대로 / the icon opens the right panel; Home (title, grid) stays
   await page.click('#waBtn');
@@ -895,15 +902,33 @@ test('홈 머리줄 알약 = 그룹웨어 에이전트 → 전자결재 → 보�
   assert.deepEqual([await page.locator('#homeTitle').innerText(), await page.locator('#dash').isVisible(), await page.locator('#waView').isVisible(), await page.getAttribute('#waBtn', 'aria-pressed')],
     ['그룹웨어 에이전트', true, true, 'true']);
   assert.equal(await page.locator('body.wa-on').count(), 0);                          // 예전 알약 화면(wa-on)은 없다 / the former pill screen (wa-on) is gone
-  // 다른 화면을 고르면 패널이 닫히고, 그 화면에는 아이콘이 없다 / another screen closes the panel and has no icon
-  await page.click('#agentSeg [data-seg="eapp"]');
-  await page.waitForFunction(() => document.body.classList.contains('eapp-on') && !document.body.classList.contains('wa-open'));
-  assert.deepEqual([await page.locator('#homeTitle').innerText(), await page.locator('#waBtn').isVisible(), await page.locator('#waView').isVisible()], ['전자결재', false, false]);
+  // 리포트 에이전트는 부모 앱이 여는 화면이라, 홈만 따로 열면 안내만 띄우고 이 화면(제목 · 패널)은 그대로 / Report Agent is opened by the parent app, so the home on its own only shows a notice and keeps this screen (title, panel)
+  await page.click('#agentSeg [data-seg="report"]');
+  await page.waitForSelector('#toast.show');
+  assert.equal(await page.locator('#toast').innerText(), '리포트 에이전트는 앱 안에서 열 수 있습니다');
+  assert.deepEqual([await page.locator('#homeTitle').innerText(), await page.locator('body.wa-open').count(), await page.locator('#agentSeg .seg-btn.on').getAttribute('data-seg')],
+    ['그룹웨어 에이전트', 1, 'gw']);
+  // 다른 화면을 고르면 패널이 닫히고, 그 화면에는 아이콘 · 톱니가 없다 / another screen closes the panel and has no icon or gear
   await page.click('#agentSeg [data-seg="sec"]');
-  assert.deepEqual([await page.locator('#homeTitle').innerText(), await page.locator('#waBtn').isVisible(), await page.locator('#editBtn').isVisible()], ['보안 에이전트', false, false]);
+  await page.waitForFunction(() => document.body.classList.contains('sec-on') && !document.body.classList.contains('wa-open'));
+  assert.deepEqual([await page.locator('#homeTitle').innerText(), await page.locator('#waBtn').isVisible(), await page.locator('#editBtn').isVisible(), await page.locator('#waView').isVisible()],
+    ['보안 에이전트', false, false, false]);
   await page.click('#agentSeg [data-seg="gw"]');
   assert.deepEqual([await page.locator('#homeTitle').innerText(), await page.locator('#waBtn').isVisible(), await page.locator('body.wa-open').count(), await page.getAttribute('#waBtn', 'aria-pressed')],
     ['그룹웨어 에이전트', true, 0, 'false']);
+});
+
+test('전자결재 위젯은 그대로: 건수 칸 · 문서 행 · › 단추 = 연동 전 안내(2026-12-04 탭을 없애 열 화면이 없다), 알약은 움직이지 않는다 / the e-Approval widget stays: counts, rows and the › button show the pre-integration notice (the tab went on 2026-12-04), the pills stay put', async t => {
+  const { page } = await fixture(t, {});
+  assert.deepEqual(await page.$$eval('#eapKpis .eap-k .lb', es => es.map(e => e.textContent)), ['결재 대기', '진행 중', '완료', '반려 문서']);
+  assert.equal(await page.$$eval('#eapList [data-eapdoc]', es => es.length), 5);
+  // 기본 배치에 없어 숨어 있을 수 있으니 DOM 클릭으로 / the default layout may keep it hidden, so DOM clicks
+  for (const sel of ['#eapOpen', '#eapKpis [data-eapk="pending"]', '#eapKpis [data-eapk="rejected"]', '#eapList [data-eapdoc]']) {
+    await page.evaluate(s => { const t = document.getElementById('toast'); t.classList.remove('show'); t.textContent = ''; document.querySelector(s).click(); }, sel);
+    assert.equal(await page.locator('#toast').textContent(), '전자결재 연동 후 이용할 수 있습니다', sel);
+  }
+  assert.deepEqual([await page.locator('#agentSeg .seg-btn.on').getAttribute('data-seg'), await page.locator('#homeTitle').innerText(), await page.locator('body.sec-on').count()],
+    ['gw', '그룹웨어 에이전트', 0]);
 });
 
 /* ── 2026-11-15 적대 검토 반영(4단계 격자로 옮김) / fixes from the adversarial review, moved onto the phase-4 grid ── */

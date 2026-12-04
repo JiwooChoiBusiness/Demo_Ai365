@@ -289,15 +289,22 @@ JPY = {"label": "100엔", "value": 905.1, "unit": "원", "note": "11/16", "alias
 _SECRET = None
 
 
+_CONNS = None
+
+
 def setUpModule():
     # 서명 키는 실 DB 대신 고정값(이 파일은 임시 DB 도 쓰지 않는다) / a fixed signing key instead of the real DB (no DB in this file)
-    global _SECRET
+    global _SECRET, _CONNS
     _SECRET = patch.object(hw, "_secret", return_value=b"k" * 32)
     _SECRET.start()
+    # 턴이 읽는 내 연결 목록(2026-12-04, 17절)도 DB 대신 빈 목록 / the turn's connection list (2026-12-04) is empty instead of the DB
+    _CONNS = patch.object(wa, "_my_connections", return_value=[])
+    _CONNS.start()
 
 
 def tearDownModule():
     _SECRET.stop()
+    _CONNS.stop()
 
 
 def fetched(origin, result, plan=None, tried=None):

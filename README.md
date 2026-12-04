@@ -1,29 +1,68 @@
 # Ai365 Demo
 
-Ai365 화면과 FastAPI 백엔드를 연결한 데모입니다. Agentic Ai365에서 폴더를 열어 작업을 요청하고, 위젯 에이전트에서 대화로 홈 화면의 KPI와 차트를 만들 수 있습니다.
+Ai365 화면과 FastAPI 백엔드를 연결한 데모입니다. 채팅 · 위젯 · 리포트로 사내 데이터와 문서를 다루고, Agentic 모드에서 폴더를 열어 작업을 맡길 수 있습니다.
 
-## 실행
+A demo that connects the Ai365 screens to a FastAPI backend. Chat, widgets and reports work with company data and documents, and Agentic mode takes on work in a folder you open.
 
-Python 3.12 환경에서 저장소 루트에서 실행합니다.
+## 실행 / Run
+
+Python 3.12 환경에서 저장소 루트에서 실행합니다. / Run from the repository root with Python 3.12.
 
 ```shell
 python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-브라우저에서 [localhost:8000](http://127.0.0.1:8000)을 엽니다. 외부 모델이 필요한 요청을 테스트할 때는 본인의 키를 로컬 `.env`에서 설정합니다. 화면과 기본 샘플 데이터는 로컬 데모에서 확인할 수 있습니다.
+브라우저에서 [localhost:8000](http://127.0.0.1:8000)을 엽니다. 외부 모델이 필요한 요청을 시험할 때는 본인의 키를 로컬 `.env`에 넣습니다. 화면과 기본 샘플 데이터는 키 없이도 볼 수 있습니다.
 
-## Agentic Ai365
+Open [localhost:8000](http://127.0.0.1:8000). Put your own keys in a local `.env` to try requests that need an external model; the screens and the sample data work without keys.
 
-로컬이나 브라우저에서 선택한 폴더를 세션에 연결합니다. 에이전트가 파일을 찾아 읽고, 필요한 편집을 제안합니다. 작업에 따라 서브에이전트에 탐색이나 검토를 나누고, 실행 중인 도구와 결과를 화면에 표시합니다. 코드 실행, Git 변경 이력, 승인 흐름은 지원하는 세션에서 확인할 수 있습니다.
+## 주요 기능 / Features
 
-제품 설계에서는 Microsoft 365의 SharePoint 폴더를 작업공간으로 쓰는 방식을 검토했습니다. 이 저장소의 데모는 로컬 및 브라우저 폴더를 사용합니다.
+### 위젯 에이전트 / Widget agent
 
-## 위젯 에이전트
+홈의 그룹웨어 화면에서 위젯 에이전트를 열고 원하는 숫자 · 차트 · 목록을 말로 요청합니다. 오케스트레이터가 사내 데이터, 문서, 웹, 로컬 지식, 업무 시스템 API 중 알맞은 하위 에이전트를 골라 내용을 가져오고, 완성한 위젯은 홈 격자에 바로 놓입니다. 크기와 위치는 배치 편집으로 바꿉니다.
 
-홈에서 위젯 에이전트를 열고 원하는 숫자나 차트를 요청합니다. 필요한 경우 어떤 데이터를 연결할지 되묻고, 사내 데이터, 문서 또는 웹에서 가져온 정보를 미리보기로 보여줍니다. 완성한 위젯은 홈에 배치하고 대화에서 다시 수정할 수 있습니다.
+Open the widget agent on the home groupware screen and ask for the numbers, charts or lists you want. An orchestrator picks the right sub-agent (company data, documents, the web, local knowledge or business-system APIs), and the finished widget lands on the home grid; layout editing changes its size and place.
 
-Agentic과 위젯의 서버 코드는 `app/`에, 화면 코드는 `frontend/`와 `static/`에 있습니다.
+- **내 API 연결 / Personal API connections**: 등록되지 않은 외부 API는 사용자가 연결 카드에 직접 넣습니다. 키는 서버에서 암호화해 보관하고 화면과 응답에 나오지 않습니다. 시험 호출 뒤 관리자 승인을 받아야 쓸 수 있습니다. / Users add unregistered external APIs in a connection card; keys are encrypted on the server and never shown. A connection is usable only after a test call and an admin's approval.
+- **관리자 승인 / Admin approval**: 리소스 관리의 그룹웨어 화면에서 승인 대기 연결을 승인 · 반려하고, 승인한 연결을 켜고 끄거나 지웁니다. 화면에는 호스트만 보입니다. / In Resource Management › Groupware, admins approve or reject pending connections and switch or delete approved ones; only the host is shown.
+
+### 리포트 에이전트 / Report agent
+
+채팅 답변에서 대시보드를 만들고 대화로 차트와 KPI 카드를 다듬습니다. 저장한 리포트와 대시보드는 홈의 **리포트 에이전트** 탭(내 보관소 · 내 그룹 · 전체 게시판)에 모이고, 그룹이나 메일로 공유할 수 있습니다.
+
+Build dashboards from chat answers and refine charts and KPI cards by talking. Saved reports and dashboards gather in the home **Report Agent** tab (my library, my groups, all-hands board) and can be shared with a group or by mail.
+
+### Agentic 모드 / Agentic mode
+
+로컬이나 브라우저에서 고른 폴더를 세션에 연결하면 에이전트가 파일을 찾아 읽고 고칩니다. 서브에이전트, 계획, 승인, Git 체크포인트와 되돌리기를 지원합니다.
+
+Connect a folder picked locally or in the browser; the agent finds, reads and edits files, with sub-agents, plans, approvals, Git checkpoints and undo.
+
+### AI Agent 플랫폼 데모 / AI Agent platform demo
+
+외부 API를 등록하고, 호출 권한을 관리하고, 에이전트(절차와 화면)를 만들어 검증하고 게시하는 흐름을 보여 주는 클릭형 데모입니다. 에이전트 화면은 코딩 에이전트에게 말로 요청해 고치고, 격리된 미리보기에서 바로 실행해 봅니다.
+
+A clickable demo of registering external APIs, managing call permissions, and building, verifying and publishing agents (procedure plus screen). Agent screens are edited by asking a coding agent and run right away in an isolated preview.
+
+### 파일 창 / File shell
+
+채팅에서 만든 문서와 파일을 오른쪽 탭 창에서 열어 보고, 한 장만 다시 만들거나 되돌릴 수 있습니다. 웹 페이지는 창 안 웹 탭에서 읽기 보기로 엽니다.
+
+Files made in chat open in a tabbed panel on the right, where a single page can be regenerated or undone; web pages open in an in-panel reader tab.
+
+### 관리 센터 / Admin center
+
+접근 권한, 조직도, 금칙어, 토큰 정책, AI 감사 보고서, 로컬 LLM, 워크플로우, API 연결, M365 연동(메일 · 일정 · To Do · SharePoint 켜기/끄기), 사용 현황, 청구 현황을 관리합니다.
+
+Manage access permissions, the org chart, banned words, token policy, the AI audit report, local LLM, workflows, API connections, M365 integration (mail, calendar, To Do and SharePoint switches), usage and billing.
+
+## 코드 위치 / Code layout
+
+서버 코드는 `app/`, 화면은 `frontend/`와 `static/`, 시험은 `tests/`에 있습니다. 샘플 데이터의 이메일 주소와 도메인은 공개용 예시 값으로 바꿔 두었습니다.
+
+Server code is in `app/`, screens in `frontend/` and `static/`, tests in `tests/`. E-mail addresses and domains in the sample data are replaced with public example values.
 
 ## Contributor
 

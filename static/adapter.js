@@ -548,6 +548,10 @@ const AI365_KO2EN = {
   '청구 현황': 'Billing status',
   '월별 사용량에 따른 청구 금액과 확정 인보이스 확인': 'Monthly charges from usage and the confirmed invoices',
   '월별 사용량에 따른 청구 금액과 확정 인보이스를 확인합니다.': 'Check the monthly charges based on usage and the confirmed invoices.',
+  // M365 연동 관리(2026-12-04, Dev 영문 그대로) / M365 integration management (the Dev English strings)
+  'M365 연동 관리': 'M365 Integration Management',
+  '사용자별 Microsoft 365 연동 사용 여부를 설정하고 관리': 'Configure and manage Microsoft 365 integration access for each user',
+  '사용자별 Microsoft 365 연동 사용 여부를 설정하고 관리합니다.': 'Configure and manage Microsoft 365 integration access for individual users.',
   // Local LLM 설정(2026-09-22 데모 화면). 옛 Local LLM 데모 전용 키는 2026-09-29, 문서 등급 키는 2026-10-06(기능 삭제) 정리, 남은 키는 다른 화면도 쓴다
   // Local LLM settings (demo screens); old Local LLM demo keys pruned 2026-09-29 and document-grade keys 2026-10-06 (feature removed), the rest are shared
   '표시 이름': 'Display name',
@@ -923,6 +927,17 @@ const AI365_KO2EN = {
   'AI가 스키마 문서를 생성하고 있습니다…': 'AI is generating the schema documentation…',
   '응답 품질': 'Response Quality',
   '그룹웨어 에이전트': 'Groupware Agent',
+  // 그룹웨어 에이전트 축 · API 연결 승인(2026-12-04, 리소스 관리 › 그룹웨어 · 접근 권한 카드) / the groupware agent axis and API connection approval
+  '그룹웨어 사용은 모두 가능합니다. 관리자는 리소스 관리의 그룹웨어 화면을 보고 API 연결 요청을 승인합니다.': 'Everyone can use groupware. Admins see the Groupware screen in Resource Management and approve API connection requests.',
+  '요청자': 'Requester', 'API 연결 승인': 'API connection approval',
+  '사용자가 위젯 에이전트에서 직접 넣은 외부 API 입니다. 승인해야 쓸 수 있고, 끄면 바로 쓰이지 않습니다': 'External APIs users added in the widget agent. They work only once approved and stop at once when switched off',
+  '승인 목록을 불러오지 못했습니다': 'Could not load the approval list', '승인 목록을 불러오는 중…': 'Loading the approval list…',
+  '승인 대기': 'Pending approval', '승인한 연결': 'Approved connections', '반려한 연결': 'Rejected connections',
+  '승인 대기 중인 연결이 없습니다': 'No connections are waiting for approval', '승인한 연결이 없습니다': 'No approved connections',
+  '요청 시각': 'Requested at', '사유': 'Reason', '적지 않음': 'Not given', '승인한 사람': 'Approved by', '승인 시각': 'Approved at',
+  '반려한 사람': 'Rejected by', '반려 시각': 'Rejected at', '반려 사유': 'Rejection reason', '반려 사유(선택)': 'Rejection reason (optional)',
+  '반려하기': 'Confirm rejection', '마지막 호출': 'Last call', '자동 승인': 'Auto-approved', '사용 중': 'In service', '꺼짐': 'Switched off',
+  '다시 연결 필요': 'Needs reconnecting', '인증 없음': 'No authentication',
   '기본': 'Basic',
   '액션': 'Actions',
   '위젯': 'Widget',
@@ -1634,10 +1649,14 @@ const AI365_KO2EN = {
   '처리하지 못했습니다.': 'Could not complete the action.',
   '제목을 입력해 주세요.': 'Enter a title.',
   '그룹을 선택해 주세요.': 'Select a group.',
-  '공유된 리포트와 대시보드를 조회하고, 그룹 게시판 공유 및 보관소 저장 내역을 확인합니다.': 'Browse shared reports and dashboards, and see what you shared to group boards and saved to your library.',
+  // 2026-12-04 게시판 = 홈의 리포트 에이전트 탭: 머리줄 제목 · 부제(종전 첫 화면 설명은 머리줄 부제로 갈음) / the boards as the home's Report Agent tab: the header title and subtitle
+  '리포트 에이전트': 'Report Agent',
+  '리포트와 대시보드를 게시판에서 공유하고 모아 봅니다.': 'Share reports and dashboards on boards and keep them in one place.',
   '전체 게시판은 읽기 전용이라 새 글이 올라오지 않습니다.': 'The all-hands board is read-only, so no new posts arrive here.',
   '리포트 에이전트에서 [저장]을 누르면 여기에 담깁니다.': 'Press [Save] in the report agent to keep a dashboard here.',
   // 게시판 화면 개편(2026-10-06, 사용자 시안): 첫 화면 카드 · 목록 조회 줄 · 상세 동작 / board redesign: hub cards, list filter bar, detail actions
+  // AI Agent 플랫폼 데모(2026-12-03) / the AI Agent platform demo
+  '데모': 'Demo', '홈으로': 'Back to Home',
   // 내 보관소 '내 파일'(2026-12-01, docs/file-shell.md) / my files in the library
   '내가 저장한 리포트 · 대시보드와 만든 파일을 모아 봅니다.': 'Reports, dashboards and files you made, in one place.',
   '리포트 · 대시보드': 'Reports & dashboards', '내 파일': 'My files',
@@ -7391,7 +7410,15 @@ function ai365HomeAskStart(q, scope, field) {
   // view(2026-09-07): 'gw'(그룹웨어 대시보드) | 'sec'(보안 대시보드) — 리소스 센터 '보안 에이전트' 카드는 entry resource + view sec
   // (세그먼트 없이 보안 화면만). / 'gw' | 'sec' — the Resource Center 'Security Agent' card = entry resource + view sec (no segment).
   var view = 'gw';
+  // pick(2026-12-04): 탭 진입에서 화면을 콕 집은 호출(리포트 에이전트 머리줄의 [그룹웨어 에이전트] · [보안 에이전트])이 한 번만 보내는 view.
+  // 탭 진입의 다른 알림(사이드바 HOME · 뷰애즈 재알림)에는 view 를 싣지 않아 홈에서 고른 화면이 그대로 남는다.
+  // pick (2026-12-04): the view a tab-entry call names on purpose (the Report Agent header's [Groupware Agent] / [Security Agent]),
+  // sent once. Other tab-entry announcements (sidebar HOME, view-as re-announcements) carry no view, so the screen picked in the home stays.
+  var pick = '';
   var frameReady = false;
+  // 리포트 에이전트 알약의 새 글 수(게시판 알림, 2026-12-04). 게시판 절이 AI365_homeBadge 로 알려 주고 홈 iframe 에 넘긴다
+  // the new-post count on the Report Agent pill (board notices, 2026-12-04); the boards section reports it through AI365_homeBadge and it goes to the home iframe
+  var badge = 0;
 
   function ensure() {
     var v = document.getElementById('ai365GwView');
@@ -7408,15 +7435,30 @@ function ai365HomeAskStart(q, scope, field) {
       + ' style="flex:1;width:100%;border:0;min-height:0;background:#fff"></iframe>';
     main.appendChild(v);
     var f = document.getElementById('ai365GwFrame');
-    if (f) f.addEventListener('load', function () { frameReady = true; postEntry(); });
+    if (f) f.addEventListener('load', function () { frameReady = true; postEntry(); postBadge(); });
     return v;
   }
   function postEntry() {
     var f = document.getElementById('ai365GwFrame');
     if (!f || !frameReady || !f.contentWindow) return;
     gwWho = gwActing();
-    try { f.contentWindow.postMessage({ type: 'ai365-home-entry', entry: entry, view: view }, location.origin); } catch (e) { /* noop */ }
+    // 리소스 센터 진입은 화면이 정해져 있어 늘 싣고, 탭 진입은 고른 화면(pick)이 있을 때 한 번만 싣는다
+    // a Resource Center entry always carries its fixed view; a tab entry carries the picked view once
+    var v = (entry === 'tab') ? pick : view;
+    pick = '';
+    try { f.contentWindow.postMessage({ type: 'ai365-home-entry', entry: entry, view: v }, location.origin); } catch (e) { /* noop */ }
   }
+  function postBadge() {
+    var f = document.getElementById('ai365GwFrame');
+    if (!f || !frameReady || !f.contentWindow) return;
+    try { f.contentWindow.postMessage({ type: 'ai365-home-badge', report: badge }, location.origin); } catch (e) { /* noop */ }
+  }
+  window.AI365_homeBadge = function (n) {
+    n = Math.max(0, parseInt(n, 10) || 0);
+    if (n === badge) return;
+    badge = n;
+    postBadge();
+  };
   // 뷰애즈로 신원이 바뀌면(2026-11-15) 홈 iframe 에 다시 알린다: 홈의 배치와 만든 위젯은 사람별이라(static/home_dash.js) 이전 신원의 것을 화면에 남겨 두면
   // 저장 · 삭제가 이전 사람에게 간다. 홈은 이 메시지를 받으면 설정 화면을 닫고 새 신원으로 다시 읽는다. 신원이 그대로인 호출(리소스 동기화 등)은 지나친다.
   // When view-as changes the identity (2026-11-15) the home iframe is told again: its layout and made widgets are per person (static/home_dash.js), and
@@ -7450,6 +7492,7 @@ function ai365HomeAskStart(q, scope, field) {
   function open(opts) {
     entry = (opts && opts.entry === 'tab') ? 'tab' : 'resource';
     view = (opts && opts.view === 'sec') ? 'sec' : 'gw';
+    pick = (entry === 'tab' && opts && (opts.view === 'gw' || opts.view === 'sec')) ? opts.view : '';
     var v = ensure();
     if (!v) return;
     postEntry();   // 이미 열려 있어도 진입 경로·화면은 갱신(HOME ↔ 리소스 센터, 그룹웨어 ↔ 보안) / refresh entry & view even when already open
@@ -7479,7 +7522,9 @@ function ai365HomeAskStart(q, scope, field) {
   }
   window.AI365_openGwHome = function () { open({ entry: 'resource' }); };   // 리소스 센터 그룹웨어 카드·홈 퀵아이콘이 호출 / Resource Center card + home quick icon
   window.AI365_openSecHome = function () { open({ entry: 'resource', view: 'sec' }); };   // 리소스 센터 보안 에이전트 카드·참조 자료 바로가기 / Resource Center security card + resource shortcut
-  window.AI365_openHome = function () { open({ entry: 'tab' }); };   // 사이드바 HOME(구 상단 Groupware 탭) / sidebar HOME (former top tab)
+  // 사이드바 HOME(구 상단 Groupware 탭). view 'gw' | 'sec' 를 주면 그 화면으로(2026-12-04 리포트 에이전트 머리줄의 알약), 없으면 보던 화면 그대로
+  // sidebar HOME (former top tab); with view 'gw' | 'sec' it opens on that screen (the Report Agent header's pills, 2026-12-04), otherwise the current one stays
+  window.AI365_openHome = function (v) { open({ entry: 'tab', view: (v === 'gw' || v === 'sec') ? v : '' }); };
 
   // 다른 화면 전환(사이드바·새 채팅·openChat 등)은 전부 showView를 지나므로 여기서 자동 닫힘
   var _sv = window.showView;
@@ -7512,6 +7557,14 @@ function ai365HomeAskStart(q, scope, field) {
     if (d && d.type === 'ai365-home-chrome') {   // 홈 iframe 이 보낸 것만, 인앱 뷰가 열려 있을 때만 숨긴다 / only from the home iframe, hidden only while the view is open
       var gf = document.getElementById('ai365GwFrame');
       if (gf && e.source === gf.contentWindow) chromeHide(!!d.hide && isOpen());
+      return;
+    }
+    // 홈 머리줄의 [리포트 에이전트](2026-12-04) = 게시판을 같은 머리줄로 연다. 홈 iframe 이 보낸 것만, 홈이 열려 있을 때만
+    // the home header's [Report Agent] (2026-12-04) opens the boards under the same header; only from the home iframe while the home is open
+    if (d && d.type === 'ai365-home-open') {
+      var of = document.getElementById('ai365GwFrame');
+      if (!of || e.source !== of.contentWindow || !isOpen()) return;
+      if (d.target === 'report' && typeof window.AI365_openBoard === 'function') window.AI365_openBoard();
       return;
     }
     if (!d || d.type !== 'ai365-gw-home' || !isOpen()) return;
@@ -13828,6 +13881,18 @@ function ai365DangerConfirm(opts) {
    → the detail (breadcrumb; ···, Share and Open in report agent, or Save to my library on the title row). '내 보관함' is now
    '내 보관소' (the mockup's name). The all-hands card was not in the mockups; the user asked for it next to the two cards.
    The merged my-groups list and the recent items come from /api/boards/feed (scope=groups|recent) in one request.
+   2026-12-04 사용자 지시: 게시판 = 홈의 '리포트 에이전트' 탭. 사이드바 [게시판] 메뉴를 없애고, 이 화면 위에 홈과 같은 머리줄(위 60 띠 +
+   제목 '리포트 에이전트' · 부제 + 알약 [그룹웨어 에이전트 | 리포트 에이전트 | 보안 에이전트])을 단다. 홈 알약 · AI365_openBoard 등 어디로 들어와도
+   같은 머리줄이고 사이드바 HOME 이 켜진다. 경로 줄은 위 60 띠로 올렸고(홈의 리소스 센터 진입처럼), 첫 화면의 큰 '게시판' 제목은 머리줄과 겹쳐 뺐다.
+   [그룹웨어 에이전트] · [보안 에이전트] = AI365_openHome('gw' | 'sec'). 새 글 수는 리포트 에이전트 알약(#ai365BdUnread)에 두고 홈 iframe 의
+   같은 알약에도 넘긴다(AI365_homeBadge). 폐지된 p_board 축으로 메뉴를 숨기던 뷰애즈 게이트는 없앴다(게시판 권한은 서버의 고정 규칙).
+   2026-12-04 user request: the boards are the home's 'Report Agent' tab. The sidebar [게시판] item is gone and this view carries the
+   home's header (a 60px top band, the 'Report Agent' title and subtitle, and the pills [Groupware Agent | Report Agent | Security Agent]).
+   Every way in (the home pill, AI365_openBoard, ...) shows the same header and selects the sidebar HOME. The breadcrumb moved up into
+   the 60px band (like the home's Resource Center entry) and the hub's big 'Boards' heading went, as the header already names the page.
+   [Groupware Agent] / [Security Agent] = AI365_openHome('gw' | 'sec'). The new-post count sits on the Report Agent pill
+   (#ai365BdUnread) and is passed to the same pill in the home iframe (AI365_homeBadge). The view-as gate on the retired p_board axis is
+   gone (board access is the server's fixed rule).
 ===================================================================== */
 (function ai365Boards() {
   const T = (typeof ai365T === 'function') ? ai365T : function (s) { return s; };
@@ -13840,8 +13905,6 @@ function ai365DangerConfirm(opts) {
   const B = { boards: [], me: null, page: 'hub', tab: 'me', group: '', posts: [], recent: null, q: '', kind: '', sel: null, detail: null, from: 'list',
               admin: false, loading: false, loaded: false, who: null, want: '',
               sub: 'posts', files: null, fq: '' };   // 내 보관소 칸: posts = 리포트 · 대시보드, files = 내 파일(2026-12-01) / library section   // admin = 게시판 관리 화면 / the management screen
-  // 사이드바 아이콘 = 목업 .nav-item 구조(svg.nav-icon 20px, 선 1.6, 2026-10-20 DEV 정렬) / sidebar icon in the mockup's .nav-item structure (svg.nav-icon 20px, stroke 1.6)
-  const ICON = '<svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>';
   const GEAR = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
   const PIN = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M5 10l7-7 7 7-4 1v4l-3 2-3-2v-4z"/></svg>';
   // 첫 화면 카드 아이콘(채운 모양) / hub card icons (filled)
@@ -13862,9 +13925,26 @@ function ai365DangerConfirm(opts) {
 
   const st = document.createElement('style');
   st.textContent =
-    /* 사이드바 항목 모양은 목업 .nav-item · .nav-item.selected 규칙을 그대로 쓴다(전용 CSS 없음, 2026-10-20) / the sidebar item uses the mockup's .nav-item rules as is */
-    /* 새 글 알림 강조(2026-09-15 점검): 사이드바 배지는 주색 / unread badge in primary */
-    '#ai365BdUnread{color:#fff;background:var(--primary);}' +
+    /* 리포트 에이전트 머리줄(2026-12-04) = 홈 머리줄과 같은 값(frontend/ai365-home.html 의 .topbar 60 · .hero 좌우 24 · .ph · .seg · .seg-btn):
+       위 60 띠(경로 줄 자리, 스크롤 밖) → 제목 28/36 600 #3E424B + 부제 16/22 #6C707A → 알약 묶음 #EFF2FA(안쪽 6 · 간격 4) · 버튼 32 · 14/20 600 ·
+       켜짐 #4450CE 흰 글, 아래 24 띄고 본문. 알약의 작은 수 = 새 글 수(켜진 알약 위에서는 흰 바탕).
+       the Report Agent header (2026-12-04) uses the home header's values (frontend/ai365-home.html .topbar 60, .hero 24 sides, .ph, .seg,
+       .seg-btn): a 60px top band (the breadcrumb's place, outside the scroll) → a 28/36 600 #3E424B title and 16/22 #6C707A subtitle → the
+       #EFF2FA pill track (6 padding, 4 gaps), 32px buttons, 14/20 600, on = #4450CE with white text, then 24 down to the body. The small
+       count on a pill = new posts (white on the selected pill). */
+    '.ai365-bd-band{flex:none;height:60px;box-sizing:border-box;padding:0 0 0 20px;background:#fff;min-width:0;}' +
+    '.ai365-bd-ph{display:flex;align-items:center;gap:8px;margin:0 24px 24px;}' +
+    '.ai365-bd-ph h1{font-size:28px;line-height:36px;font-weight:600;color:#3E424B;letter-spacing:0;margin:0;}' +
+    '.ai365-bd-ph .sub{font-size:16px;line-height:22px;color:#6C707A;margin-top:4px;}' +
+    '.ai365-bd-ph .sp{flex:1;}' +
+    '.ai365-bd-headtools{display:flex;align-items:center;gap:8px;flex-shrink:0;}' +
+    '.ai365-bd-headtools:empty{display:none;}' +
+    '.ai365-bd-seg{display:inline-flex;align-items:center;gap:4px;padding:6px;border-radius:9999px;background:#EFF2FA;flex-shrink:0;box-sizing:border-box;}' +
+    '.ai365-bd-segbtn{height:32px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:6px 12px;border:0;border-radius:9999px;background:transparent;font-family:inherit;font-size:14px;line-height:20px;font-weight:600;color:#3E424B;white-space:nowrap;cursor:pointer;transition:background-color .15s,color .15s;}' +
+    '.ai365-bd-segbtn:hover{color:#111827;}' +
+    '.ai365-bd-segbtn.on,.ai365-bd-segbtn.on:hover{background:var(--primary);color:#fff;}' +
+    '.ai365-bd-segcnt{margin-left:6px;min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;border-radius:9999px;background:var(--primary);color:#fff;font-size:11px;line-height:18px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;}' +
+    '.ai365-bd-segbtn.on .ai365-bd-segcnt{background:#fff;color:var(--primary);}' +
     /* 내 보관소 칸 · 내 파일 목록(2026-12-01) / library sections and the my-files list */
     '.ai365-bd-subtabs{display:flex;gap:4px;margin:0 0 4px;border-bottom:1px solid var(--border-2);}' +
     '.ai365-bd-subtab{border:0;background:none;padding:10px 14px;font:inherit;font-size:14px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;}' +
@@ -13879,8 +13959,9 @@ function ai365DangerConfirm(opts) {
     '.ai365-bd-file .tx b{font-size:14px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
     '.ai365-bd-file .tx span{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;}' +
     '.ai365-bd-file .acts{display:flex;gap:6px;flex:none;}' +
-    '.ai365-bd-cnt{font-size:10px;font-weight:700;color:var(--muted);background:var(--soft-3,#E7EBF6);border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums;}' +
     '.ai365-bd-scroll{flex:1;min-height:0;overflow-y:auto;background:#fff;position:relative;}' +
+    /* 스크롤 막대 = 홈 .hero 와 같은 6px(탭을 바꿔도 알약 자리가 덜 흔들리게, 2026-12-04) / the home .hero's 6px scrollbar, so the pills barely move between tabs */
+    '.ai365-bd-scroll::-webkit-scrollbar{width:6px;}.ai365-bd-scroll::-webkit-scrollbar-thumb{background:#D9DCE6;border-radius:4px;}' +
     /* 2026-10-28 Dev 원본 정렬(BoardPage · Category · RecentItems · Filter · Library · BoardGroup · BoardLibrary · BoardGroupDetail · BoardLibraryDetail ·
        BoardDelete): 첫 화면 = 800 단일 열(위 60 머리줄 자리 + 20) · 제목 블록 → 48 → 카드(98 · #F2F6FF · 1px #E4EDFF · r16) → 32 → 최근 항목(3열 · 간격 12).
        목록 · 상세 = 경로 줄 60(14px) · 제목 28/36 · 부제 14/22 · 조회 줄 64 · 카드 3열(간격 16) · 상세 메타 16 · 오른쪽 버튼 40 · 본문 상자 r12.
@@ -13896,16 +13977,15 @@ function ai365DangerConfirm(opts) {
        way to the 2026-10-28 "follow the original" decision). h1 elements (hub title, recent heading, card titles) are 700 as Dev renders its
        unlayered global h1{font-weight:bold}; h2 elements (list and detail titles) are 600. The all-hands card, board management, new-post
        notices, pinning and the share preview modal stay demo features drawn with these rules. */
-    '.ai365-bd-inner{max-width:1760px;margin:0 auto;padding:0 20px 64px;box-sizing:border-box;container-type:inline-size;}' +
-    '.ai365-bd-inner.hub{max-width:800px;padding:80px 20px 20px;}' +
-    /* 첫 화면 / hub: [게시판 관리](데모 전용)는 Dev PageHeader 의 actions 자리처럼 위 60 띠의 언어 · 계정 묶음 왼쪽 / board management sits left of the fixed bundle */
-    '.ai365-bd-hubtools{position:absolute;top:0;right:120px;height:60px;display:flex;align-items:center;gap:8px;}' +
+    /* 2026-12-04: 목록 · 상세의 좌우 24 = 머리줄 제목과 같은 선. 첫 화면은 800 단일 열 그대로, 위 60 띠 · 제목 블록은 리포트 에이전트 머리줄이 맡는다
+       2026-12-04: lists and the detail use 24 side padding, in line with the header title; the hub stays one 800px column, with the 60px band and
+       the title block now covered by the Report Agent header */
+    '.ai365-bd-inner{max-width:1760px;margin:0 auto;padding:0 24px 64px;box-sizing:border-box;container-type:inline-size;}' +
+    '.ai365-bd-inner.hub{max-width:800px;padding:0 20px 20px;}' +
+    /* [게시판 관리](데모 전용)는 머리줄 오른쪽, 알약 왼쪽(홈의 배치 편집 자리, 2026-12-04) / board management sits in the header, left of the pills (where the home keeps Edit layout) */
     '.ai365-bd-adminbtn{display:inline-flex;align-items:center;gap:6px;min-height:32px;box-sizing:border-box;border:1px solid #CDD1DC;background:#fff;border-radius:9999px;padding:6px 12px;font-size:14px;line-height:20px;font-weight:600;color:#21242C;cursor:pointer;white-space:nowrap;font-family:inherit;}' +
     '.ai365-bd-adminbtn:hover{background:#EDF1FA;border-color:#C3C7D2;}' +
     '.ai365-bd-adminbtn:active{background:#DCE0EB;border-color:#AFB3BE;}' +
-    '.ai365-bd-hubhead{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;margin:0 0 48px;}' +
-    '.ai365-bd-hubhead h1{font-size:28px;line-height:36px;font-weight:700;color:#3E424B;margin:0;}' +
-    '.ai365-bd-hubhead p{font-size:16px;line-height:22px;color:#6C707A;margin:0;}' +
     '.ai365-bd-hubcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}' +
     /* 카드 = Dev Category(98 · #F2F6FF · 1px #E4EDFF · r16 · 16/12 · 간격 6 · 아이콘 칸 45 · 제목 16/22 600 #3E424B · 설명 14/20 #5D616A · hover #E4EDFF).
        데모는 카드가 셋(전체 게시판)이라 설명이 두 줄이 되면 98 보다 커진다 / three demo cards, so a two-line description grows past 98 */
@@ -14057,36 +14137,23 @@ function ai365DangerConfirm(opts) {
        two then one column only when narrow (demo responsiveness; wide screens stay at three as in Dev); the 800px hub (760 inside) steps down later */
     '@container (max-width:900px){.ai365-bd-inner:not(.hub) .ai365-bd-grid3{grid-template-columns:repeat(2,minmax(0,1fr));}.ai365-bd-search{width:168px;}}' +   // 조회 줄이 한 줄에 남게 칸을 줄인다 / narrower fields keep the filter bar on one line
     '@container (max-width:640px){.ai365-bd-hubcards,.ai365-bd-grid3,.ai365-bd-inner:not(.hub) .ai365-bd-grid3{grid-template-columns:minmax(0,1fr);}' +
-    '.ai365-bd-filter .lb{width:100%;margin-right:0;}.ai365-bd-selw,.ai365-bd-search{flex:1 1 140px;}.ai365-bd-sel,.ai365-bd-search{width:100%;max-width:none;}' +
-    '.ai365-bd-hubtools{position:static;display:flex;justify-content:flex-end;margin-bottom:12px;}}' +
-    '@media (max-width:760px){.ai365-bd-inner.hub{padding-top:24px;}}' +
+    '.ai365-bd-filter .lb{width:100%;margin-right:0;}.ai365-bd-selw,.ai365-bd-search{flex:1 1 140px;}.ai365-bd-sel,.ai365-bd-search{width:100%;max-width:none;}}' +
     '@media (prefers-reduced-motion:reduce){.ai365-bd-card,.ai365-bd-hubcard{transition:none;}.ai365-bd-card:hover{transform:none;}}';
   document.head.appendChild(st);
 
-  // ── 사이드바 메뉴(예약 앞) / sidebar item (before 예약) ──
-  const anchor = document.getElementById('ai365SchedNav') || document.getElementById('navPerm');
-  const nav = document.createElement('button');
-  nav.className = 'nav-item';
-  nav.id = 'ai365BoardNav';
-  nav.title = '게시판';
-  nav.type = 'button';
-  nav.innerHTML = ICON + '<span class="hide-on-collapse">게시판</span><span id="ai365BdUnread" class="ai365-bd-cnt hide-on-collapse" hidden aria-live="polite"></span>';
-  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(nav, anchor);
-  nav.addEventListener('click', function (e) { e.stopPropagation(); open(); });
+  // ── 사이드바: [게시판] 메뉴는 2026-12-04 에 없앴다. 게시판은 홈의 리포트 에이전트 탭이라 열려 있는 동안 HOME 이 켜진다 ──
+  // ── sidebar: the [게시판] item went on 2026-12-04; the boards are the home's Report Agent tab, so HOME stays selected while they are open ──
+  function homeNav() { return document.getElementById('navHome') || document.getElementById('ai365HomeNav'); }
   function navSel(on) {
     if (on) document.querySelectorAll('.chat-item.selected,.sub-item.selected,.nav-item.selected').forEach(function (s) { s.classList.remove('selected'); });
-    nav.classList.toggle('selected', !!on);
+    const n = homeNav();
+    if (n) n.classList.toggle('selected', !!on);
   }
-  // 뷰애즈 게이팅: 게시판 축(p_board)에 열람 가능한 게시판이 없으면 메뉴 숨김(슈퍼=표시) / view-as gating on the p_board axis
-  function gate() {
-    const ok = (typeof window.AI365_domRead === 'function') ? window.AI365_domRead('p_board') : true;
-    nav.style.display = ok ? '' : 'none';
-    if (!ok && isOpen()) { close(); if (typeof showView === 'function') showView('home'); }
-  }
+  // 뷰애즈: 메뉴를 숨기던 p_board 게이트는 없앴다(2026-09-22 폐지된 축이라 구성원에게는 늘 닫혔다). 무엇을 읽는지는 서버의 고정 규칙이 정한다
+  // view-as: the p_board gate that hid the menu is gone (that axis was retired on 2026-09-22, so members always saw it closed); the server's fixed rule decides what is readable
   const prevEff = window.AI365_applyEffective;
   window.AI365_applyEffective = function () {
     const r = (typeof prevEff === 'function') ? prevEff.apply(this, arguments) : undefined;
-    gate();
     resetNotices();
     pollNotices();
     if (isOpen()) {
@@ -14107,10 +14174,21 @@ function ai365DangerConfirm(opts) {
     v = document.createElement('div');
     v.className = 'view';
     v.id = 'ai365BoardView';
-    v.innerHTML = '<div class="ai365-bd-scroll"><div class="ai365-bd-inner" id="ai365BdInner"></div></div>';
+    // 홈과 같은 꼴(2026-12-04): 위 60 띠(경로 줄, 스크롤 밖) + 스크롤[리포트 에이전트 머리줄 + 본문]. 글자는 한국어로 두고 translate 가 바꾼다
+    // the home's shape (2026-12-04): a 60px top band (the breadcrumb, outside the scroll) + the scroll [the Report Agent header + the body]; text stays Korean and translate swaps it
+    v.innerHTML = '<div class="ai365-bd-band" id="ai365BdBand"></div>'
+      + '<div class="ai365-bd-scroll"><header class="ai365-bd-ph" id="ai365BdHead">'
+      + '<div><h1>리포트 에이전트</h1><div class="sub">리포트와 대시보드를 게시판에서 공유하고 모아 봅니다.</div></div>'
+      + '<span class="sp"></span><span class="ai365-bd-headtools" id="ai365BdHeadTools"></span>'
+      + '<div class="ai365-bd-seg" role="tablist">'
+      + '<button type="button" class="ai365-bd-segbtn" role="tab" aria-selected="false" data-bd-seg="gw">그룹웨어 에이전트</button>'
+      + '<button type="button" class="ai365-bd-segbtn on" role="tab" aria-selected="true" data-bd-seg="report">리포트 에이전트<span id="ai365BdUnread" class="ai365-bd-segcnt" hidden aria-live="polite"></span></button>'
+      + '<button type="button" class="ai365-bd-segbtn" role="tab" aria-selected="false" data-bd-seg="sec">보안 에이전트</button>'
+      + '</div></header><div class="ai365-bd-inner" id="ai365BdInner"></div></div>';
     main.appendChild(v);
     v.addEventListener('click', onClick);
     v.addEventListener('keydown', onKey);
+    paintNotices();   // 알약의 새 글 수(알림은 뷰가 생기기 전부터 돈다) / the pill's count (notices poll before the view exists)
     return v;
   }
   function isOpen() { const v = document.getElementById('ai365BoardView'); return !!(v && v.classList.contains('active')); }
@@ -14118,8 +14196,8 @@ function ai365DangerConfirm(opts) {
     const v = ensure();
     if (!v) return;
     if (!isOpen()) { showView('__ai365board'); v.classList.add('active'); }
-    navSel(true);
-    // 사이드바에서 들어오면 언제나 게시판 첫 화면부터(opts.tab 이 있으면 그 목록) / the sidebar always starts at the hub (or the list named by opts.tab)
+    navSel(true);   // 사이드바 HOME 을 켠다(리포트 에이전트 = 홈의 탭) / selects the sidebar HOME (Report Agent is a home tab)
+    // 들어오면(홈의 리포트 에이전트 알약 · AI365_openBoard) 언제나 게시판 첫 화면부터(opts.tab 이 있으면 그 목록) / every entry (the home's Report Agent pill, AI365_openBoard) starts at the hub (or the list named by opts.tab)
     B.admin = false; B.sel = null; B.detail = null; B.who = acting();
     if (opts && LIST_META[opts.tab]) {
       if (opts.tab !== B.tab) { B.q = ''; B.kind = ''; }
@@ -14227,6 +14305,8 @@ function ai365DangerConfirm(opts) {
     if (badge) { badge.hidden = !noticeCount; badge.textContent = String(noticeCount); badge.title = T('새 글 알림'); }
     const box = document.getElementById('ai365BdNotices');
     if (box) box.innerHTML = noticeHtml();
+    // 홈 iframe 의 리포트 에이전트 알약에도(2026-12-04, 사이드바 배지 대신) / to the home iframe's Report Agent pill too (instead of the sidebar badge)
+    if (typeof window.AI365_homeBadge === 'function') window.AI365_homeBadge(noticeCount);
   }
   function resetNotices() {
     noticeEpoch++; noticeOwner = acting(); notices = []; noticeCount = 0;
@@ -14305,9 +14385,8 @@ function ai365DangerConfirm(opts) {
   }
   function hubHtml() {
     const cards = HUB_CARDS.filter(function (c) { return c[0] !== 'all' || !B.loaded || allBoard(); });
-    return (canAdmin() ? '<div class="ai365-bd-hubtools"><button type="button" class="ai365-bd-adminbtn" data-bd-admin>' + GEAR + '<span>' + T('게시판 관리') + '</span></button></div>' : '')
-      + '<header class="ai365-bd-hubhead"><h1>' + T('게시판') + '</h1><p>' + T('공유된 리포트와 대시보드를 조회하고, 그룹 게시판 공유 및 보관소 저장 내역을 확인합니다.') + '</p></header>'
-      + '<div id="ai365BdNotices">' + noticeHtml() + '</div>'
+    // 제목 · 설명 블록과 [게시판 관리]는 리포트 에이전트 머리줄이 맡는다(2026-12-04) / the title block and [Board management] live in the Report Agent header
+    return '<div id="ai365BdNotices">' + noticeHtml() + '</div>'
       + '<nav class="ai365-bd-hubcards" aria-label="' + E(T('게시판')) + '">' + cards.map(function (c) {
         return '<button type="button" class="ai365-bd-hubcard" data-bd-go="' + c[0] + '"><span class="ic">' + c[1] + '</span><span class="tx"><b>' + T(c[2]) + '</b><span>' + T(c[3]) + '</span></span></button>';
       }).join('') + '</nav>'
@@ -14495,7 +14574,23 @@ function ai365DangerConfirm(opts) {
       const slot = document.getElementById('ai365BdRdv');
       if (slot && window.AI365_reportDash) rdv = window.AI365_reportDash.viewer.mount(slot, B.detail.post.data || {});
     } else inner.innerHTML = (B.page === 'list') ? listPageHtml() : hubHtml();
+    // 경로 줄은 위 60 띠로 올린다(홈의 리소스 센터 진입처럼 머리줄 위, 2026-12-04). 첫 화면이면 띠는 빈다
+    // the breadcrumb moves up into the 60px band (above the header, like the home's Resource Center entry); empty on the hub
+    const band = document.getElementById('ai365BdBand');
+    if (band) {
+      band.innerHTML = '';
+      const cr = inner.querySelector(':scope > .ai365-bd-crumbs');
+      if (cr) band.appendChild(cr);
+    }
+    paintHead();
     translate(document.getElementById('ai365BoardView'));
+  }
+  // 머리줄 오른쪽: [게시판 관리](관리 권한이 있고 첫 화면일 때, 종전 첫 화면 위 띠의 자리) / the header's right side: [Board management] on the hub for managers
+  function paintHead() {
+    const box = document.getElementById('ai365BdHeadTools');
+    if (!box) return;
+    box.innerHTML = (!B.admin && B.page === 'hub' && canAdmin())
+      ? '<button type="button" class="ai365-bd-adminbtn" data-bd-admin>' + GEAR + '<span>' + T('게시판 관리') + '</span></button>' : '';
   }
 
   // ── 동작 / actions ──
@@ -14550,6 +14645,12 @@ function ai365DangerConfirm(opts) {
   function onClick(e) {
     let t;
     if (!e.target.closest('[data-bd-smenu],[data-bd-more],[data-bd-sharemenu]')) closeMenus();   // 다른 곳을 누르면 메뉴가 닫힌다 / any other click closes a menu
+    // 머리줄 알약(2026-12-04): 그룹웨어 · 보안 = 그 화면으로 홈을 연다, 리포트 에이전트(지금 화면) = 그대로 / the header pills: groupware or security open the home on that screen; Report Agent (this screen) stays
+    if ((t = e.target.closest('[data-bd-seg]'))) {
+      const seg = t.dataset.bdSeg;
+      if ((seg === 'gw' || seg === 'sec') && typeof window.AI365_openHome === 'function') window.AI365_openHome(seg);
+      return;
+    }
     if (e.target.closest('[data-bd-admin]')) { if (!canAdmin()) return; B.admin = true; B.sel = null; B.detail = null; render(); scrollTop(); return; }
     if (e.target.closest('[data-bd-adminback]')) { B.admin = false; if (window.AI365_boardAdmin) window.AI365_boardAdmin.close(); B.page = 'hub'; B.recent = null; render(); load(); return; }
     if (e.target.closest('[data-bd-tpladd]')) { if (window.AI365_boardAdmin) window.AI365_boardAdmin.openNew(); return; }
@@ -14772,7 +14873,6 @@ function ai365DangerConfirm(opts) {
       toast((err && err.message && err.message.indexOf('HTTP') !== 0) ? err.message : T('공유에 실패했습니다. 게시판 권한을 확인해 주세요.'));
     });
   }
-  gate();
 })();
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -16092,4 +16192,95 @@ body.ai365-gwset-on .hdr-fixed{display:none;}
     const b = t ? pinBtn(t.getAttribute('data-ai365-collpin')) : null;
     if (b) b.click();   // 목업 메뉴 처리기가 먼저 닫는다(pin 동작은 그쪽에서 할 일이 없다) / the mockup's menu handler closes it first (nothing to do for 'pin' there)
   });
+})();
+
+/* =====================================================================
+   AI Agent 플랫폼 데모(2026-12-03 사용자 지시 "기존 업무 자동화 옆에 아이콘을 하나 새로 파서 거기에 넣어줘, 일단 데모니깐"):
+   홈 빠른 실행 줄 맨 끝(업무 자동화 오른쪽)에 [AI Agent] 아이콘을 붙이고, 누르면 앱 안 화면 #viewAgentPlat 에 /agent-platform
+   (AI365 Agent Platform 을 우리 디자인으로 다시 그린 클릭형 목업)을 임베드한다.
+   - 빠른 실행 줄은 버튼 순서(인덱스)로 권한(목업 qaDoms)과 클릭(AI365_FLOW_DOMAINS)을 정하므로 맨 끝에 덧붙이고, 클릭은 여기서 따로 받는다.
+   - 권한: 아직 따로 정하지 않았다(사용자 · 관리자 2단계는 나중). 그동안은 업무 자동화 아이콘과 같이 잠기고 풀린다(p_auto).
+   - 화면은 처음 열 때 src 를 넣는다(앱을 열 때마다 불러오지 않게).
+   AI Agent platform demo (user request 2026-12-03): an [AI Agent] icon at the end of the home quick-action row (right of Automation)
+   opens the in-app view #viewAgentPlat embedding /agent-platform (a clickable mock-up of the reference AI365 Agent Platform in our design).
+   The row decides permission and clicks by button index, so the button is appended and its click handled here. Its lock follows the
+   Automation icon (p_auto) until the two-level user/admin permission is designed. The iframe src is set on first open.
+===================================================================== */
+(function ai365AgentPlatform() {
+  const VIEW = 'agentplat';
+  const ICON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4"/><circle cx="12" cy="3.2" r="1"/><circle cx="9" cy="12.5" r="1.1" fill="currentColor" stroke="none"/>' +
+    '<circle cx="15" cy="12.5" r="1.1" fill="currentColor" stroke="none"/><path d="M9.5 16h5"/><path d="M2 12v3M22 12v3"/></svg>';
+  function autoBtn() {   // 업무 자동화 아이콘(DOM 넷째) / the Automation icon (fourth in the DOM)
+    const all = document.querySelectorAll('#viewHome .quick-actions .quick-action:not([data-qa="agentplat"])');
+    return all.length >= 4 ? all[3] : null;
+  }
+  function syncLock() {
+    const me = document.querySelector('#viewHome .quick-action[data-qa="agentplat"]'), auto = autoBtn();
+    if (me && auto) me.classList.toggle('qa-locked', auto.classList.contains('qa-locked'));
+  }
+  function ensureButton() {
+    const row = document.querySelector('#viewHome .quick-actions');
+    if (!row || row.querySelector('[data-qa="agentplat"]')) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'quick-action'; b.dataset.qa = VIEW;
+    b.innerHTML = '<span class="quick-circle">' + ICON + '</span><span class="qa-lb" data-i18n-skip>AI Agent</span>';
+    row.appendChild(b);
+    const auto = autoBtn();
+    if (auto && window.MutationObserver) new MutationObserver(syncLock).observe(auto, { attributes: true, attributeFilter: ['class'] });
+    syncLock();
+  }
+  function ensureView() {
+    if (document.getElementById('viewAgentPlat')) return;
+    const v = document.createElement('div');
+    v.className = 'view'; v.id = 'viewAgentPlat';
+    v.innerHTML = '<div class="sub-header ai365-ap-head"><button type="button" class="ai365-ap-back" data-ap-back aria-label="홈으로" title="홈으로">' +
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>' +
+      '<span class="ai365-ap-title" data-i18n-skip>AI Agent</span><span class="ai365-ap-tag">데모</span></div>' +
+      '<div class="ai365-ap-body"><iframe class="ai365-ap-frame" title="AI Agent 플랫폼"></iframe></div>';
+    const chat = document.getElementById('viewChat'), main = document.querySelector('main.main');
+    if (chat && chat.parentNode) chat.parentNode.insertBefore(v, chat); else if (main) main.appendChild(v);
+  }
+  function open() {
+    ensureView();
+    const f = document.querySelector('#viewAgentPlat .ai365-ap-frame');
+    if (f && !f.getAttribute('src')) f.setAttribute('src', '/agent-platform');
+    if (typeof window.showView === 'function') window.showView(VIEW);
+  }
+  if (typeof window.showView === 'function') {   // 'agentplat' = 이 화면, 다른 뷰로 가면 숨김 / this view, hidden on any other view
+    const prev = window.showView;
+    window.showView = function (name) {
+      const r = prev.apply(this, arguments);
+      ensureView();
+      const v = document.getElementById('viewAgentPlat');
+      if (v) v.classList.toggle('active', name === VIEW);
+      return r;
+    };
+  }
+  // 빠른 실행 클릭(캡처 단계): 다른 빠른 실행 처리기는 이 버튼을 모르므로 여기서 받고 멈춘다 / the other quick-action handlers do not know this button
+  document.addEventListener('click', function (e) {
+    const b = e.target.closest && e.target.closest('#viewHome .quick-action[data-qa="agentplat"]');
+    if (b) {
+      e.stopImmediatePropagation(); e.preventDefault();
+      if (b.classList.contains('qa-locked')) { if (typeof toast === 'function') toast(ai365T('이 분야를 열람할 권한이 없습니다.')); return; }
+      open();
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-ap-back]')) { e.preventDefault(); if (typeof window.showView === 'function') window.showView('home'); }
+  }, true);
+  const st = document.createElement('style');
+  st.textContent = [
+    '#viewAgentPlat{flex-direction:column;min-height:0;}',
+    '#viewAgentPlat .ai365-ap-head{display:flex;align-items:center;gap:8px;padding:0 16px;}',
+    '#viewAgentPlat .ai365-ap-back{width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:var(--ds-radius-button,8px);background:transparent;color:var(--ds-fg-2,#3E424B);cursor:pointer;}',
+    '#viewAgentPlat .ai365-ap-back:hover{background:var(--ds-bg-1-hover,#F6F8FD);}',
+    '#viewAgentPlat .ai365-ap-back:focus-visible{outline:2px solid var(--ds-brand-bg,#4450CE);outline-offset:1px;}',
+    '#viewAgentPlat .ai365-ap-title{font-size:16px;line-height:24px;font-weight:600;color:var(--ds-fg-1,#21242C);}',
+    '#viewAgentPlat .ai365-ap-tag{padding:0 8px;border-radius:9999px;background:var(--ds-bg-4,#EFF2FA);font-size:12px;line-height:20px;color:var(--ds-fg-3,#5D616A);}',
+    '#viewAgentPlat .ai365-ap-body{flex:1;min-height:0;display:flex;}',
+    '#viewAgentPlat .ai365-ap-frame{flex:1;width:100%;min-height:0;border:0;background:#fff;}',
+  ].join('\n');
+  document.head.appendChild(st);
+  function boot() { ensureButton(); ensureView(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

@@ -189,6 +189,8 @@
   const STR = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
   const NUM = v => (typeof v === 'number' && isFinite(v) ? v : 0);
   const SRC_PARAMS = ['auto', 'internal', 'data', 'docs', 'web', 'local', 'api'];
+  // 하위 에이전트의 모자란 것(2026-12-04: approval = 내 연결이 승인 대기 · 꺼짐 · 반려) / what a sub-agent lacks (approval = my connection is not active)
+  const NEED_KINDS = ['connect', 'permission', 'approval'], HELD = ['pending', 'off', 'rejected'];
   function waCleanRefs(list) {
     return (Array.isArray(list) ? list : []).filter(r => r && typeof r === 'object').slice(0, 12).map(r => {
       const url = STR(r.url, 600);
@@ -200,7 +202,7 @@
     n = n && typeof n === 'object' ? n : {};
     return { ok: !!n.ok, why: STR(n.why, 240), kind: STR(n.kind, 20), refs: waCleanRefs(n.refs), rows: NUM(n.rows), count: NUM(n.count),
       columns: (Array.isArray(n.columns) ? n.columns : []).filter(c => typeof c === 'string').slice(0, 12).map(c => c.slice(0, 40)),
-      sql: STR(n.sql, 4000), note: STR(n.note, 240), live: !!n.live, skipped: !!n.skipped, need: ['connect', 'permission'].indexOf(n.need) >= 0 ? n.need : '' };
+      sql: STR(n.sql, 4000), note: STR(n.note, 240), live: !!n.live, skipped: !!n.skipped, need: NEED_KINDS.indexOf(n.need) >= 0 ? n.need : '' };
   }
   function waCleanFrame(f) {
     f = f && typeof f === 'object' ? f : {};
@@ -246,15 +248,18 @@
       ask: a,
       frame: m.frame ? waCleanFrame(m.frame) : null, changes: waCleanChanges(m.changes), refs: waCleanRefs(m.refs), handoff: STR(m.handoff, 2000) };
   }
-  /* 요청 카드(ask)의 모양(2026-12-02, 16절): data = 추가 확인 폼, connect = 비밀 입력 카드(connect.ref 가 있으면 다시 연결), permission = 권한 요청 카드.
-     done = 'connected' · 'requested'(한 번 처리한 카드는 다시 묻지 않는다). 키 값은 이 모양 어디에도 없다 — 화면이 보관소로 바로 보낸다.
-     the request card (2026-12-02, section 16): data = the details form, connect = the secret card (reconnect when connect.ref is set),
-     permission = the request card; done = 'connected' or 'requested'. No key value lives anywhere in this shape: the screen sends it to the vault. */
+  /* 요청 카드(ask)의 모양(2026-12-02, 16절 · 2026-12-04 17절): data = 추가 확인 폼, connect = 비밀 입력 카드(connect.ref 가 있으면 다시 연결),
+     permission = 권한 안내 카드(요청 버튼 없음), approval = 내 연결의 상태 카드(승인 대기 · 꺼짐 · 반려, 입력 없음).
+     done = 'connected'(쓸 수 있게 연결됨) · 'pending'(저장했고 관리자 승인을 기다린다) — 한 번 처리한 카드는 다시 묻지 않는다.
+     키 값은 이 모양 어디에도 없다 — 화면이 보관소로 바로 보낸다.
+     the request card (2026-12-02, section 16; 2026-12-04, section 17): data = the details form, connect = the secret card (reconnect when
+     connect.ref is set), permission = a permission notice (no request button), approval = my connection's state card (pending, off or
+     rejected; no input); done = 'connected' (usable) or 'pending' (saved, waiting for an admin). No key value lives anywhere in this shape. */
   function waCleanAsk(a) {
     if (!a || typeof a !== 'object') return null;
-    const kind = ['data', 'connect', 'permission'].indexOf(a.kind) >= 0 ? a.kind : 'data';
+    const kind = ['data', 'connect', 'permission', 'approval'].indexOf(a.kind) >= 0 ? a.kind : 'data';
     const out = { kind: kind, question: STR(a.question, 200), cards: (Array.isArray(a.cards) ? a.cards : []).filter(c => typeof c === 'string').slice(0, 4).map(c => c.slice(0, 40)),
-      need: STR(a.need, 80), hint: STR(a.hint, 300), done: ['connected', 'requested'].indexOf(a.done) >= 0 ? a.done : '' };
+      need: STR(a.need, 80), hint: STR(a.hint, 300), done: ['connected', 'pending'].indexOf(a.done) >= 0 ? a.done : '' };
     if (kind === 'connect') {
       const c = a.connect && typeof a.connect === 'object' ? a.connect : {};
       out.connect = { name: STR(c.name, 40), url: /^https?:\/\//i.test(STR(c.url, 500)) ? STR(c.url, 500) : '', auth_type: AUTH_TYPES.indexOf(c.auth_type) >= 0 ? c.auth_type : '',
@@ -262,6 +267,9 @@
     } else if (kind === 'permission') {
       const q = a.permission && typeof a.permission === 'object' ? a.permission : {};
       out.permission = { target: STR(q.target, 80), ref: STR(q.ref, 40), why: STR(q.why, 200) };
+    } else if (kind === 'approval') {
+      const q = a.approval && typeof a.approval === 'object' ? a.approval : {};
+      out.approval = { name: STR(q.name, 60), ref: /^pc_[0-9a-f]{12}$/.test(STR(q.ref, 20)) ? q.ref : '', state: HELD.indexOf(q.state) >= 0 ? q.state : 'pending', why: STR(q.why, 200) };
     }
     return out;
   }
@@ -413,12 +421,24 @@
     return en ? 'Find data for the ' + names + ' card' + (cards.length > 1 ? 's' : '') + ' in ' + PLACE[opt][1] + ' and connect it'
       : PLACE[opt][0] + '에서 ' + names + ' 카드에 맞는 데이터를 찾아 연결해줘';
   }
+  /* 내 연결 한 줄의 상태 알약(2026-12-04, 17절): 승인 대기 · 꺼짐 · 반려가 먼저, 사용 중이면 마지막 호출이 거절(auth)이나 오류(fail)일 때만 그것을.
+     state 가 없는 옛 응답은 사용 중으로 본다. / the pill of one of my connections: pending, off and rejected first; an active one shows a refused
+     (auth) or failed last call instead of 'in use'. An old record without state counts as active. */
+  function waConnState(c) {
+    c = c && typeof c === 'object' ? c : {};
+    const st = ['pending', 'active', 'off', 'rejected'].indexOf(c.state) >= 0 ? c.state : 'active';
+    if (st !== 'active') return st;
+    return c.status === 'auth' ? 'auth' : c.status === 'fail' ? 'fail' : 'active';
+  }
+  // 이 화면의 사람이 슈퍼관리자인가(서버 agent_connections.is_super 와 같은 규칙: 숫자가 아닌 신원) / is the person on this screen the super admin (the server rule)
+  function waIsSuper(who) { return !/^\d+$/.test(String(who == null ? '' : who).trim()); }
 
   const PURE = { NEW_TITLE: NEW_TITLE, EXAMPLES: EXAMPLES, STARTERS: STARTERS, ASKABLE: ASKABLE, ASK_EX: ASK_EX, waBlank: waBlank, waBlankModel: waBlankModel, waHasContent: waHasContent,
     waDirty: waDirty, waHistory: waHistory, waEsc: waEsc, waSseEvent: waSseEvent, waSseSplit: waSseSplit, waFrameEmpty: waFrameEmpty, waFrame: waFrame,
     waFrameFromTrace: waFrameFromTrace, waViewOf: waViewOf, waChanges: waChanges, waNext: waNext, waInfo: waInfo, waSizeOf: waSizeOf, waLabel: waLabel,
     waChatPayload: waChatPayload, waAskMessage: waAskMessage, waSourceOf: waSourceOf, waCleanMsg: waCleanMsg, waCleanFrame: waCleanFrame, CHAT_BUDGET: CHAT_BUDGET,
-    waCleanAsk: waCleanAsk, waConnCheck: waConnCheck, waLooksSecret: waLooksSecret, waSecretTokens: waSecretTokens, SOURCES: SOURCES };
+    waCleanAsk: waCleanAsk, waConnCheck: waConnCheck, waLooksSecret: waLooksSecret, waSecretTokens: waSecretTokens, SOURCES: SOURCES,
+    waConnState: waConnState, waIsSuper: waIsSuper, NEED_KINDS: NEED_KINDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
   if (typeof document === 'undefined') return;
 
@@ -452,29 +472,42 @@
     localFound: ['로컬 지식 에이전트의 답에서 내용을 찾았습니다', "Found it in the local knowledge agents' answers"],
     apiFound: ['{name}에서 응답을 받았습니다', 'Got a response from {name}'], subNeed: ['요청 필요', 'Needs your input'],
     needConnect: ['연결이 필요합니다 · {why}', 'A connection is needed · {why}'], needPermission: ['권한이 필요합니다 · {why}', 'A permission is needed · {why}'],
+    needApproval: ['연결을 쓸 수 없습니다 · {why}', 'The connection cannot be used · {why}'], subHeld: ['승인 필요', 'Needs approval'],
     ttl_local: ['로컬 지식 6시간마다', 'local knowledge every 6 hours'], ttl_api: ['업무 시스템 API 15분마다', 'business-system APIs every 15 minutes'],
-    // 연결 · 권한 요청 카드(2026-12-02, 16절) / the connection and permission cards
+    // 연결 카드 · 권한 안내 카드(2026-12-02, 16절 · 2026-12-04 요청 버튼 없음) / the connection card and the permission notice (no request button since 2026-12-04)
     cnTitle: ['연결이 필요합니다', 'A connection is needed'], cnTitleRe: ['다시 연결해 주세요', 'Please reconnect'],
     cnName: ['연결 이름', 'Connection name'], cnUrl: ['API 주소(GET)', 'API URL (GET)'], cnUrlPh: ['https://… (응답이 JSON 인 조회 주소)', 'https://… (a read URL that returns JSON)'],
     cnType: ['인증 방식', 'Auth'], au_bearer: ['Bearer 토큰', 'Bearer token'], au_header: ['헤더', 'Header'], au_query: ['쿼리 파라미터', 'Query parameter'], au_none: ['인증 없음', 'None'],
     cnHn: ['헤더 · 파라미터 이름', 'Header or parameter name'], cnHnPh: ['예: X-API-Key, api_key', 'e.g. X-API-Key, api_key'],
     cnKey: ['API 키', 'API key'], cnKeyPh: ['여기에만 넣어 주세요', 'Enter it here only'],
     cnGo: ['연결하고 시험하기', 'Connect and test'], cnGoRe: ['다시 연결하기', 'Reconnect'], cnBusy: ['시험하는 중…', 'Testing…'],
-    cnAdmin: ['관리자에게 등록 요청', 'Ask an admin to register it'],
     cnErrName: ['연결 이름을 적어 주세요', 'Name the connection'], cnErrUrl: ['http:// 또는 https:// 로 시작하는 주소를 넣어 주세요', 'Enter an address starting with http:// or https://'],
     cnErrType: ['인증 방식을 골라 주세요', 'Pick an auth scheme'], cnErrHn: ['헤더 · 파라미터 이름을 영문 · 숫자로 적어 주세요', 'Use letters and digits for the name'],
     cnErrKey: ['API 키를 넣어 주세요', 'Enter the API key'], cnFail: ['연결하지 못했습니다', 'Could not connect'],
     cnDone: ['연결했습니다 · {name}', 'Connected · {name}'],
+    // 관리자 승인(2026-12-04, 17절): 사용자가 넣은 외부 API 는 승인 대기로 저장된다 / admin approval: an external API a user adds is saved as pending
+    cnPending: ['관리자 승인을 기다리는 중 · {name}', 'Waiting for admin approval · {name}'],
+    cnPendingSub: ['시험 호출은 성공했습니다. 관리자가 승인하면 이 위젯 에이전트에서 쓸 수 있습니다.', 'The test call succeeded. You can use it here once an administrator approves it.'],
+    cnWhy: ['요청 사유(선택)', 'Reason (optional)'], cnWhyPh: ['예: 지점별 매출 위젯에 씁니다', 'e.g. for a sales-by-branch widget'],
+    cnApproveNote: ['직접 넣은 외부 API 는 관리자가 승인한 뒤에 쓸 수 있습니다.', 'An external API you add can be used once an administrator approves it.'],
     cnSent: ["'{name}' 연결을 마쳤습니다. 이어서 위젯을 만들어줘", "I connected '{name}'. Please continue building the widget"],
     cnSentRe: ["'{name}' 연결을 다시 했습니다. 내용을 새로 가져와줘", "I reconnected '{name}'. Please fetch the content again"],
-    pmTitle: ['권한이 필요합니다', 'A permission is needed'], pmGo: ['관리자에게 권한 요청', 'Ask an admin for access'],
+    pmTitle: ['권한이 필요합니다', 'A permission is needed'],
+    pmHint: ['권한은 관리자가 엽니다. 필요하면 관리자에게 문의해 주세요.', 'An administrator grants access. Please contact your administrator if you need it.'],
+    // 내 연결의 상태 카드(승인 대기 · 꺼짐 · 반려, 2026-12-04) / my connection's state card
+    apTitle_pending: ['관리자 승인을 기다리는 중입니다', 'Waiting for admin approval'], apTitle_off: ['연결이 꺼져 있습니다', 'The connection is switched off'],
+    apTitle_rejected: ['연결 요청이 반려됐습니다', 'The connection request was rejected'],
+    apHint_pending: ['관리자가 승인하면 같은 요청으로 이어서 만들 수 있습니다.', 'Once an administrator approves it, send the same request to continue.'],
+    apHint_off: ['관리자가 이 연결을 껐습니다. 필요하면 관리자에게 문의해 주세요.', 'An administrator switched this connection off. Please contact your administrator if you need it.'],
+    apHint_rejected: ['반려 사유를 확인해 주세요. 다시 쓰려면 정보 탭의 내 연결에서 지운 뒤 새로 요청합니다.', 'Check the reason. To try again, delete it under My connections on the Info tab and request it anew.'],
     secretBlock: ['키처럼 보이는 값은 채팅으로 보내지 않습니다. 연결 카드의 키 칸에 넣어 주세요', 'Key-like values are not sent as chat. Put them in the key field of the connection card'],
-    rqDone: ['관리자에게 요청을 보냈습니다 · 대기 중', 'Request sent to an admin · pending'],
     myConns: ['내 연결', 'My connections'], myConnsSub: ['키는 서버 보관소에만 있습니다', 'Keys stay in the server vault'], myConnsNone: ['아직 연결한 API 가 없습니다', 'No APIs connected yet'],
-    cst_ok: ['정상', 'OK'], cst_auth: ['다시 연결 필요', 'Reconnect'], cst_fail: ['오류', 'Error'], cnDel: ['연결 지우기', 'Delete connection'],
+    cst_active: ['사용 중', 'In use'], cst_pending: ['승인 대기', 'Pending approval'], cst_off: ['꺼짐', 'Off'], cst_rejected: ['반려', 'Rejected'],
+    cst_rejectedWhy: ['반려({why})', 'Rejected ({why})'],
+    cst_auth: ['다시 연결 필요', 'Reconnect'], cst_fail: ['오류', 'Error'], cnDel: ['연결 지우기', 'Delete connection'],
     cnDelAsk: ["'{name}' 연결을 지울까요?", "Delete the '{name}' connection?"],
     cnDelBody: ['보관소의 키도 함께 지워집니다. 이 연결을 쓰는 위젯은 다음에 새로 가져올 때 연결이 필요하다고 표시됩니다.', 'Its key leaves the vault too. Widgets using it will show that a connection is needed on their next refresh.'],
-    cnDeleted: ['연결을 지웠습니다', 'Connection deleted'], cnDelFail: ['연결을 지우지 못했습니다', 'The connection could not be deleted'], rqFail: ['요청을 보내지 못했습니다', 'The request could not be sent'],
+    cnDeleted: ['연결을 지웠습니다', 'Connection deleted'], cnDelFail: ['연결을 지우지 못했습니다', 'The connection could not be deleted'],
     subRun: ['찾는 중', 'Searching'], subFail: ['찾지 못함', 'Nothing found'], subSkipped: ['기다리지 않음', 'Not awaited'],
     subDocs: ['문서 {d} · 근거 {p}', 'Documents {d} · passages {p}'], subRows: ['{rows}행', '{rows} rows'], subExt: ['외부 출처 {n}개', 'External sources {n}'],
     run_docs: ['검색 범위의 문서에서 관련 문단을 찾는 중', 'Searching the documents in scope'], run_data: ['허용된 데이터에서 조회하는 중', 'Querying the data you can access'],
@@ -807,12 +840,16 @@
     '.wa-ft button{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--muted);}',
     '.wa-ft button:hover{background:var(--soft-3);color:var(--ink-2);}',
     '.wa-ft svg{width:15px;height:15px;}',
-    /* 연결 · 권한 요청 카드(2026-12-02, 16절) / the connection and permission cards */
+    /* 연결 카드 · 권한 안내 · 연결 상태 카드(2026-12-02, 16절 · 2026-12-04, 17절) / the connection card, the permission notice and the state card */
     '.wa-cnl-r{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #EEF0F6;font-size:12px;line-height:18px;min-width:0;}',
     '.wa-cnl-r .n{font-weight:600;color:var(--ink);flex-shrink:0;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
     '.wa-cnl-r .h{flex:1;min-width:0;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
     '.wa-cnl-r .st{flex-shrink:0;padding:0 8px;border-radius:9999px;background:#EAF5EE;color:#1E7A45;}',
     '.wa-cnl-r .st.auth,.wa-cnl-r .st.fail{background:#FFF3E0;color:#8A5A00;}',
+    /* 승인 상태 알약(2026-12-04): 승인 대기 · 꺼짐 · 반려(사유) / approval pills: pending, off, rejected (reason) */
+    '.wa-cnl-r .st.pending{background:#EEF0FF;color:#3B45B5;}',
+    '.wa-cnl-r .st.off{background:#F1F2F6;color:#5D616A;}',
+    '.wa-cnl-r .st.rejected{background:#FDECEC;color:#B42318;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
     '.wa-cnl-r button{flex-shrink:0;width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer;}',
     '.wa-cnl-r button:hover{background:#F2F3F8;color:#C62828;}',
     '.wa-cnl-r button:focus-visible{outline:2px solid var(--primary);outline-offset:1px;}',
@@ -825,7 +862,8 @@
     '.wa-cn-q{font-size:13px;line-height:19px;color:var(--ink-2);}',
     '.wa-cn-fs{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;}',
     '.wa-cn-f{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;line-height:17px;color:var(--muted);}',
-    '.wa-cn-f:has(#waCnUrl),.wa-cn-f:has(#waCnKey){grid-column:1 / -1;}',
+    '.wa-cn-f:has(#waCnUrl),.wa-cn-f:has(#waCnKey),.wa-cn-f:has(#waCnWhy){grid-column:1 / -1;}',
+    '.wa-cn-sub{font-size:12px;line-height:18px;color:var(--muted);}',
     '.wa-cn-f input,.wa-cn-f select{height:34px;padding:0 10px;border:1px solid #D5DBF7;border-radius:8px;background:#fff;font:inherit;font-size:13px;color:var(--ink);min-width:0;}',
     '.wa-cn-f input:focus,.wa-cn-f select:focus{outline:2px solid var(--primary);outline-offset:-1px;}',
     '.wa-cn-h{display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:18px;color:var(--muted);}',
@@ -984,7 +1022,7 @@
   const W = { built: false, owner: '', key: '', widget: waBlank(), model: waBlankModel(), saved: null, savedAt: '', msgs: [], undo: [],
     busy: false, wait: 0, mine: null, tools: null, menu: '', seq: 0, renaming: false, draft: null, live: null, ctrl: null, stopped: false,
     scope: 'auto', res: [], group: '', queue: [], qfold: false, label: waLabel('new', ''), at: '', peek: null, open: {}, fold: {}, refreshing: false,
-    conns: null, connsBusy: false, askForm: { mi: -1, opt: '', text: '', err: '' }, cn: { mi: -1, name: '', url: '', type: '', hn: '', key: '', err: '', busy: false }, nid: 0, chatOk: true, shown: false, tab: 'chat', syncing: false, hold: false, sizeRun: false, want: '', goneKey: '' };
+    conns: null, connsBusy: false, askForm: { mi: -1, opt: '', text: '', err: '' }, cn: { mi: -1, name: '', url: '', type: '', hn: '', key: '', why: '', err: '', busy: false }, nid: 0, chatOk: true, shown: false, tab: 'chat', syncing: false, hold: false, sizeRun: false, want: '', goneKey: '' };
   let root = null;
 
   function owner() {
@@ -1248,7 +1286,9 @@
       (W.key ? '<button type="button" class="wa-del" data-wa-act="delete"' + (busy() ? ' disabled' : '') + '>' + ICON.trash + '<span>' + E(U('del')) + '</span></button>' : '');
     hist.innerHTML = W.tab !== 'hist' ? '' : '<section class="wa-pnl" id="waHist">' + histHtml() + '</section>';
   }
-  /* 내 연결(16절): 이름 · 주소의 호스트 · 상태 · [지우기]. 키는 서버가 돌려주지 않는다 / my connections: name, host, status and [Delete]; keys never come back */
+  /* 내 연결(16절): 이름 · 주소의 호스트 · 상태 · [지우기]. 키는 서버가 돌려주지 않는다. 상태 알약(2026-12-04) = 승인 대기 · 사용 중 · 꺼짐 · 반려(사유),
+     사용 중인데 마지막 호출이 거절 · 오류면 그것(waConnState) / my connections: name, host, status and [Delete]; keys never come back. The pill
+     (2026-12-04) = pending, in use, off or rejected (reason); an active one whose last call was refused or failed shows that (waConnState) */
   function loadConns() {
     W.connsBusy = true;
     const me = W.owner;
@@ -1263,9 +1303,13 @@
   function connsHtml() {
     const list = Array.isArray(W.conns) ? W.conns : [];
     const host = u => { try { return new URL(u).host; } catch (e) { return ''; } };
-    const rows = list.map(c => '<div class="wa-cnl-r"><span class="n" data-i18n-skip>' + E(c.name) + '</span><span class="h" data-i18n-skip>' + E(host(c.url)) + '</span>' +
-      '<span class="st ' + E(c.status) + '">' + E(U('cst_' + (c.status === 'ok' ? 'ok' : c.status === 'auth' ? 'auth' : 'fail'))) + '</span>' +
-      '<button type="button" data-wa-cndel="' + E(c.id) + '" title="' + E(U('cnDel')) + '" aria-label="' + E(U('cnDel')) + '">' + ICON.trash + '</button></div>').join('');
+    const rows = list.map(c => {
+      const st = waConnState(c), why = st === 'rejected' ? STR(c.reject_reason, 200) : '';
+      const pill = why ? U('cst_rejectedWhy', { why: why }) : U('cst_' + st);
+      return '<div class="wa-cnl-r" data-wa-cnst="' + st + '"><span class="n" data-i18n-skip>' + E(c.name) + '</span><span class="h" data-i18n-skip>' + E(host(c.url)) + '</span>' +
+        '<span class="st ' + st + '"' + (why ? ' data-i18n-skip title="' + E(pill) + '"' : '') + '>' + E(pill) + '</span>' +
+        '<button type="button" data-wa-cndel="' + E(c.id) + '" title="' + E(U('cnDel')) + '" aria-label="' + E(U('cnDel')) + '">' + ICON.trash + '</button></div>';
+    }).join('');
     return '<section class="wa-pnl" id="waConns"><div class="wa-pnl-t">' + ICON.plug + '<span>' + E(U('myConns')) + '</span><span class="sub">' + E(U('myConnsSub')) + '</span></div>' +
       (rows || '<div class="wa-cnl-e">' + E(W.conns === null ? U('refreshing') : U('myConnsNone')) + '</div>') + '</section>';
   }
@@ -1334,8 +1378,8 @@
       sub = U('subRun');
       lines.push(lineHtml('run', U(c.fallback && src === 'web' ? 'webFallback' : 'run_' + src)));
     } else if (c.status === 'fail' && nt.need) {   // 모자란 것 → 아래 요청 카드 / what is missing → the request card below
-      sub = U('subNeed');
-      lines.push(lineHtml('fail', U(nt.need === 'connect' ? 'needConnect' : 'needPermission', { why: nt.why || '' }), true));
+      sub = U(nt.need === 'approval' ? 'subHeld' : 'subNeed');
+      lines.push(lineHtml('fail', U({ connect: 'needConnect', permission: 'needPermission', approval: 'needApproval' }[nt.need] || 'needConnect', { why: nt.why || '' }), true));
     } else if (c.status === 'fail') {
       sub = U(nt.skipped ? 'subSkipped' : 'subFail');
       lines.push(nt.skipped ? lineHtml('done', U('skipped')) : lineHtml('fail', U('failWhy', { why: nt.why || '' }), true));
@@ -1452,20 +1496,25 @@
       (a.hint ? '<div class="wa-af-h">' + E(a.hint) + '</div>' : '') + (st.err ? '<div class="wa-af-er" role="alert">' + E(st.err) + '</div>' : '') +
       '<div class="wa-af-ft"><button type="button" class="wa-af-go" data-wa-act="ask-go" data-mi="' + i + '">' + E(U('afGo')) + '</button></div></div>';
   }
-  /* 연결 카드(16절): 이름 · 주소 · 인증 방식 · 이름 · 키 → [연결하고 시험하기](보관소로 바로) · [관리자에게 등록 요청]. 다시 연결이면 키 칸만.
-     키 칸(type=password)은 값을 HTML 에 싣지 않는다(paintChat 이 그린 뒤 넣는다). 한 번 처리한 카드는 결과만 보인다.
-     the connection card (section 16): name, URL, auth scheme, its name and the key → [Connect and test] (straight to the vault) and [Ask an
-     admin]; a reconnect shows the key field only. The password field never carries its value in HTML (paintChat sets it afterwards). */
+  /* 연결 카드(16절): 이름 · 주소 · 인증 방식 · 이름 · 키(+ 슈퍼관리자가 아니면 요청 사유) → [연결하고 시험하기](보관소로 바로). 다시 연결이면 키 칸만.
+     2026-12-04(17절): 사용자가 넣은 외부 API 는 시험이 성공해도 '관리자 승인을 기다리는 중'으로 끝난다(이어 가는 턴 없음). 이름만 적어 보내던
+     [관리자에게 등록 요청]은 없앴다. 키 칸(type=password)은 값을 HTML 에 싣지 않는다(paintChat 이 그린 뒤 넣는다). 한 번 처리한 카드는 결과만 보인다.
+     the connection card (section 16): name, URL, auth scheme, its name, the key (+ a request reason unless the super admin) → [Connect and
+     test] (straight to the vault); a reconnect shows the key field only. 2026-12-04 (section 17): an external API a user adds ends as
+     'waiting for admin approval' even after a good test (no follow-up turn); the name-only [Ask an admin] is gone. The password field never
+     carries its value in HTML (paintChat sets it afterwards). A handled card shows its result only. */
   function connHtml(a, i, live) {
     const c = a.connect || {}, re = !!c.ref;
     const head = '<div class="wa-cn-t">' + ICON.plug + '<span>' + E(U(re ? 'cnTitleRe' : 'cnTitle')) + '</span></div>' +
       '<div class="wa-cn-q" data-i18n-skip>' + E(a.question || '') + (c.why ? ' · ' + E(c.why) : '') + '</div>';
     if (a.done || !live) {
-      const st = a.done === 'connected' ? lineHtml('ok', U('cnDone', { name: c.name || '' }), true) : a.done === 'requested' ? lineHtml('done', U('rqDone')) : '';
+      const st = a.done === 'connected' ? lineHtml('ok', U('cnDone', { name: c.name || '' }), true)
+        : a.done === 'pending' ? lineHtml('done', U('cnPending', { name: c.name || '' }), true) + '<div class="wa-cn-sub">' + E(U('cnPendingSub')) + '</div>' : '';
       return '<div class="wa-cn done">' + head + st + '</div>';
     }
-    if (W.cn.mi !== i) W.cn = { mi: i, name: c.name || '', url: c.url || '', type: c.auth_type || 'bearer', hn: c.auth_name || '', key: '', err: '', busy: false };
+    if (W.cn.mi !== i) W.cn = { mi: i, name: c.name || '', url: c.url || '', type: c.auth_type || 'bearer', hn: c.auth_name || '', key: '', why: '', err: '', busy: false };
     const f = W.cn, field = (id, label, inner) => '<label class="wa-cn-f" for="' + id + '"><span>' + E(U(label)) + '</span>' + inner + '</label>';
+    const ask = !re && !waIsSuper(W.owner);   // 승인을 받아야 하는 사람 / someone whose connection needs approval
     let body = '';
     if (!re) {
       body += field('waCnName', 'cnName', '<input type="text" id="waCnName" maxlength="40" value="' + E(f.name) + '" data-i18n-skip>');
@@ -1476,20 +1525,24 @@
     if (re || f.type !== 'none') {
       body += field('waCnKey', 'cnKey', '<input type="password" id="waCnKey" maxlength="500" autocomplete="new-password" spellcheck="false" placeholder="' + E(U('cnKeyPh')) + '" data-i18n-skip>');
     }
+    if (ask) body += field('waCnWhy', 'cnWhy', '<input type="text" id="waCnWhy" maxlength="200" placeholder="' + E(U('cnWhyPh')) + '" value="' + E(f.why) + '" data-i18n-skip>');
     return '<div class="wa-cn" role="group" aria-label="' + E(U(re ? 'cnTitleRe' : 'cnTitle')) + '">' + head + '<div class="wa-cn-fs">' + body + '</div>' +
       (a.hint ? '<div class="wa-cn-h">' + ICON.lock + '<span>' + E(a.hint) + '</span></div>' : '') +
+      (ask ? '<div class="wa-cn-h">' + ICON.ask + '<span>' + E(U('cnApproveNote')) + '</span></div>' : '') +
       (f.err ? '<div class="wa-cn-er" role="alert" data-i18n-skip>' + E(f.err) + '</div>' : '') +
-      '<div class="wa-cn-ft">' + (re ? '' : '<button type="button" class="wa-cn-2" data-wa-act="cn-admin" data-mi="' + i + '"' + (f.busy ? ' disabled' : '') + '>' + E(U('cnAdmin')) + '</button>') +
-      '<button type="button" class="wa-cn-go" data-wa-act="cn-go" data-mi="' + i + '"' + (f.busy ? ' disabled' : '') + '>' + E(U(f.busy ? 'cnBusy' : re ? 'cnGoRe' : 'cnGo')) + '</button></div></div>';
+      '<div class="wa-cn-ft"><button type="button" class="wa-cn-go" data-wa-act="cn-go" data-mi="' + i + '"' + (f.busy ? ' disabled' : '') + '>' + E(U(f.busy ? 'cnBusy' : re ? 'cnGoRe' : 'cnGo')) + '</button></div></div>';
   }
-  // 권한 요청 카드 / the permission-request card
-  function permHtml(a, i, live) {
+  // 권한 안내 카드(2026-12-04: 요청 버튼 없음 — 관리자에게 문의) / the permission notice (no request button since 2026-12-04; ask an administrator)
+  function permHtml(a) {
     const q = a.permission || {};
-    const head = '<div class="wa-cn-t">' + ICON.lock + '<span>' + E(U('pmTitle')) + '</span></div><div class="wa-cn-q" data-i18n-skip>' + E(a.question || '') + (q.why ? ' · ' + E(q.why) : '') + '</div>';
-    if (a.done === 'requested') return '<div class="wa-cn done">' + head + lineHtml('done', U('rqDone')) + '</div>';
-    if (!live) return '<div class="wa-cn done">' + head + '</div>';
-    return '<div class="wa-cn">' + head + (a.hint ? '<div class="wa-cn-h">' + ICON.ask + '<span>' + E(a.hint) + '</span></div>' : '') +
-      '<div class="wa-cn-ft"><button type="button" class="wa-cn-go" data-wa-act="pm-go" data-mi="' + i + '">' + E(U('pmGo')) + '</button></div></div>';
+    return '<div class="wa-cn done"><div class="wa-cn-t">' + ICON.lock + '<span>' + E(U('pmTitle')) + '</span></div><div class="wa-cn-q" data-i18n-skip>' + E(a.question || '') +
+      (q.why ? ' · ' + E(q.why) : '') + '</div><div class="wa-cn-h">' + ICON.ask + '<span>' + E(U('pmHint')) + '</span></div></div>';
+  }
+  // 내 연결의 상태 카드(2026-12-04, 17절): 승인 대기 · 꺼짐 · 반려 — 입력 없이 안내만 / my connection's state card: pending, off or rejected, a notice only
+  function apprHtml(a) {
+    const q = a.approval || {}, st = HELD.indexOf(q.state) >= 0 ? q.state : 'pending';
+    return '<div class="wa-cn done" data-wa-held="' + st + '"><div class="wa-cn-t">' + ICON.plug + '<span>' + E(U('apTitle_' + st)) + '</span></div><div class="wa-cn-q" data-i18n-skip>' +
+      E(q.why || a.question || '') + '</div><div class="wa-cn-h">' + ICON.ask + '<span>' + E(U('apHint_' + st)) + '</span></div></div>';
   }
   function nextHtml(list) {
     const en = isEn() ? 1 : 0;
@@ -1526,7 +1579,8 @@
     else if (m.text) h += '<div class="wa-tx" data-i18n-skip>' + E(m.text) + '</div>';
     if (Array.isArray(m.changes) && m.changes.length) h += changesHtml(m.changes);
     if (m.ask && m.ask.kind === 'connect') h += connHtml(m.ask, i, isLast && !busy());
-    else if (m.ask && m.ask.kind === 'permission') h += permHtml(m.ask, i, isLast && !busy());
+    else if (m.ask && m.ask.kind === 'permission') h += permHtml(m.ask);
+    else if (m.ask && m.ask.kind === 'approval') h += apprHtml(m.ask);
     else if (m.ask) h += isLast && !busy() ? askFormHtml(m.ask, i) : askStaticHtml(m.ask);
     if (m.handoff && !m.error) h += '<div class="wa-hand"><button type="button" class="wa-hand-b" data-wa-act="handoff" data-mi="' + i + '">' + E(U('handoff')) + ICON.chevR + '</button></div>';
     if (isLast && !busy() && !m.ask && !m.stopped && !W.ask) { const nx = waNext(W.widget); if (nx.length) h += nextHtml(nx); }
@@ -1848,9 +1902,12 @@
   }
 
   /* 연결 카드 제출(16절): 키는 이 요청 본문으로만 서버 보관소에 간다 — W.msgs · 대화 저장본 · 턴 요청에는 싣지 않는다. 성공하면 카드에 '연결됨'을 적고
-     키를 비운 뒤, 이어 가는 요청을 업무 시스템 API 로 보낸다(턴은 '연결을 마쳤다'는 말만 받는다).
+     키를 비운 뒤, 이어 가는 요청을 업무 시스템 API 로 보낸다(턴은 '연결을 마쳤다'는 말만 받는다). 2026-12-04(17절): 서버가 승인 대기로 저장했으면
+     (connection.state = pending) 카드에 '관리자 승인을 기다리는 중'만 적고 이어 가지 않는다(쓸 수 없는 연결로 턴을 돌리지 않게).
      submitting the connection card (section 16): the key reaches the server vault only in this request body, never in W.msgs, the saved
-     conversation or a turn. On success the card says 'connected', the key is cleared and a follow-up goes to the business-system API. */
+     conversation or a turn. On success the card says 'connected', the key is cleared and a follow-up goes to the business-system API.
+     2026-12-04 (section 17): when the server saved it as pending (connection.state = pending) the card says 'waiting for admin approval'
+     and nothing follows (no turn runs on a connection that cannot be used). */
   function connGo(i) {
     const m = W.msgs[i];
     if (!m || !m.ask || m.ask.kind !== 'connect' || m.ask.done || busy() || W.cn.busy) return;
@@ -1863,16 +1920,19 @@
     // the description = what was being built, never the failure sentence (review: the picker read 'not connected' as the description)
     const req = re ? api('PUT', '/api/home/agent/connections/' + encodeURIComponent(c.ref) + '/secret', { acting_user_id: me, secret: f.key })
       : api('POST', '/api/home/agent/connections', { acting_user_id: me, name: f.name.trim(), url: f.url.trim(), auth_type: f.type,
-        auth_name: f.type === 'header' || f.type === 'query' ? f.hn.trim() : '', secret: f.type === 'none' ? '' : f.key, description: m.ask.need || f.name.trim() });
+        auth_name: f.type === 'header' || f.type === 'query' ? f.hn.trim() : '', secret: f.type === 'none' ? '' : f.key, description: m.ask.need || f.name.trim(),
+        reason: String(f.why || '').trim().slice(0, 200) });
     // 그 사이 다른 위젯 · 다른 사람이 되었으면 끝(채팅을 보낸 것만으로는 멈추지 않는다 — 검토) / stop only when the widget or the person changed
     const alive = () => W.key === key && W.owner === me && W.msgs.indexOf(m) >= 0;
     req.then(d => {
       if (!alive()) return;
-      const name = (d && d.connection && d.connection.name) || f.name.trim() || c.name || '';
-      W.cn = { mi: -1, name: '', url: '', type: '', hn: '', key: '', err: '', busy: false };
+      const conn = (d && d.connection) || {}, name = conn.name || f.name.trim() || c.name || '';
+      const waiting = !!conn.state && conn.state !== 'active';   // 승인 대기(꺼짐 · 반려인 연결을 다시 연결한 때도) / pending (or a reconnect of an off or rejected one)
+      W.cn = { mi: -1, name: '', url: '', type: '', hn: '', key: '', why: '', err: '', busy: false };
       W.conns = null;   // 내 연결 목록을 다시 읽는다 / my connections are read again
-      m.ask = Object.assign({}, m.ask, { done: 'connected', connect: Object.assign({}, c, { name: name }) });
+      m.ask = Object.assign({}, m.ask, { done: waiting ? 'pending' : 'connected', connect: Object.assign({}, c, { name: name }) });
       paintChat(); saveChat();
+      if (waiting) return;   // 관리자가 승인한 뒤에 같은 요청으로 이어 간다 / continue with the same request once approved
       // 다시 연결 + 이 위젯이 그 연결을 쓰면: 모델 없이 지금 새로 가져오기(표시도 지워진다), 아니면 이어 가는 턴(화면이 지은 글이라 키 검사 없음)
       // a reconnect used by this widget: refresh now without the model (the mark clears); otherwise a follow-up turn (screen-made text, not checked)
       const uses = re && (W.widget && Array.isArray(W.widget.origins) ? W.widget.origins : []).some(o => o && o.api && o.api.ref === c.ref);
@@ -1883,22 +1943,6 @@
       f.busy = false; f.key = ''; f.err = (err && err.message) || U('cnFail');   // 실패하면 키도 비운다 / a failure clears the key too
       paintChat();
     });
-  }
-  // 관리자에게 요청(연결 등록 · 권한) / asking an administrator (registration or permission)
-  function requestAdmin(i, kind) {
-    const m = W.msgs[i];
-    if (!m || !m.ask || m.ask.done || busy()) return;
-    const a = m.ask, c = a.connect || {}, q = a.permission || {};
-    const title = kind === 'permission' ? (q.target || a.question) : (W.cn.mi === i && W.cn.name.trim() ? W.cn.name.trim() : (c.name || a.question));
-    const body = { acting_user_id: W.owner, kind: kind, title: String(title || '').slice(0, 80), detail: String((kind === 'permission' ? q.why : c.why) || a.need || '').slice(0, 200),
-      ref: kind === 'permission' ? (q.ref || '') : '' };
-    const seq = W.seq;
-    api('POST', '/api/home/agent/requests', body).then(() => {
-      if (seq !== W.seq) return;
-      if (kind === 'connect') W.cn = { mi: -1, name: '', url: '', type: '', hn: '', key: '', err: '', busy: false };
-      m.ask = Object.assign({}, m.ask, { done: 'requested' });
-      paintChat(); saveChat();
-    }, err => { if (seq === W.seq) toast((err && err.message) || U('rqFail')); });
   }
 
   /* ── 홈에 반영(자동 저장) · 홈에 놓기 · 지우기 · 대화 저장 · 내 위젯 · 새 위젯
@@ -1995,7 +2039,7 @@
     if (W.ctrl) { try { W.ctrl.abort(); } catch (e) { /* 이미 끝났다 / already over */ } }
     W.seq++;
     W.msgs = []; W.undo = []; W.busy = false; W.wait = 0; W.renaming = false; W.draft = null; W.live = null; W.ctrl = null; W.stopped = false;
-    W.queue = []; W.peek = null; W.open = {}; W.fold = {}; W.refreshing = false; W.askForm = { mi: -1, opt: '', text: '', err: '' }; W.cn = { mi: -1, name: '', url: '', type: '', hn: '', key: '', err: '', busy: false }; W.syncing = false;
+    W.queue = []; W.peek = null; W.open = {}; W.fold = {}; W.refreshing = false; W.askForm = { mi: -1, opt: '', text: '', err: '' }; W.cn = { mi: -1, name: '', url: '', type: '', hn: '', key: '', why: '', err: '', busy: false }; W.syncing = false;
     W.hold = false; W.sizeRun = false; W.goneKey = ''; W.want = ''; W.ask = null; W.conns = null;
   }
   function reset(note) {
@@ -2341,8 +2385,6 @@
       else if (a === 'res') focusInfo();
       else if (a === 'ask-go') askGo(i);
       else if (a === 'cn-go') connGo(i);
-      else if (a === 'cn-admin') requestAdmin(i, 'connect');
-      else if (a === 'pm-go') requestAdmin(i, 'permission');
       else if (a === 'restore') { if (W.peek) restoreTo(W.peek.id); }
       else if (a === 'peek-close') { W.peek = null; paint(); }
       else if (a === 'refresh') refreshNow();
@@ -2386,7 +2428,7 @@
       W.askForm.text = e.target.value;
       if (W.askForm.err) { W.askForm.err = ''; const er = root.querySelector('.wa-af-er'); if (er) er.remove(); }
     }
-    const cnField = { waCnName: 'name', waCnUrl: 'url', waCnHn: 'hn', waCnKey: 'key', waCnType: 'type' }[e.target.id];
+    const cnField = { waCnName: 'name', waCnUrl: 'url', waCnHn: 'hn', waCnKey: 'key', waCnType: 'type', waCnWhy: 'why' }[e.target.id];
     if (cnField) {   // 키는 W.cn 에만(대화 · 저장본에는 없다) / the key lives in W.cn only (never in the conversation or its save)
       W.cn[cnField] = e.target.value;
       if (W.cn.err) { W.cn.err = ''; const er = root.querySelector('.wa-cn-er'); if (er) er.remove(); }

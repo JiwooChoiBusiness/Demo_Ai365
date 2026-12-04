@@ -24,8 +24,12 @@
        Units glued to numbers ("N명") cannot be handled here — the page should split the number
        into its own span so '구성원' / '명' stand alone as text nodes. */
     '그룹웨어 에이전트': 'Groupware Agent', '보안 에이전트': 'Security Agent',
-    /* ── 2026-09-18 홈 전자결재 탭(데모 시드) — 문서 제목·양식·이름·부서는 데이터라 번역하지 않는다
-       e-Approval tab on the home (demo seed) — titles, forms, names and departments are data and stay untranslated ── */
+    /* 2026-12-04 머리줄 알약의 리포트 에이전트(= 부모 앱의 게시판) / the header pill's Report Agent (= the parent app's boards) */
+    '리포트 에이전트': 'Report Agent', '리포트 에이전트는 앱 안에서 열 수 있습니다': 'The Report Agent opens inside the app',
+    /* ── 2026-09-18 홈 전자결재 탭(데모 시드) — 문서 제목·양식·이름·부서는 데이터라 번역하지 않는다.
+       2026-12-04 저장소의 홈 파일에서 탭은 없앴다. 아래 항목은 전자결재 위젯과 옛 홈 파일(바탕화면 대체 파일)을 위해 남겨 둔다.
+       e-Approval tab on the home (demo seed) — titles, forms, names and departments are data and stay untranslated. The repo's home file
+       dropped the tab on 2026-12-04; the entries stay for the e-Approval widget and older home files (the Desktop override). ── */
     '전자결재': 'e-Approval', '전자결재는 결재 요청부터 승인 현황까지 한눈에 관리하세요.': 'Manage approval requests and their status at a glance.',
     '결재 대기': 'Pending approval', '진행 중': 'In progress', '완료 문서': 'Completed documents', '반려 문서': 'Rejected documents',
     '빠른 작성': 'Quick create', '결재 목록': 'Approval list', '새 문서 작성': 'New document', '최근 작성한 양식': 'Recently used forms',
@@ -317,6 +321,10 @@
     '업무 시스템 API': 'Business-system API',
     '연결이 필요합니다': 'Connection needed',   /* 2026-12-02 홈 위젯 연결 필요 줄 / the home widget's connection-needed line */
     '다시 연결': 'Reconnect',
+    /* 2026-12-04 관리자 승인: 내 연결의 상태 줄 / admin approval: my connection's state line */
+    '관리자 승인 대기 중': 'Awaiting admin approval',
+    '연결이 꺼졌습니다': 'Connection switched off',
+    '연결 요청이 반려됐습니다': 'Connection request rejected',
     '연결 요청': 'Connection request',          /* 도구 트리 / tool tree */
     '외부 API 연결 · API 키 입력 카드': 'External API · API key card',   /* 2026-12-03 추천 질의 / starter caption */
     'Alpha Vantage API로 주가 위젯을 만들어줘': 'Make a stock price widget with the Alpha Vantage API',

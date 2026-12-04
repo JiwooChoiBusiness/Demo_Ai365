@@ -48,7 +48,7 @@ def _eff(acting_user_id: str) -> dict | None:
     except Exception:
         logger.warning("effective 조회 실패(no=%s) — 전부 차단으로 처리", aid, exc_info=True)
         return {"no": None, "menus": {}, "nodes": {}, "mgmt": {},
-                "read": {"p_know": False, "p_data": False, "p_auto": False, "p_klocal": False}}   # p_klocal(2026-09-29) 지식 관리 · Local / Knowledge · Local
+                "read": {"p_know": False, "p_data": False, "p_auto": False, "p_klocal": False, "p_gw": False}}   # p_klocal(2026-09-29) 지식 관리 · Local / Knowledge · Local, p_gw(2026-12-04) 그룹웨어 에이전트 / groupware agent
 
 
 def _require_super(eff: dict | None) -> None:

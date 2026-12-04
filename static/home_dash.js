@@ -54,6 +54,8 @@
   SRC_ICON.local = SRC_ICON.docs;
   SRC_ICON.api = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></svg>';
   const ALERT_TX = '연결이 필요합니다', FIX_TX = '다시 연결';   // 사전이 영어로 바꾼다 / translated by the dictionary
+  // 내 연결이 사용 중이 아니다(2026-12-04, 관리자 승인 — 다시 연결로 고칠 수 없어 단추가 없다) / my connection is not active (no button: reconnecting cannot fix it)
+  const HELD_TX = { pending: '관리자 승인 대기 중', off: '연결이 꺼졌습니다', rejected: '연결 요청이 반려됐습니다' };
   const SEARCHING = '찾는 중';
   const SVG_SPARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
 
@@ -308,11 +310,19 @@
   }
 
   // '연결 필요'(2026-12-02, 16절): 업무 시스템 API 의 내 연결이 거절되면 내용은 그대로 두고 이 줄 + [다시 연결](위젯 에이전트의 다시 연결 카드)
-  // 'connection needed' (section 16): when my business-system connection is refused the content stays and this line plus [Reconnect] shows
+  // 2026-12-04(17절): 관리자가 끄거나 승인 대기 · 반려인 연결(kind approval)은 그 상태만 알린다(단추 없음, 다시 켜지면 다음 새로 가져오기에서 사라진다)
+  // 'connection needed' (section 16): when my business-system connection is refused the content stays and this line plus [Reconnect] shows.
+  // 2026-12-04 (section 17): a connection switched off by an admin, pending or rejected (kind approval) only states it (no button; it clears on
+  // the next refresh after it is back on)
   function hdAlertHtml(m) {
-    const a = (Array.isArray(m.alerts) ? m.alerts : []).filter(x => x && x.kind === 'connect')[0];
+    const a = (Array.isArray(m.alerts) ? m.alerts : []).filter(x => x && (x.kind === 'connect' || x.kind === 'approval'))[0];
     if (!a) return '';
-    return '<div class="hw-alert" role="status">' + SRC_ICON.api + '<span class="t">' + ALERT_TX + '</span>' + (a.name ? '<span class="n" data-i18n-skip>' + hdEsc(a.name) + '</span>' : '') +
+    const name = a.name ? '<span class="n" data-i18n-skip>' + hdEsc(a.name) + '</span>' : '';
+    if (a.kind === 'approval') {
+      return '<div class="hw-alert held" role="status" data-held="' + hdEsc(HELD_TX[a.state] ? a.state : 'pending') + '">' + SRC_ICON.api + '<span class="t">' +
+        (HELD_TX[a.state] || HELD_TX.pending) + '</span>' + name + '</div>';
+    }
+    return '<div class="hw-alert" role="status">' + SRC_ICON.api + '<span class="t">' + ALERT_TX + '</span>' + name +
       '<button type="button" class="hw-fix" data-hd-fix data-ref="' + hdEsc(a.ref || '') + '" data-name="' + hdEsc(a.name || '') + '" data-why="' + hdEsc(a.why || '') + '">' + FIX_TX + '</button></div>';
   }
   // 위젯의 출처들(부분마다 하나 — 서버가 종류별로 묶어 준다) 중 가장 늦게 가져온 시각 / the latest fetch time across a model's origins
@@ -440,6 +450,7 @@
     '.hw-alert svg{flex-shrink:0;width:13px;height:13px;}',
     '.hw-alert .t{flex-shrink:0;font-weight:600;}',
     '.hw-alert .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '.hw-alert.held{border-color:#D5DBF7;background:#F4F6FF;color:#3B45B5;}',   /* 승인 상태(2026-12-04) / the approval state */
     '.hw-fix{margin-left:auto;flex-shrink:0;height:24px;padding:0 10px;border:1px solid #E5B567;border-radius:6px;background:#fff;font:inherit;font-size:12px;font-weight:600;color:#8A5A00;cursor:pointer;}',
     '.hw-fix:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}',
     '.hw-src{display:flex;align-items:center;gap:6px;min-width:0;padding-top:2px;font-size:11px;line-height:16px;color:#8A8C99;}',

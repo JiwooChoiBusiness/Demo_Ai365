@@ -287,7 +287,7 @@ test('My files in the library: list, open in its chat as a tab, delete', async t
   ];
   const srv = await app(t, { files });
   const pg = srv.page;
-  await pg.click('#ai365BoardNav');
+  await pg.evaluate(() => window.AI365_openBoard());   // 사이드바 [게시판]은 2026-12-04 에 없앴다(홈의 리포트 에이전트 탭) / the sidebar item went on 2026-12-04 (the home's Report Agent tab)
   await pg.click('[data-bd-go="me"]');
   assert.equal(await pg.$eval('.ai365-bd-phead p', el => el.textContent), '내가 저장한 리포트 · 대시보드와 만든 파일을 모아 봅니다.');
   await pg.click('[data-bd-sub="files"]');
