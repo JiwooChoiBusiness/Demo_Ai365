@@ -150,3 +150,76 @@ def get_file(doc_id: str) -> FileResponse:
         logger.exception("docgen 파일 빌드 실패: %s", doc_id)
         raise HTTPException(status_code=500, detail=f"파일 생성에 실패했습니다: {e}") from e
     return FileResponse(path, media_type=docgen.MIME[doc["format"]], filename=doc["filename"])
+
+
+# ── 그 장만 다시 만들기(2026-12-01, 파일 창 3차 · docs/file-shell.md) ──
+# ── Regenerate just this page (2026-12-01, file-shell phase 3, docs/file-shell.md) ──
+class ReviseIn(BaseModel):
+    instruction: str
+    acting_user_id: str = ""
+
+
+def _unit(fmt: str, idx: int) -> str:
+    return f"{idx}번 슬라이드" if fmt == "pptx" else ("시트" if fmt == "xlsx" else f"{idx}쪽")
+
+
+def _revise_messages(doc: dict, idx: int, instruction: str, text: str) -> str:
+    """채팅 기록에 사용자 지시와 결과 한 줄을 남긴다(복원 때 문서 칩과 함께) / record the instruction and a one-line result in the chat"""
+    if not doc.get("chat_id") or not db.get_chat(doc["chat_id"]):
+        return ""
+    db.add_message(doc["chat_id"], "user", f"[{doc['filename']} · {_unit(doc['format'], idx)}] {instruction}")
+    return db.add_message(doc["chat_id"], "assistant", text, {
+        "source": "문서 생성|" + docgen.FMT_LABEL.get(doc["format"], doc["format"]), "kind": "doc_revise",
+        "revise": {"doc_id": doc["id"], "idx": idx, "filename": doc["filename"], "format": doc["format"]}})
+
+
+def _refresh_library(doc_id: str) -> None:
+    # 내 파일 복사본도 바뀐 장으로(뒤에서, 응답을 늦추지 않게) / refresh the my-files copies in the background
+    import threading
+    from app import myfiles
+    threading.Thread(target=myfiles.refresh_doc, args=(doc_id,), daemon=True).start()
+
+
+@router.post("/{doc_id}/pages/{idx}/revise")
+async def revise_page(doc_id: str, idx: int, body: ReviseIn) -> dict:
+    if not _DOC_ID_RE.fullmatch(doc_id):
+        raise HTTPException(status_code=404, detail="존재하지 않는 문서입니다")
+    instruction = (body.instruction or "").strip()[:2000]
+    try:
+        out = await docgen.revise_page(doc_id, idx, instruction)
+    except docgen.ReviseError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from e
+    doc = docgen.get_doc(doc_id)
+    unit = _unit(doc["format"], idx)
+    obj = unit + ("을" if unit.endswith("쪽") else "를")   # 쪽을 · 슬라이드를 · 시트를 / the Korean object particle
+    if out.get("file_changed"):
+        text = f"{obj} 요청대로 고쳤습니다. 오른쪽 파일 창에서 바뀐 모습을 확인하고, 마음에 들지 않으면 [되돌리기]를 누르세요."
+        _refresh_library(doc_id)
+    else:
+        # 내려받는 파일은 제목 · 요점 · 메모로 만들어진다 — 모양만 바뀌면 그렇다고 말한다(검토 2026-12-01)
+        # the downloaded file is built from the heading, bullets and note; a look-only change says so (review 2026-12-01)
+        text = (f"{obj} 미리보기를 요청대로 고쳤습니다. 다만 내려받는 파일은 제목 · 요점 · 메모로 만들어져서 이번 변경(모양)은 "
+                "파일에 들어가지 않습니다. 마음에 들지 않으면 [되돌리기]를 누르세요.")
+    out["message_id"] = _revise_messages(doc, idx, instruction, text)
+    out["text"] = text
+    return out
+
+
+@router.get("/{doc_id}/versions")
+def versions(doc_id: str) -> dict:
+    """장마다 되돌릴 수 있는 수정 수 — 파일 창의 [되돌리기] 단추 / undoable changes per page, for the shell's [Undo] button"""
+    if not _DOC_ID_RE.fullmatch(doc_id) or not docgen.get_doc(doc_id):
+        raise HTTPException(status_code=404, detail="존재하지 않는 문서입니다")
+    return {"versions": {str(k): v for k, v in docgen.page_version_counts(doc_id).items()}}
+
+
+@router.post("/{doc_id}/pages/{idx}/undo")
+def undo_page(doc_id: str, idx: int) -> dict:
+    if not _DOC_ID_RE.fullmatch(doc_id):
+        raise HTTPException(status_code=404, detail="존재하지 않는 문서입니다")
+    try:
+        out = docgen.undo_page(doc_id, idx)
+    except docgen.ReviseError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from e
+    _refresh_library(doc_id)
+    return out

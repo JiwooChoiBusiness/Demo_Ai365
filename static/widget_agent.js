@@ -49,7 +49,10 @@
   const ASK_TEXT = '어떤 데이터를 연결할까요?';
   const MAX_UNDO = 10;
   const HISTORY = 10;
-  const SOURCES = ['data', 'docs', 'web'];
+  // 하위 에이전트(2026-12-02, 16절: local 로컬 지식 · api 업무 시스템 API 추가) — 서버 widget_data.SOURCES / the sub-agents (server widget_data.SOURCES)
+  const SOURCES = ['data', 'docs', 'web', 'local', 'api'];
+  const ASK_OPTS = ['data', 'docs', 'web'];   // 추가 확인 폼의 찾을 곳 / places offered by the details form
+  const AUTH_TYPES = ['bearer', 'header', 'query', 'none'];
   const MAX_QUEUE = 5;
   const MAX_SAVED_MSGS = 60;      // 서버의 MAX_CHAT_MSGS / the server's MAX_CHAT_MSGS
   const CHAT_BUDGET = 550000;     // 대화 저장본 글자 수(서버 상한 60만보다 조금 작게) / the saved conversation's size, a little under the server's 600k
@@ -63,8 +66,28 @@
     remove_kpi: 'KPI 카드를 지워줘', arrange_kpis: 'KPI 카드 순서를 바꿔줘', rename_widget: "위젯 제목을 '이번 달 실적'으로 바꿔줘",
     set_insight: '인사이트를 한 줄 써줘', fetch_data: '오늘 원달러 환율 KPI 카드를 만들어줘', ask_data: '위젯에 데이터를 연결해줘',
   };
-  // 첫 화면 예: 되묻기(KPI 카드) · 웹 · 사내 데이터 · 사내 문서 / the first-screen examples: the data question, the web, company data, documents
-  const STARTERS = ['KPI 카드 위젯을 만들어줘', '오늘 원달러 환율 위젯을 만들어줘', '지점별 매출 차트 위젯을 만들어줘', '연차 규정 요약 위젯을 만들어줘'];
+  // 첫 화면 예(2026-12-01 사용자 지시: 하나는 웹, 하나는 지식 관리, 하나는 데이터 분석 에이전트가 대시보드를 만드는 것, KPI 되묻기는 그대로):
+  // 되묻기(KPI 카드) · 웹 검색 · 지식 관리(사내 문서) · 데이터 분석(차트 + KPI 카드 대시보드)
+  // the first-screen examples (2026-12-01 user request: one web, one knowledge management, one where the data analysis agent builds a dashboard;
+  // the KPI question stays): the data question, web search, knowledge management (documents) and data analysis (a chart plus KPI cards)
+  // 2026-12-03 사용자 지시: 지식 관리 예를 빼고 그 자리에 누르면 API 키 입력 카드가 뜨는 짧은 질의(16절 연결 카드)
+  // user request of 2026-12-03: the knowledge example gives way to a short starter that brings up the API key card (section 16)
+  const STARTERS = ['KPI 카드 위젯을 만들어줘', '웹에서 오늘 원달러 환율을 찾아 위젯으로 만들어줘', 'Alpha Vantage API로 주가 위젯을 만들어줘',
+    '데이터 분석 에이전트로 지점별 매출 대시보드 위젯을 만들어줘(차트와 합계 KPI 카드)'];
+  // 기본 위젯 질문(2026-12-01, 15절): 묻을 수 있는 기본 위젯('AI 질문'은 입력창이라 뺀다)과 첫 화면 예 [한국어, 영어]
+  // asking built-in widgets (2026-12-01, section 15): the askable built-ins (not the AI question input) and their first-screen examples [ko, en]
+  const ASKABLE = ['wx', 'cal', 'tok', 'sc', 'coll', 'att', 'org', 'gwb', 'eap'];
+  const ASK_EX = {
+    wx: [['오늘 우산이 필요할까?', 'Do I need an umbrella today?'], ['오늘 최고 · 최저 기온은?', "What are today's high and low?"]],
+    cal: [['오늘 남은 일정은?', 'What is left on my schedule today?'], ['Teams 회의는 몇 개야?', 'How many Teams meetings are there?']],
+    tok: [['내 크레딧은 한도의 몇 %야?', 'What share of my limit have I used?'], ['부서 사용량과 비교해줘', 'Compare it with my department']],
+    sc: [['어떤 바로가기가 있어?', 'Which shortcuts are there?']],
+    coll: [['내 컬렉션 목록을 알려줘', 'List my collections']],
+    att: [['올해 남은 연차는?', 'How much leave is left this year?'], ['작년보다 연차를 얼마나 더 썼어?', 'How much more leave did I use than last year?']],
+    org: [['AI 파트 구성원은 몇 명이야?', 'How many people are in the AI part?'], ['파트장 목록을 알려줘', 'List the part leads']],
+    gwb: [['최근 공지 중 마감이 있는 건?', 'Which recent notices have a deadline?'], ['게시글을 한 줄로 요약해줘', 'Summarize the posts in one line each']],
+    eap: [['결재할 문서 중 가장 오래된 건?', 'Which document to approve is the oldest?'], ['부서별 결재 대기 건수는?', 'How many are pending per department?']],
+  };
 
   function waBlank() { return { v: 2, title: NEW_TITLE, source: null, chart: null, kpis: [], theme: null, insight: '', blocks: [], origins: [] }; }
   function waBlankModel() {
@@ -165,11 +188,11 @@
      the screen sent, so unknown values or shapes could inject HTML through a source name or break painting); known fields only, typed and capped */
   const STR = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
   const NUM = v => (typeof v === 'number' && isFinite(v) ? v : 0);
-  const SRC_PARAMS = ['auto', 'internal', 'data', 'docs', 'web'];
+  const SRC_PARAMS = ['auto', 'internal', 'data', 'docs', 'web', 'local', 'api'];
   function waCleanRefs(list) {
     return (Array.isArray(list) ? list : []).filter(r => r && typeof r === 'object').slice(0, 12).map(r => {
       const url = STR(r.url, 600);
-      return { kind: ['data', 'doc', 'web'].indexOf(r.kind) >= 0 ? r.kind : 'doc', label: STR(r.label, 160),
+      return { kind: ['data', 'doc', 'web', 'api'].indexOf(r.kind) >= 0 ? r.kind : 'doc', label: STR(r.label, 160),
         page: typeof r.page === 'number' && isFinite(r.page) ? Math.round(r.page) : null, url: /^https?:\/\//i.test(url) ? url : '' };
     }).filter(r => r.label);
   }
@@ -177,7 +200,7 @@
     n = n && typeof n === 'object' ? n : {};
     return { ok: !!n.ok, why: STR(n.why, 240), kind: STR(n.kind, 20), refs: waCleanRefs(n.refs), rows: NUM(n.rows), count: NUM(n.count),
       columns: (Array.isArray(n.columns) ? n.columns : []).filter(c => typeof c === 'string').slice(0, 12).map(c => c.slice(0, 40)),
-      sql: STR(n.sql, 4000), note: STR(n.note, 240), live: !!n.live, skipped: !!n.skipped };
+      sql: STR(n.sql, 4000), note: STR(n.note, 240), live: !!n.live, skipped: !!n.skipped, need: ['connect', 'permission'].indexOf(n.need) >= 0 ? n.need : '' };
   }
   function waCleanFrame(f) {
     f = f && typeof f === 'object' ? f : {};
@@ -215,14 +238,79 @@
   function waCleanMsg(m) {
     if (!m || typeof m !== 'object' || (m.role !== 'user' && m.role !== 'agent')) return null;
     if (m.role === 'user') return { role: 'user', text: STR(m.text, 4000), at: STR(m.at, 40) };
-    const a = m.ask && typeof m.ask === 'object' ? m.ask : null;
+    const a = waCleanAsk(m.ask);
     return { role: 'agent', text: STR(m.text, 4000), at: STR(m.at, 40), q: STR(m.q, 2000), src: SRC_PARAMS.indexOf(m.src) >= 0 ? m.src : 'auto',
       beforeId: STR(m.beforeId, 40), base: STR(m.base, 40), blank: !!m.blank, changed: !!m.changed || !!m.beforeId, error: !!m.error, fixed: !!m.fixed, stopped: !!m.stopped,
       trace: (Array.isArray(m.trace) ? m.trace : []).filter(t => t && typeof t === 'object').slice(0, 40).map(t => ({ agent: STR(t.agent, 40), group: STR(t.group, 40),
         tool: STR(t.tool, 40), label: STR(t.label, 80), ok: !!t.ok, detail: STR(t.detail, 300), say: STR(t.say, 200), round: Math.round(NUM(t.round)) })),
-      ask: a ? { kind: STR(a.kind, 20), question: STR(a.question, 200), cards: (Array.isArray(a.cards) ? a.cards : []).filter(c => typeof c === 'string').slice(0, 4).map(c => c.slice(0, 40)),
-        need: STR(a.need, 80), hint: STR(a.hint, 300) } : null,
-      frame: m.frame ? waCleanFrame(m.frame) : null, changes: waCleanChanges(m.changes), refs: waCleanRefs(m.refs) };
+      ask: a,
+      frame: m.frame ? waCleanFrame(m.frame) : null, changes: waCleanChanges(m.changes), refs: waCleanRefs(m.refs), handoff: STR(m.handoff, 2000) };
+  }
+  /* 요청 카드(ask)의 모양(2026-12-02, 16절): data = 추가 확인 폼, connect = 비밀 입력 카드(connect.ref 가 있으면 다시 연결), permission = 권한 요청 카드.
+     done = 'connected' · 'requested'(한 번 처리한 카드는 다시 묻지 않는다). 키 값은 이 모양 어디에도 없다 — 화면이 보관소로 바로 보낸다.
+     the request card (2026-12-02, section 16): data = the details form, connect = the secret card (reconnect when connect.ref is set),
+     permission = the request card; done = 'connected' or 'requested'. No key value lives anywhere in this shape: the screen sends it to the vault. */
+  function waCleanAsk(a) {
+    if (!a || typeof a !== 'object') return null;
+    const kind = ['data', 'connect', 'permission'].indexOf(a.kind) >= 0 ? a.kind : 'data';
+    const out = { kind: kind, question: STR(a.question, 200), cards: (Array.isArray(a.cards) ? a.cards : []).filter(c => typeof c === 'string').slice(0, 4).map(c => c.slice(0, 40)),
+      need: STR(a.need, 80), hint: STR(a.hint, 300), done: ['connected', 'requested'].indexOf(a.done) >= 0 ? a.done : '' };
+    if (kind === 'connect') {
+      const c = a.connect && typeof a.connect === 'object' ? a.connect : {};
+      out.connect = { name: STR(c.name, 40), url: /^https?:\/\//i.test(STR(c.url, 500)) ? STR(c.url, 500) : '', auth_type: AUTH_TYPES.indexOf(c.auth_type) >= 0 ? c.auth_type : '',
+        auth_name: STR(c.auth_name, 60), ref: /^pc_[0-9a-f]{12}$/.test(STR(c.ref, 20)) ? c.ref : '', why: STR(c.why, 200) };
+    } else if (kind === 'permission') {
+      const q = a.permission && typeof a.permission === 'object' ? a.permission : {};
+      out.permission = { target: STR(q.target, 80), ref: STR(q.ref, 40), why: STR(q.why, 200) };
+    }
+    return out;
+  }
+  /* 키처럼 보이는 값(16절): 채팅 입력으로는 보내지 않는다(모델이 값을 보지 않게 — 서버 widget_agent.secret_tokens 와 같은 규칙).
+     JWT · base64(+ / =) · 한글에 붙은 키를 잡고, 스네이크 이름 · UUID · 파일 이름 · '키워드'는 키로 보지 않는다. 키라는 말이 있으면 16자, 없으면 32자 이상.
+     key-like values (section 16) are never sent as chat; the same rule as the server's widget_agent.secret_tokens. */
+  const SECRET_WORD = /(?:api|access|secret|인증|비밀)\s*[_-]?\s*(?:키|key)|(?<![A-Za-z])(?:token|secret|password|passwd|bearer|apikey)(?![A-Za-z])|토큰|비밀번호|키\s*(?:는|값|가|를|:|=)/i;
+  const JWT_RX = /^eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}$/, LEAD_RX = /^[A-Za-z0-9_\-+/=.~]+/;
+  const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, SNAKE_RX = /^[a-z]+(?:_[a-z0-9]+)+$/, DOTTED_RX = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.[A-Za-z]{1,5}$/;
+  function waKeyish(tok, keyword) {
+    if (JWT_RX.test(tok)) return true;
+    const parts = tok.split('.'), stem = parts.length > 1 ? parts[parts.length - 2] : '';
+    if (UUID_RX.test(tok) || SNAKE_RX.test(tok) || (DOTTED_RX.test(tok) && !/\d.*[A-Za-z].*\d/.test(stem))) return false;
+    const letters = /[A-Za-z]/.test(tok), digits = /\d/.test(tok), b64 = /[+/]/.test(tok) || /=$/.test(tok);
+    if (!(letters && digits) && !(b64 && letters)) return false;
+    return tok.length >= (keyword ? 16 : 32);
+  }
+  function waSecretTokens(text) {
+    const t = String(text || ''), keyword = SECRET_WORD.test(t), out = [];
+    t.split(/[\s"'`<>(){}\[\],;]+/).forEach(word => {
+      if (!word) return;
+      let cands;
+      if (word.indexOf('://') >= 0) {   // 주소는 쿼리 값만 / URLs: query values only
+        const q = word.indexOf('?') >= 0 ? word.slice(word.indexOf('?') + 1) : '';
+        cands = q.split('&').map(p => (p.indexOf('=') >= 0 ? p.slice(p.indexOf('=') + 1) : '')).filter(Boolean);
+      } else {   // base64 의 끝 '=' 는 값의 일부 / base64 padding belongs to the value
+        const core = word.replace(/=+$/, '');
+        cands = [/[=:]/.test(core) ? core.split(/[=:]/).pop() + word.slice(core.length) : word];
+      }
+      cands.forEach(c => {
+        const m = LEAD_RX.exec(c), tok = m ? m[0].replace(/[.~]+$/, '') : '';
+        if (tok && waKeyish(tok, keyword) && out.indexOf(tok) < 0) out.push(tok);
+      });
+    });
+    return out;
+  }
+  function waLooksSecret(text) { return waSecretTokens(text).length > 0; }
+  // 연결 카드 제출 검사 → 오류 열쇠(없으면 '') / checks the connection card before it is sent → an error key ('' when fine)
+  function waConnCheck(f, reconnect) {
+    f = f || {};
+    if (!reconnect) {
+      if (!String(f.name || '').trim()) return 'cnErrName';
+      if (!/^https?:\/\/\S+$/i.test(String(f.url || '').trim())) return 'cnErrUrl';
+      if (AUTH_TYPES.indexOf(f.type) < 0) return 'cnErrType';
+      if ((f.type === 'header' || f.type === 'query') && !/^[A-Za-z0-9_.\-]{1,60}$/.test(String(f.hn || '').trim())) return 'cnErrHn';
+      if (f.type === 'none') return '';
+    }
+    if (!String(f.key || '').trim()) return 'cnErrKey';
+    return '';
   }
   // 위젯이 무엇을 보여 주는가 / what a widget shows: chart type, KPI card count, text, list length
   function waViewOf(w) {
@@ -275,7 +363,7 @@
     return out;
   }
   // 다시 가져올 수 있는 출처인가(서버 refreshable 과 같다) / can this origin refresh (the server's refreshable)
-  function waRefreshable(o) { return !!(o && SOURCES.indexOf(o.kind) >= 0 && o.query && (o.kind !== 'data' || o.sql)); }
+  function waRefreshable(o) { return !!(o && SOURCES.indexOf(o.kind) >= 0 && o.query && (o.kind !== 'data' || o.sql) && (o.kind !== 'api' || (o.api && o.api.ref))); }
   // 위젯 정보(왼쪽 B): 부분별 출처 · 가장 늦게 가져온 시각 · 새로 가져오는 출처 종류 / widget info (left B): per-part sources, the latest fetch, refreshing kinds
   function waInfo(w) {
     w = w || {};
@@ -326,10 +414,11 @@
       : PLACE[opt][0] + '에서 ' + names + ' 카드에 맞는 데이터를 찾아 연결해줘';
   }
 
-  const PURE = { NEW_TITLE: NEW_TITLE, EXAMPLES: EXAMPLES, STARTERS: STARTERS, waBlank: waBlank, waBlankModel: waBlankModel, waHasContent: waHasContent,
+  const PURE = { NEW_TITLE: NEW_TITLE, EXAMPLES: EXAMPLES, STARTERS: STARTERS, ASKABLE: ASKABLE, ASK_EX: ASK_EX, waBlank: waBlank, waBlankModel: waBlankModel, waHasContent: waHasContent,
     waDirty: waDirty, waHistory: waHistory, waEsc: waEsc, waSseEvent: waSseEvent, waSseSplit: waSseSplit, waFrameEmpty: waFrameEmpty, waFrame: waFrame,
     waFrameFromTrace: waFrameFromTrace, waViewOf: waViewOf, waChanges: waChanges, waNext: waNext, waInfo: waInfo, waSizeOf: waSizeOf, waLabel: waLabel,
-    waChatPayload: waChatPayload, waAskMessage: waAskMessage, waSourceOf: waSourceOf, waCleanMsg: waCleanMsg, waCleanFrame: waCleanFrame, CHAT_BUDGET: CHAT_BUDGET };
+    waChatPayload: waChatPayload, waAskMessage: waAskMessage, waSourceOf: waSourceOf, waCleanMsg: waCleanMsg, waCleanFrame: waCleanFrame, CHAT_BUDGET: CHAT_BUDGET,
+    waCleanAsk: waCleanAsk, waConnCheck: waConnCheck, waLooksSecret: waLooksSecret, waSecretTokens: waSecretTokens, SOURCES: SOURCES };
   if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
   if (typeof document === 'undefined') return;
 
@@ -358,6 +447,34 @@
     planForced: ['고른 곳 — {places}에서만 찾기', 'Chosen place — {places} only'],
     v_kpi: ['KPI 카드', 'KPI cards'], v_chart: ['차트', 'a chart'], v_list: ['목록', 'a list'], v_text: ['글', 'text'],
     src_data: ['사내 데이터', 'Company data'], src_docs: ['사내 문서', 'Company documents'], src_web: ['웹 검색', 'Web search'], srcAuto: ['자동', 'Auto'],
+    src_local: ['로컬 지식', 'Local knowledge'], src_api: ['업무 시스템 API', 'Business-system API'],
+    run_local: ['로컬 지식 에이전트에 묻는 중', 'Asking the local knowledge agents'], run_api: ['업무 시스템 API 를 고르고 부르는 중', 'Picking and calling a business-system API'],
+    localFound: ['로컬 지식 에이전트의 답에서 내용을 찾았습니다', "Found it in the local knowledge agents' answers"],
+    apiFound: ['{name}에서 응답을 받았습니다', 'Got a response from {name}'], subNeed: ['요청 필요', 'Needs your input'],
+    needConnect: ['연결이 필요합니다 · {why}', 'A connection is needed · {why}'], needPermission: ['권한이 필요합니다 · {why}', 'A permission is needed · {why}'],
+    ttl_local: ['로컬 지식 6시간마다', 'local knowledge every 6 hours'], ttl_api: ['업무 시스템 API 15분마다', 'business-system APIs every 15 minutes'],
+    // 연결 · 권한 요청 카드(2026-12-02, 16절) / the connection and permission cards
+    cnTitle: ['연결이 필요합니다', 'A connection is needed'], cnTitleRe: ['다시 연결해 주세요', 'Please reconnect'],
+    cnName: ['연결 이름', 'Connection name'], cnUrl: ['API 주소(GET)', 'API URL (GET)'], cnUrlPh: ['https://… (응답이 JSON 인 조회 주소)', 'https://… (a read URL that returns JSON)'],
+    cnType: ['인증 방식', 'Auth'], au_bearer: ['Bearer 토큰', 'Bearer token'], au_header: ['헤더', 'Header'], au_query: ['쿼리 파라미터', 'Query parameter'], au_none: ['인증 없음', 'None'],
+    cnHn: ['헤더 · 파라미터 이름', 'Header or parameter name'], cnHnPh: ['예: X-API-Key, api_key', 'e.g. X-API-Key, api_key'],
+    cnKey: ['API 키', 'API key'], cnKeyPh: ['여기에만 넣어 주세요', 'Enter it here only'],
+    cnGo: ['연결하고 시험하기', 'Connect and test'], cnGoRe: ['다시 연결하기', 'Reconnect'], cnBusy: ['시험하는 중…', 'Testing…'],
+    cnAdmin: ['관리자에게 등록 요청', 'Ask an admin to register it'],
+    cnErrName: ['연결 이름을 적어 주세요', 'Name the connection'], cnErrUrl: ['http:// 또는 https:// 로 시작하는 주소를 넣어 주세요', 'Enter an address starting with http:// or https://'],
+    cnErrType: ['인증 방식을 골라 주세요', 'Pick an auth scheme'], cnErrHn: ['헤더 · 파라미터 이름을 영문 · 숫자로 적어 주세요', 'Use letters and digits for the name'],
+    cnErrKey: ['API 키를 넣어 주세요', 'Enter the API key'], cnFail: ['연결하지 못했습니다', 'Could not connect'],
+    cnDone: ['연결했습니다 · {name}', 'Connected · {name}'],
+    cnSent: ["'{name}' 연결을 마쳤습니다. 이어서 위젯을 만들어줘", "I connected '{name}'. Please continue building the widget"],
+    cnSentRe: ["'{name}' 연결을 다시 했습니다. 내용을 새로 가져와줘", "I reconnected '{name}'. Please fetch the content again"],
+    pmTitle: ['권한이 필요합니다', 'A permission is needed'], pmGo: ['관리자에게 권한 요청', 'Ask an admin for access'],
+    secretBlock: ['키처럼 보이는 값은 채팅으로 보내지 않습니다. 연결 카드의 키 칸에 넣어 주세요', 'Key-like values are not sent as chat. Put them in the key field of the connection card'],
+    rqDone: ['관리자에게 요청을 보냈습니다 · 대기 중', 'Request sent to an admin · pending'],
+    myConns: ['내 연결', 'My connections'], myConnsSub: ['키는 서버 보관소에만 있습니다', 'Keys stay in the server vault'], myConnsNone: ['아직 연결한 API 가 없습니다', 'No APIs connected yet'],
+    cst_ok: ['정상', 'OK'], cst_auth: ['다시 연결 필요', 'Reconnect'], cst_fail: ['오류', 'Error'], cnDel: ['연결 지우기', 'Delete connection'],
+    cnDelAsk: ["'{name}' 연결을 지울까요?", "Delete the '{name}' connection?"],
+    cnDelBody: ['보관소의 키도 함께 지워집니다. 이 연결을 쓰는 위젯은 다음에 새로 가져올 때 연결이 필요하다고 표시됩니다.', 'Its key leaves the vault too. Widgets using it will show that a connection is needed on their next refresh.'],
+    cnDeleted: ['연결을 지웠습니다', 'Connection deleted'], cnDelFail: ['연결을 지우지 못했습니다', 'The connection could not be deleted'], rqFail: ['요청을 보내지 못했습니다', 'The request could not be sent'],
     subRun: ['찾는 중', 'Searching'], subFail: ['찾지 못함', 'Nothing found'], subSkipped: ['기다리지 않음', 'Not awaited'],
     subDocs: ['문서 {d} · 근거 {p}', 'Documents {d} · passages {p}'], subRows: ['{rows}행', '{rows} rows'], subExt: ['외부 출처 {n}개', 'External sources {n}'],
     run_docs: ['검색 범위의 문서에서 관련 문단을 찾는 중', 'Searching the documents in scope'], run_data: ['허용된 데이터에서 조회하는 중', 'Querying the data you can access'],
@@ -426,6 +543,11 @@
     pt_chart: ['차트', 'Chart'], pt_cards: ['카드', 'Cards'], pt_text: ['글', 'Text'], pt_list: ['목록', 'List'], refsN: ['근거 {n}곳', '{n} passages'],
     previewFail: ['그 모습을 미리 보지 못했습니다', 'That state could not be previewed'],
     chatLoadFail: ['대화 기록을 불러오지 못해 이번 대화는 저장하지 않습니다', 'The saved conversation could not be loaded, so this one will not be saved'],
+    // 기본 위젯 질문(2026-12-01, 15절) / asking built-in widgets
+    askBadge: ['질문', 'Ask'], askHello: ['{name} 위젯에 물어보세요', 'Ask the {name} widget'],
+    askSub: ['이 위젯에 보이는 데이터로만 답합니다. 위젯은 바뀌지 않습니다.', 'Answers use only the data this widget shows; the widget does not change.'],
+    askPh: ['{name} 위젯에 물어보세요', 'Ask the {name} widget'], askSrc: ['데이터 · {s}', 'Data · {s}'],
+    handoff: ['메인 채팅에서 이어 묻기', 'Continue in the main chat'],
   };
   function U(k, v) {
     const p = UI[k];
@@ -455,6 +577,8 @@
     doc: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
     db: svg('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'),
     tool: svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'),
+    plug: svg('<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/>'),
+    lock: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
     minus: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'),
     pend: svg('<circle cx="12" cy="12" r="9"/>'),
     fail: svg('<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>'),
@@ -486,11 +610,11 @@
   // [+] 메뉴의 묶음 아이콘 / group icons in the [+] menu
   const GROUP_IC = { '데이터': 'db', '리포트': 'chart', '디자인': 'palette', '기준선': 'rule', '계산 값': 'sigma', '강조': 'star', '추세·예측': 'trend', '필터': 'funnel',
     'KPI 카드': 'hash', '정리': 'pen' };
-  const SRC_IC = { data: 'db', docs: 'doc', web: 'globe' };
+  const SRC_IC = { data: 'db', docs: 'doc', web: 'globe', local: 'doc', api: 'plug' };
   // 첫 화면 예시 카드(STARTERS 차례): 아이콘 + 무엇을 보여 주는 예인지(찾는 곳). 글은 사전이 영어로 바꾼다
   // the starter cards (STARTERS order): an icon and what each example shows (where it looks); the dictionary translates the text
   const STARTER_UI = [{ ic: 'hash', cap: 'KPI 카드 · 연결할 데이터를 되물어요' }, { ic: 'globe', cap: '웹 검색 · 실시간 환율' },
-    { ic: 'chart', cap: '사내 데이터 · 막대 차트' }, { ic: 'doc', cap: '사내 문서 · 요약 글' }];
+    { ic: 'plug', cap: '외부 API 연결 · API 키 입력 카드' }, { ic: 'chart', cap: '데이터 분석 에이전트 · 차트 + KPI 대시보드' }];
   const CSS = [
     /* 패널(2026-11-20, 14절): 홈 오른쪽에 붙는 대화 패널 — 위 60 막대 아래부터 바닥까지, 너비 460. 열리면 홈(.hero)이 그만큼 좁아져 격자가
        다시 놓인다(좁으면 2열 · 1열, static/home_dash.js). 800 이하의 좁은 창에서는 홈을 밀지 않고 덮는다
@@ -498,6 +622,14 @@
        the home (.hero), whose grid re-flows (two columns, then one); on windows up to 800 wide it covers the home instead */
     '.wa{display:none;position:fixed;top:60px;right:0;bottom:0;z-index:45;width:460px;max-width:100vw;flex-direction:column;background:#fff;border-left:1px solid #E1E5F0;border-top:1px solid #E1E5F0;border-top-left-radius:16px;box-shadow:-6px 0 24px rgba(16,24,40,.06);}',
     'body.wa-open .wa{display:flex;}',
+    /* 질문 모드(2026-12-01, 15절): 편집 도구 · 가져올 곳 고르기 없이, 머리줄에 '질문' 표, 답 아래 [메인 채팅에서 이어 묻기]
+       ask mode (2026-12-01, section 15): no edit tools or source pickers, an 'Ask' tag in the head and [Continue in the main chat] under an answer */
+    '.wa.ask .wa-cb,.wa.ask .wa-pb,.wa.ask .wa-tabs{display:none !important;}',
+    '.wa-askb{flex-shrink:0;margin-left:8px;padding:1px 8px;border-radius:9999px;background:var(--primary-soft,#F2F6FF);color:var(--primary,#4450CE);font-size:11.5px;line-height:18px;font-weight:600;}',
+    '.wa-hand{margin-top:8px;}',
+    '.wa-hand-b{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 12px;border:1px solid #CDD1DC;border-radius:9999px;background:#fff;font:inherit;font-size:12.5px;font-weight:600;color:#3E424B;cursor:pointer;}',
+    '.wa-hand-b:hover{background:#F6F8FD;}',
+    '.wa-hand-b svg{width:14px;height:14px;}',
     'body.wa-open .hero{margin-right:460px;}',
     'body.wa-open .ph{flex-wrap:wrap;row-gap:12px;}',
     '@media (max-width:800px){body.wa-open .hero{margin-right:0;}.wa{box-shadow:-10px 0 30px rgba(16,24,40,.18);}}',
@@ -675,6 +807,36 @@
     '.wa-ft button{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--muted);}',
     '.wa-ft button:hover{background:var(--soft-3);color:var(--ink-2);}',
     '.wa-ft svg{width:15px;height:15px;}',
+    /* 연결 · 권한 요청 카드(2026-12-02, 16절) / the connection and permission cards */
+    '.wa-cnl-r{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #EEF0F6;font-size:12px;line-height:18px;min-width:0;}',
+    '.wa-cnl-r .n{font-weight:600;color:var(--ink);flex-shrink:0;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '.wa-cnl-r .h{flex:1;min-width:0;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '.wa-cnl-r .st{flex-shrink:0;padding:0 8px;border-radius:9999px;background:#EAF5EE;color:#1E7A45;}',
+    '.wa-cnl-r .st.auth,.wa-cnl-r .st.fail{background:#FFF3E0;color:#8A5A00;}',
+    '.wa-cnl-r button{flex-shrink:0;width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer;}',
+    '.wa-cnl-r button:hover{background:#F2F3F8;color:#C62828;}',
+    '.wa-cnl-r button:focus-visible{outline:2px solid var(--primary);outline-offset:1px;}',
+    '.wa-cnl-r button svg{width:15px;height:15px;}',
+    '.wa-cnl-e{padding:6px 0;font-size:12px;color:var(--muted);}',
+    '.wa-cn{align-self:stretch;display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid #D9DEF7;border-radius:14px;background:#fff;}',
+    '.wa-cn.done{gap:6px;background:#F7F8FF;}',
+    '.wa-cn-t{display:flex;align-items:center;gap:8px;font-size:14px;line-height:21px;font-weight:600;color:var(--ink);}',
+    '.wa-cn-t svg{width:18px;height:18px;flex-shrink:0;color:var(--primary);}',
+    '.wa-cn-q{font-size:13px;line-height:19px;color:var(--ink-2);}',
+    '.wa-cn-fs{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;}',
+    '.wa-cn-f{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;line-height:17px;color:var(--muted);}',
+    '.wa-cn-f:has(#waCnUrl),.wa-cn-f:has(#waCnKey){grid-column:1 / -1;}',
+    '.wa-cn-f input,.wa-cn-f select{height:34px;padding:0 10px;border:1px solid #D5DBF7;border-radius:8px;background:#fff;font:inherit;font-size:13px;color:var(--ink);min-width:0;}',
+    '.wa-cn-f input:focus,.wa-cn-f select:focus{outline:2px solid var(--primary);outline-offset:-1px;}',
+    '.wa-cn-h{display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:18px;color:var(--muted);}',
+    '.wa-cn-h svg{width:14px;height:14px;flex-shrink:0;margin-top:2px;}',
+    '.wa-cn-er{font-size:12px;line-height:18px;color:#C62828;}',
+    '.wa-cn-ft{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;}',
+    '.wa-cn-go,.wa-cn-2{height:32px;padding:0 14px;border-radius:8px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;}',
+    '.wa-cn-go{border:0;background:var(--primary);color:#fff;}',
+    '.wa-cn-2{border:1px solid #D5DBF7;background:#fff;color:var(--ink-2);}',
+    '.wa-cn-go:disabled,.wa-cn-2:disabled{opacity:.6;cursor:default;}',
+    '.wa-cn-go:focus-visible,.wa-cn-2:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}',
     '.wa-ask{align-self:stretch;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid #D9DEF7;border-radius:14px;background:#F7F8FF;}',
     '.wa-ask .q{display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:21px;font-weight:600;color:var(--ink);}',
     '.wa-ask .q svg{width:18px;height:18px;flex-shrink:0;margin-top:1px;color:var(--primary);}',
@@ -710,6 +872,8 @@
     '.wa-ex{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:18px;}',
     '.wa-ex button{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid #E6E8EF;border-radius:14px;background:#fff;text-align:left;transition:border-color .15s,background-color .15s;}',
     '.wa-ex button:hover{border-color:#B9C0F2;background:#FAFBFF;}',
+    '.wa-ex button:last-child:nth-child(odd){grid-column:1 / -1;}',   /* 홀수 개면 마지막 예는 한 줄 전체 / an odd last card spans the row */
+    '.wa-ex .q{overflow-wrap:anywhere;}',
     '.wa-ex button:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}',
     '.wa-ex .ic{flex-shrink:0;width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:#F1F3F9;color:var(--ink-3);transition:background-color .15s,color .15s;}',
     '.wa-ex button:hover .ic{background:var(--primary-soft);color:var(--primary);}',
@@ -820,7 +984,7 @@
   const W = { built: false, owner: '', key: '', widget: waBlank(), model: waBlankModel(), saved: null, savedAt: '', msgs: [], undo: [],
     busy: false, wait: 0, mine: null, tools: null, menu: '', seq: 0, renaming: false, draft: null, live: null, ctrl: null, stopped: false,
     scope: 'auto', res: [], group: '', queue: [], qfold: false, label: waLabel('new', ''), at: '', peek: null, open: {}, fold: {}, refreshing: false,
-    askForm: { mi: -1, opt: '', text: '', err: '' }, nid: 0, chatOk: true, shown: false, tab: 'chat', syncing: false, hold: false, sizeRun: false, want: '', goneKey: '' };
+    conns: null, connsBusy: false, askForm: { mi: -1, opt: '', text: '', err: '' }, cn: { mi: -1, name: '', url: '', type: '', hn: '', key: '', err: '', busy: false }, nid: 0, chatOk: true, shown: false, tab: 'chat', syncing: false, hold: false, sizeRun: false, want: '', goneKey: '' };
   let root = null;
 
   function owner() {
@@ -963,13 +1127,15 @@
   function paint(bottom) { paintBar(); paintSide(); paintChat(bottom); paintHome(); tr(); grow($('#waIn')); }
   function paintBar() {
     const nm = $('#waNm'), d = dirty(), b = busy();
-    if (!W.renaming) {
+    root.classList.toggle('ask', !!W.ask);
+    if (W.ask) nm.innerHTML = '<span class="wa-nmtx" data-i18n-skip>' + E(W.ask.name) + '</span><span class="wa-askb" data-i18n-skip>' + E(U('askBadge')) + '</span>';
+    else if (!W.renaming) {
       nm.innerHTML = '<span class="wa-nmtx" data-i18n-skip>' + E(W.widget.title) + '</span><button type="button" class="wa-ic" data-wa="rename" title="' + TX.rename + '">' + ICON.pen + '</button>';
     }
     // 상태 알약(탭 줄 오른쪽): 홈에 반영됨 + 시각. 반영하지 못했으면(저장 실패 · 내용 없음) 누르는 [다시 저장]
     // the status pill (right of the tabs): applied to Home with the time; a [save again] button when it could not be applied
     const st = $('#waSt'), unsaved = !b && d && (!!W.key || waHasContent(W.widget));
-    st.hidden = b || (!unsaved && !W.key);
+    st.hidden = b || (!unsaved && !W.key) || !!W.ask;
     st.classList.toggle('dirty', unsaved);
     st.disabled = !unsaved;
     st.textContent = unsaved ? U('stUnsaved') : (W.key ? U('stSaved', { t: when(W.savedAt).slice(5) }) : '');
@@ -1019,6 +1185,7 @@
   function paintHome() {
     const hd = HD();
     if (!hd || !hd.preview) return;
+    if (W.ask) { hd.ghost(null); hd.preview('', null); hd.focus(W.shown || W.busy ? W.key : ''); return; }
     const peek = W.peek && W.peek.model ? W.peek.model : null, draft = W.busy && W.draft ? W.draft : null;
     const name = peek ? (peek.title || '') : (draft && draft.title ? draft.title : W.widget.title);
     if (W.key) {
@@ -1054,6 +1221,7 @@
   // 홈에 없는 위젯(배치 편집에서 뺐다 · 놓지 못했다): 알리고 [홈에 놓기] / a widget off Home (removed in layout editing, or not placed): say so and offer [Put on Home]
   function offHome() {
     const hd = HD();
+    if (W.ask) return false;
     try { return !!(W.key && hd && hd.state && hd.state() && !placed() && !W.syncing); } catch (e) { return false; }
   }
   function paintNote() {
@@ -1063,6 +1231,9 @@
   }
   // 탭 · 알림 줄 · 정보(크기 · 위젯 정보 · 지우기) · 기록 / tabs, notice rows, info (size, widget info, delete) and history
   function paintSide() {
+    if (W.ask) W.tab = 'chat';
+    const tabsRow = root.querySelector('.wa-tabs');
+    if (tabsRow) tabsRow.hidden = !!W.ask;
     root.querySelectorAll('[data-wa-tab]').forEach(t => {
       const on = t.dataset.waTab === W.tab;
       t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on));
@@ -1072,9 +1243,40 @@
     const info = $('#waPaneInfo'), hist = $('#waPaneHist');
     info.hidden = W.tab !== 'info'; hist.hidden = W.tab !== 'hist';
     paintNote(); paintPeek();
-    info.innerHTML = W.tab !== 'info' ? '' : sizeHtml() + '<section class="wa-pnl" id="waInfo">' + infoHtml() + '</section>' +
+    if (W.tab === 'info' && W.conns === null && !W.connsBusy) loadConns();
+    info.innerHTML = W.tab !== 'info' ? '' : sizeHtml() + '<section class="wa-pnl" id="waInfo">' + infoHtml() + '</section>' + connsHtml() +
       (W.key ? '<button type="button" class="wa-del" data-wa-act="delete"' + (busy() ? ' disabled' : '') + '>' + ICON.trash + '<span>' + E(U('del')) + '</span></button>' : '');
     hist.innerHTML = W.tab !== 'hist' ? '' : '<section class="wa-pnl" id="waHist">' + histHtml() + '</section>';
+  }
+  /* 내 연결(16절): 이름 · 주소의 호스트 · 상태 · [지우기]. 키는 서버가 돌려주지 않는다 / my connections: name, host, status and [Delete]; keys never come back */
+  function loadConns() {
+    W.connsBusy = true;
+    const me = W.owner;
+    api('GET', '/api/home/agent/connections?acting_user_id=' + encodeURIComponent(me)).then(d => {
+      W.connsBusy = false;
+      if (W.owner !== me) return;
+      W.conns = Array.isArray(d && d.connections) ? d.connections : [];
+      const box = $('#waConns');   // 그 칸만 바꾼다(정보 칸의 반짝임 등은 그대로) / only this section changes
+      if (box && W.tab === 'info') { box.outerHTML = connsHtml(); tr(); }
+    }, () => { W.connsBusy = false; W.conns = []; });
+  }
+  function connsHtml() {
+    const list = Array.isArray(W.conns) ? W.conns : [];
+    const host = u => { try { return new URL(u).host; } catch (e) { return ''; } };
+    const rows = list.map(c => '<div class="wa-cnl-r"><span class="n" data-i18n-skip>' + E(c.name) + '</span><span class="h" data-i18n-skip>' + E(host(c.url)) + '</span>' +
+      '<span class="st ' + E(c.status) + '">' + E(U('cst_' + (c.status === 'ok' ? 'ok' : c.status === 'auth' ? 'auth' : 'fail'))) + '</span>' +
+      '<button type="button" data-wa-cndel="' + E(c.id) + '" title="' + E(U('cnDel')) + '" aria-label="' + E(U('cnDel')) + '">' + ICON.trash + '</button></div>').join('');
+    return '<section class="wa-pnl" id="waConns"><div class="wa-pnl-t">' + ICON.plug + '<span>' + E(U('myConns')) + '</span><span class="sub">' + E(U('myConnsSub')) + '</span></div>' +
+      (rows || '<div class="wa-cnl-e">' + E(W.conns === null ? U('refreshing') : U('myConnsNone')) + '</div>') + '</section>';
+  }
+  function delConn(id) {
+    const c = (W.conns || []).filter(x => x.id === id)[0];
+    if (!c) return;
+    ask({ title: U('cnDelAsk', { name: c.name }), body: U('cnDelBody'), ok: U('delGo'), raw: true, danger: true, run: () => {
+      api('DELETE', '/api/home/agent/connections/' + encodeURIComponent(id) + '?acting_user_id=' + encodeURIComponent(W.owner)).then(() => {
+        W.conns = (W.conns || []).filter(x => x.id !== id); const box = $('#waConns'); if (box) box.outerHTML = connsHtml(); toast(U('cnDeleted'));
+      }, err => toast((err && err.message) || U('cnDelFail')));
+    } });
   }
   function infoHtml() {
     const w = W.widget, info = waInfo(w), v = waViewOf(w), sz = curSize();
@@ -1131,6 +1333,9 @@
     } else if (c.status === 'run') {
       sub = U('subRun');
       lines.push(lineHtml('run', U(c.fallback && src === 'web' ? 'webFallback' : 'run_' + src)));
+    } else if (c.status === 'fail' && nt.need) {   // 모자란 것 → 아래 요청 카드 / what is missing → the request card below
+      sub = U('subNeed');
+      lines.push(lineHtml('fail', U(nt.need === 'connect' ? 'needConnect' : 'needPermission', { why: nt.why || '' }), true));
     } else if (c.status === 'fail') {
       sub = U(nt.skipped ? 'subSkipped' : 'subFail');
       lines.push(nt.skipped ? lineHtml('done', U('skipped')) : lineHtml('fail', U('failWhy', { why: nt.why || '' }), true));
@@ -1142,6 +1347,13 @@
         lines.push(lineHtml('done', U('docsFound')));
         if (pages.length) lines.push(lineHtml('done', U('docsPages', { pages: pages.slice(0, 5).join(', ') })));
         if (docs.length) lines.push(lineHtml('done', U('docsRefs', { n: refs.length, first: docs[0], more: docs.length > 1 ? U('more', { k: docs.length - 1 }) : '' }), true));
+      } else if (src === 'local') {
+        sub = U('subDocs', { d: uniq(refs.map(r => r.label)).length, p: refs.length });
+        lines.push(lineHtml('done', U('localFound')));
+      } else if (src === 'api') {
+        const names = uniq(refs.map(r => r.label));
+        sub = names[0] || srcName('api');
+        lines.push(lineHtml('done', U('apiFound', { name: names[0] || srcName('api') }), true));
       } else if (src === 'data') {
         const tables = uniq(refs.map(r => r.label));
         sub = U('subRows', { rows: nt.rows || 0 });
@@ -1234,11 +1446,50 @@
     return '<div class="wa-af" role="group" aria-labelledby="waAfT"><div class="wa-af-t" id="waAfT">' + E(U('afTitle')) + '</div>' +
       '<div class="wa-af-q"><span>Q.</span><span' + (fixed ? '' : ' data-i18n-skip') + '>' + E(a.question || ASK_TEXT) + '</span></div>' +
       (Array.isArray(a.cards) && a.cards.length ? '<div class="wa-af-cs">' + a.cards.map(c => '<span class="c" data-i18n-skip>' + E(c) + '</span>').join('') + '</div>' : '') +
-      '<div class="wa-af-os" role="radiogroup">' + SOURCES.map(s => '<button type="button" class="wa-af-o' + (st.opt === s ? ' on' : '') + '" role="radio" aria-checked="' + (st.opt === s) +
+      '<div class="wa-af-os" role="radiogroup">' + ASK_OPTS.map(s => '<button type="button" class="wa-af-o' + (st.opt === s ? ' on' : '') + '" role="radio" aria-checked="' + (st.opt === s) +
         '" data-wa-opt="' + s + '"><span class="rd"></span><span>' + E(U('opt_' + s)) + '</span></button>').join('') + '</div>' +
       '<input type="text" class="wa-af-in" id="waAfIn" maxlength="300" placeholder="' + E(U('afPh')) + '" value="' + E(st.text) + '" data-i18n-skip>' +
       (a.hint ? '<div class="wa-af-h">' + E(a.hint) + '</div>' : '') + (st.err ? '<div class="wa-af-er" role="alert">' + E(st.err) + '</div>' : '') +
       '<div class="wa-af-ft"><button type="button" class="wa-af-go" data-wa-act="ask-go" data-mi="' + i + '">' + E(U('afGo')) + '</button></div></div>';
+  }
+  /* 연결 카드(16절): 이름 · 주소 · 인증 방식 · 이름 · 키 → [연결하고 시험하기](보관소로 바로) · [관리자에게 등록 요청]. 다시 연결이면 키 칸만.
+     키 칸(type=password)은 값을 HTML 에 싣지 않는다(paintChat 이 그린 뒤 넣는다). 한 번 처리한 카드는 결과만 보인다.
+     the connection card (section 16): name, URL, auth scheme, its name and the key → [Connect and test] (straight to the vault) and [Ask an
+     admin]; a reconnect shows the key field only. The password field never carries its value in HTML (paintChat sets it afterwards). */
+  function connHtml(a, i, live) {
+    const c = a.connect || {}, re = !!c.ref;
+    const head = '<div class="wa-cn-t">' + ICON.plug + '<span>' + E(U(re ? 'cnTitleRe' : 'cnTitle')) + '</span></div>' +
+      '<div class="wa-cn-q" data-i18n-skip>' + E(a.question || '') + (c.why ? ' · ' + E(c.why) : '') + '</div>';
+    if (a.done || !live) {
+      const st = a.done === 'connected' ? lineHtml('ok', U('cnDone', { name: c.name || '' }), true) : a.done === 'requested' ? lineHtml('done', U('rqDone')) : '';
+      return '<div class="wa-cn done">' + head + st + '</div>';
+    }
+    if (W.cn.mi !== i) W.cn = { mi: i, name: c.name || '', url: c.url || '', type: c.auth_type || 'bearer', hn: c.auth_name || '', key: '', err: '', busy: false };
+    const f = W.cn, field = (id, label, inner) => '<label class="wa-cn-f" for="' + id + '"><span>' + E(U(label)) + '</span>' + inner + '</label>';
+    let body = '';
+    if (!re) {
+      body += field('waCnName', 'cnName', '<input type="text" id="waCnName" maxlength="40" value="' + E(f.name) + '" data-i18n-skip>');
+      body += field('waCnUrl', 'cnUrl', '<input type="url" id="waCnUrl" maxlength="500" placeholder="' + E(U('cnUrlPh')) + '" value="' + E(f.url) + '" data-i18n-skip>');
+      body += field('waCnType', 'cnType', '<select id="waCnType">' + AUTH_TYPES.map(t => '<option value="' + t + '"' + (f.type === t ? ' selected' : '') + '>' + E(U('au_' + t)) + '</option>').join('') + '</select>');
+      if (f.type === 'header' || f.type === 'query') body += field('waCnHn', 'cnHn', '<input type="text" id="waCnHn" maxlength="60" placeholder="' + E(U('cnHnPh')) + '" value="' + E(f.hn) + '" data-i18n-skip>');
+    }
+    if (re || f.type !== 'none') {
+      body += field('waCnKey', 'cnKey', '<input type="password" id="waCnKey" maxlength="500" autocomplete="new-password" spellcheck="false" placeholder="' + E(U('cnKeyPh')) + '" data-i18n-skip>');
+    }
+    return '<div class="wa-cn" role="group" aria-label="' + E(U(re ? 'cnTitleRe' : 'cnTitle')) + '">' + head + '<div class="wa-cn-fs">' + body + '</div>' +
+      (a.hint ? '<div class="wa-cn-h">' + ICON.lock + '<span>' + E(a.hint) + '</span></div>' : '') +
+      (f.err ? '<div class="wa-cn-er" role="alert" data-i18n-skip>' + E(f.err) + '</div>' : '') +
+      '<div class="wa-cn-ft">' + (re ? '' : '<button type="button" class="wa-cn-2" data-wa-act="cn-admin" data-mi="' + i + '"' + (f.busy ? ' disabled' : '') + '>' + E(U('cnAdmin')) + '</button>') +
+      '<button type="button" class="wa-cn-go" data-wa-act="cn-go" data-mi="' + i + '"' + (f.busy ? ' disabled' : '') + '>' + E(U(f.busy ? 'cnBusy' : re ? 'cnGoRe' : 'cnGo')) + '</button></div></div>';
+  }
+  // 권한 요청 카드 / the permission-request card
+  function permHtml(a, i, live) {
+    const q = a.permission || {};
+    const head = '<div class="wa-cn-t">' + ICON.lock + '<span>' + E(U('pmTitle')) + '</span></div><div class="wa-cn-q" data-i18n-skip>' + E(a.question || '') + (q.why ? ' · ' + E(q.why) : '') + '</div>';
+    if (a.done === 'requested') return '<div class="wa-cn done">' + head + lineHtml('done', U('rqDone')) + '</div>';
+    if (!live) return '<div class="wa-cn done">' + head + '</div>';
+    return '<div class="wa-cn">' + head + (a.hint ? '<div class="wa-cn-h">' + ICON.ask + '<span>' + E(a.hint) + '</span></div>' : '') +
+      '<div class="wa-cn-ft"><button type="button" class="wa-cn-go" data-wa-act="pm-go" data-mi="' + i + '">' + E(U('pmGo')) + '</button></div></div>';
   }
   function nextHtml(list) {
     const en = isEn() ? 1 : 0;
@@ -1247,7 +1498,7 @@
   }
   function srcHtml(refs) {
     return '<div class="wa-sec"><div class="wa-sec-t">' + E(U('cOrigin')) + '</div><div class="wa-src">' + refs.slice(0, 6).map(r => {
-      const t = r.label + (r.page ? ' · p.' + r.page : ''), ic = ICON[r.kind === 'web' ? 'globe' : r.kind === 'data' ? 'db' : 'doc'];
+      const t = r.label + (r.page ? ' · p.' + r.page : ''), ic = ICON[r.kind === 'web' ? 'globe' : r.kind === 'data' ? 'db' : r.kind === 'api' ? 'plug' : 'doc'];
       return /^https?:\/\//i.test(r.url || '') ? '<a href="' + E(r.url) + '" target="_blank" rel="noopener noreferrer" data-i18n-skip title="' + E(t) + '">' + ic + '<span>' + E(t) + '</span></a>'
         : '<span class="s" data-i18n-skip title="' + E(t) + '">' + ic + '<span>' + E(t) + '</span></span>';
     }).join('') + '</div></div>';
@@ -1274,8 +1525,11 @@
     if (m.stopped) h += '<div class="wa-tx muted" data-i18n-skip>' + E(U('stopped')) + '</div>';
     else if (m.text) h += '<div class="wa-tx" data-i18n-skip>' + E(m.text) + '</div>';
     if (Array.isArray(m.changes) && m.changes.length) h += changesHtml(m.changes);
-    if (m.ask) h += isLast && !busy() ? askFormHtml(m.ask, i) : askStaticHtml(m.ask);
-    if (isLast && !busy() && !m.ask && !m.stopped) { const nx = waNext(W.widget); if (nx.length) h += nextHtml(nx); }
+    if (m.ask && m.ask.kind === 'connect') h += connHtml(m.ask, i, isLast && !busy());
+    else if (m.ask && m.ask.kind === 'permission') h += permHtml(m.ask, i, isLast && !busy());
+    else if (m.ask) h += isLast && !busy() ? askFormHtml(m.ask, i) : askStaticHtml(m.ask);
+    if (m.handoff && !m.error) h += '<div class="wa-hand"><button type="button" class="wa-hand-b" data-wa-act="handoff" data-mi="' + i + '">' + E(U('handoff')) + ICON.chevR + '</button></div>';
+    if (isLast && !busy() && !m.ask && !m.stopped && !W.ask) { const nx = waNext(W.widget); if (nx.length) h += nextHtml(nx); }
     if (Array.isArray(m.refs) && m.refs.length) h += srcHtml(m.refs);
     h += footHtml(m, i, isLast);
     return '<div class="wa-m wa-a">' + AV + '<div class="wa-ab">' + h + '</div></div>';
@@ -1295,19 +1549,28 @@
       h += '<div class="wa-m wa-a live">' + AV + '<div class="wa-ab">' + (frameHas(W.live.frame) ? whoHtml(W.live.frame.order.length > 0) + frameHtml(W.live.frame, { key: 'live', live: true })
         : '<div class="wa-think"><span class="wa-spin" aria-hidden="true"></span><span data-i18n-skip>' + E(U('think')) + '</span></div>') + '</div></div>';
     }
+    if (!h && W.ask) {
+      const snap = askSnap(W.ask.key), ex = ASK_EX[W.ask.key] || [];
+      h = '<div class="wa-hello"><span class="wa-hello-ic" aria-hidden="true">' + ICON.spark + '</span><p class="t" data-i18n-skip>' + E(U('askHello', { name: W.ask.name })) + '</p>' +
+        '<p class="s" data-i18n-skip>' + E(U('askSub')) + '</p>' + (snap && snap.source ? '<p class="h" data-i18n-skip>' + E(U('askSrc', { s: snap.source })) + '</p>' : '') +
+        '<div class="wa-ex">' + ex.map(q => '<button type="button" data-wa-ex><span class="ic" aria-hidden="true">' + ICON.spark + '</span><span class="tx"><span class="q" data-i18n-skip>' +
+          E(q[isEn() ? 1 : 0]) + '</span></span></button>').join('') + '</div></div>';
+    }
     if (!h) {
       h = '<div class="wa-hello"><span class="wa-hello-ic" aria-hidden="true">' + ICON.spark + '</span><p class="t">' + TX.hello + '</p><p class="s">' + TX.helloSub + '</p><p class="h" data-i18n-skip>' + E(U('pickHint')) + '</p><div class="wa-ex">' +
         STARTERS.map((s, i) => { const u = STARTER_UI[i];
           return '<button type="button" data-wa-ex><span class="ic" aria-hidden="true">' + ICON[u ? u.ic : 'spark'] + '</span><span class="tx"><span class="q">' + E(s) + '</span>' +
             (u ? '<span class="c">' + E(u.cap) + '</span>' : '') + '</span></button>'; }).join('') + '</div></div>';
     }
-    const focus = document.activeElement && document.activeElement.id === 'waAfIn';
+    const focusId = document.activeElement && /^wa(AfIn|Cn\w+)$/.test(document.activeElement.id || '') ? document.activeElement.id : '';
     box.innerHTML = h;
     box.scrollTop = stick ? box.scrollHeight : top;
-    if (focus) { const f = $('#waAfIn'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }
+    const kf = $('#waCnKey');
+    if (kf) kf.value = W.cn.key;
+    if (focusId) { const f = $('#' + focusId); if (f) { f.focus(); if (typeof f.setSelectionRange === 'function' && f.type !== 'password' && f.tagName === 'INPUT') f.setSelectionRange(f.value.length, f.value.length); } }
     const lm = W.msgs[last];
     const inp = $('#waIn');
-    inp.placeholder = W.busy ? U('busyPh') : (lm && lm.role === 'agent' && lm.ask ? TX.askPlaceholder : TX.placeholder);
+    inp.placeholder = W.busy ? U('busyPh') : W.ask ? U('askPh', { name: W.ask.name }) : (lm && lm.role === 'agent' && lm.ask && lm.ask.kind === 'data' ? TX.askPlaceholder : TX.placeholder);   // 연결 · 권한 카드는 보통 안내 / the usual hint under connection and permission cards
     grow(inp);
   }
   function paintQueue() {
@@ -1347,8 +1610,10 @@
     // 그 사이 사람이 바뀌었다(뷰애즈): 이전 사람의 위젯 · 대화를 새 사람으로 저장하지 않게 처음 상태로(독립 검토)
     // the person changed meanwhile (view-as): reset, so the previous person's widget and conversation are never saved as the new person's
     if (owner() !== W.owner) { reset(TX.moved); return; }
+    if (!opts.trusted && waLooksSecret(text)) { toast(U('secretBlock')); return; }   // 키는 채팅으로 가지 않는다(입력은 그대로 둔다) / keys never go as chat (the input stays)
     const source = opts.source && (opts.source === 'auto' || opts.source === 'internal' || SOURCES.indexOf(opts.source) >= 0) ? opts.source : waSourceOf(W.scope, W.res);
     if (busy()) { enqueue(text, source); return; }
+    if (W.ask) { askSend(text); return; }
     closeMenu();
     if (!opts.keepInput) { const input = $('#waIn'); input.value = ''; grow(input); }
     W.peek = null; W.stopped = false; W.tab = 'chat'; W.sizeRun = false;
@@ -1582,6 +1847,60 @@
     send(text, { source: opt || waSourceOf(W.scope, W.res), keepInput: true });
   }
 
+  /* 연결 카드 제출(16절): 키는 이 요청 본문으로만 서버 보관소에 간다 — W.msgs · 대화 저장본 · 턴 요청에는 싣지 않는다. 성공하면 카드에 '연결됨'을 적고
+     키를 비운 뒤, 이어 가는 요청을 업무 시스템 API 로 보낸다(턴은 '연결을 마쳤다'는 말만 받는다).
+     submitting the connection card (section 16): the key reaches the server vault only in this request body, never in W.msgs, the saved
+     conversation or a turn. On success the card says 'connected', the key is cleared and a follow-up goes to the business-system API. */
+  function connGo(i) {
+    const m = W.msgs[i];
+    if (!m || !m.ask || m.ask.kind !== 'connect' || m.ask.done || busy() || W.cn.busy) return;
+    const c = m.ask.connect || {}, re = !!c.ref, f = W.cn;
+    const bad = waConnCheck(f, re);
+    if (bad) { f.err = U(bad); paintChat(); return; }
+    f.busy = true; f.err = ''; paintChat();
+    const me = W.owner, key = W.key;
+    // 연결 설명 = 만들려던 것(실패 문장이 아니라 — 검토 2026-12-02: 고르는 모델이 '연결되어 있지 않습니다'를 설명으로 읽었다)
+    // the description = what was being built, never the failure sentence (review: the picker read 'not connected' as the description)
+    const req = re ? api('PUT', '/api/home/agent/connections/' + encodeURIComponent(c.ref) + '/secret', { acting_user_id: me, secret: f.key })
+      : api('POST', '/api/home/agent/connections', { acting_user_id: me, name: f.name.trim(), url: f.url.trim(), auth_type: f.type,
+        auth_name: f.type === 'header' || f.type === 'query' ? f.hn.trim() : '', secret: f.type === 'none' ? '' : f.key, description: m.ask.need || f.name.trim() });
+    // 그 사이 다른 위젯 · 다른 사람이 되었으면 끝(채팅을 보낸 것만으로는 멈추지 않는다 — 검토) / stop only when the widget or the person changed
+    const alive = () => W.key === key && W.owner === me && W.msgs.indexOf(m) >= 0;
+    req.then(d => {
+      if (!alive()) return;
+      const name = (d && d.connection && d.connection.name) || f.name.trim() || c.name || '';
+      W.cn = { mi: -1, name: '', url: '', type: '', hn: '', key: '', err: '', busy: false };
+      W.conns = null;   // 내 연결 목록을 다시 읽는다 / my connections are read again
+      m.ask = Object.assign({}, m.ask, { done: 'connected', connect: Object.assign({}, c, { name: name }) });
+      paintChat(); saveChat();
+      // 다시 연결 + 이 위젯이 그 연결을 쓰면: 모델 없이 지금 새로 가져오기(표시도 지워진다), 아니면 이어 가는 턴(화면이 지은 글이라 키 검사 없음)
+      // a reconnect used by this widget: refresh now without the model (the mark clears); otherwise a follow-up turn (screen-made text, not checked)
+      const uses = re && (W.widget && Array.isArray(W.widget.origins) ? W.widget.origins : []).some(o => o && o.api && o.api.ref === c.ref);
+      if (uses && !busy()) refreshNow();
+      else send(U(re ? 'cnSentRe' : 'cnSent', { name: name }), { source: 'api', keepInput: true, trusted: true });
+    }, err => {
+      if (!alive()) return;
+      f.busy = false; f.key = ''; f.err = (err && err.message) || U('cnFail');   // 실패하면 키도 비운다 / a failure clears the key too
+      paintChat();
+    });
+  }
+  // 관리자에게 요청(연결 등록 · 권한) / asking an administrator (registration or permission)
+  function requestAdmin(i, kind) {
+    const m = W.msgs[i];
+    if (!m || !m.ask || m.ask.done || busy()) return;
+    const a = m.ask, c = a.connect || {}, q = a.permission || {};
+    const title = kind === 'permission' ? (q.target || a.question) : (W.cn.mi === i && W.cn.name.trim() ? W.cn.name.trim() : (c.name || a.question));
+    const body = { acting_user_id: W.owner, kind: kind, title: String(title || '').slice(0, 80), detail: String((kind === 'permission' ? q.why : c.why) || a.need || '').slice(0, 200),
+      ref: kind === 'permission' ? (q.ref || '') : '' };
+    const seq = W.seq;
+    api('POST', '/api/home/agent/requests', body).then(() => {
+      if (seq !== W.seq) return;
+      if (kind === 'connect') W.cn = { mi: -1, name: '', url: '', type: '', hn: '', key: '', err: '', busy: false };
+      m.ask = Object.assign({}, m.ask, { done: 'requested' });
+      paintChat(); saveChat();
+    }, err => { if (seq === W.seq) toast((err && err.message) || U('rqFail')); });
+  }
+
   /* ── 홈에 반영(자동 저장) · 홈에 놓기 · 지우기 · 대화 저장 · 내 위젯 · 새 위젯
      applying to Home (auto-save), putting on Home, deleting, the saved conversation, my widgets, new widget ── */
   function sizeMoved(a, b) { return JSON.stringify((a && a.size) || null) !== JSON.stringify((b && b.size) || null); }
@@ -1676,8 +1995,8 @@
     if (W.ctrl) { try { W.ctrl.abort(); } catch (e) { /* 이미 끝났다 / already over */ } }
     W.seq++;
     W.msgs = []; W.undo = []; W.busy = false; W.wait = 0; W.renaming = false; W.draft = null; W.live = null; W.ctrl = null; W.stopped = false;
-    W.queue = []; W.peek = null; W.open = {}; W.fold = {}; W.refreshing = false; W.askForm = { mi: -1, opt: '', text: '', err: '' }; W.syncing = false;
-    W.hold = false; W.sizeRun = false; W.goneKey = ''; W.want = '';
+    W.queue = []; W.peek = null; W.open = {}; W.fold = {}; W.refreshing = false; W.askForm = { mi: -1, opt: '', text: '', err: '' }; W.cn = { mi: -1, name: '', url: '', type: '', hn: '', key: '', err: '', busy: false }; W.syncing = false;
+    W.hold = false; W.sizeRun = false; W.goneKey = ''; W.want = ''; W.ask = null; W.conns = null;
   }
   function reset(note) {
     clearState();
@@ -1686,7 +2005,18 @@
     closeMenu(); paint();
     if (note) toast(note);
   }
-  function openWidget(w) {
+  /* 홈 위젯의 '연결 필요' → [다시 연결](16절): 그 위젯을 열고, 저장된 대화를 받은 뒤 끝에 다시 연결 카드를 붙인다(모델을 부르지 않는다).
+     a home widget's 'connection needed' → [Reconnect] (section 16): opens that widget and, once its conversation has loaded, appends the
+     reconnect card (no model call). */
+  function fixMsg(fix) {
+    const name = STR(fix && fix.name, 40), ref = /^pc_[0-9a-f]{12}$/.test(STR(fix && fix.ref, 20)) ? fix.ref : '';
+    const ask = waCleanAsk({ kind: 'connect', question: name ? (ref ? "'" + name + "' 연결을 다시 해 주세요" : "'" + name + "' 연결이 필요합니다") : '업무 시스템 연결이 필요합니다',
+      hint: ref ? '새 키를 넣으면 시험 호출이 성공한 뒤에 바꿉니다. 에이전트(모델)와 대화 기록에는 값이 남지 않습니다.'
+        : '키는 이 화면의 입력 칸에만 넣어 주세요. 서버 보관소에 암호화해 두고, 에이전트(모델)와 대화 기록에는 값이 남지 않습니다.',
+      connect: { name: name, ref: ref, why: STR(fix && fix.why, 200) } });
+    return { role: 'agent', text: '', at: nowIso(), trace: [], ask: ask, frame: null, changes: [], refs: [] };
+  }
+  function openWidget(w, fix) {
     clearState();
     W.key = w.key; W.owner = owner(); W.widget = w.spec; W.model = w.model; W.saved = JSON.stringify(w.spec); W.savedAt = w.updated_at || '';
     W.label = waLabel('opened', ''); W.at = w.updated_at || nowIso();
@@ -1712,11 +2042,74 @@
         if (typeof c.label === 'string' && c.label) W.label = c.label.slice(0, MAX_LABEL);
         if (typeof c.at === 'string' && c.at) W.at = c.at.slice(0, 40);
       }
+      if (fix) W.msgs.push(fixMsg(fix));
       paint(true); drainSoon();
     }, () => {
       if (seq !== W.seq || W.key !== key) return;
       W.wait = Math.max(0, W.wait - 1);
       paint(); toast(U('chatLoadFail')); drainSoon();
+    });
+  }
+  /* 기본 위젯 질문 모드(2026-12-01, docs/widget-agent.md 15절): 고치지 않고 묻기만. 근거는 홈이 그린 그 위젯의 스냅숏(window.AI365_homeSnap) —
+     서버(POST /api/home/agent/ask)는 그 안에서만 답하고, 답할 수 없으면 [메인 채팅에서 이어 묻기]를 붙인다(사용자 결정: 제안만).
+     대화는 만든 위젯처럼 위젯마다 저장한다(GET · PUT /api/home/agent/chat/{기본 위젯 키}).
+     Ask mode for built-in widgets (2026-12-01, section 15): questions only, no edits. The ground is the snapshot the home drew for that widget
+     (window.AI365_homeSnap); the server (POST /api/home/agent/ask) answers within it and, when it cannot, a [Continue in the main chat] button
+     is added (user decision: suggest only). The conversation is saved per widget like made widgets. */
+  function askName(key) {
+    try {
+      const head = document.querySelector('#dash [data-wg="' + key + '"] > .wg-head');
+      const tx = head && Array.prototype.filter.call(head.childNodes, n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+      if (tx) return tx;
+    } catch (e) { /* 홈 격자가 없다 / no home grid */ }
+    return key;
+  }
+  function openAsk(key) {
+    clearState();
+    const name = askName(key);
+    W.ask = { key: key, name: name };
+    W.key = key; W.owner = owner(); W.widget = Object.assign(waBlank(), { title: name }); W.model = waBlankModel();
+    W.saved = JSON.stringify(W.widget); W.savedAt = ''; W.label = waLabel('opened', ''); W.at = nowIso();
+    W.chatOk = false; W.wait++; W.tab = 'chat';
+    closeMenu(); paint();
+    try { const hd = HD(); if (hd && hd.focus) hd.focus(key, true); } catch (e) { /* 홈 격자가 없다 / no home grid */ }
+    const seq = W.seq, me = W.owner;
+    api('GET', '/api/home/agent/chat/' + encodeURIComponent(key) + '?acting_user_id=' + encodeURIComponent(me)).then(d => {
+      if (seq !== W.seq || W.key !== key) return;
+      W.wait = Math.max(0, W.wait - 1); W.chatOk = true;
+      const c = d && d.chat && typeof d.chat === 'object' ? d.chat : null;
+      if (c) W.msgs = (Array.isArray(c.msgs) ? c.msgs : []).map(waCleanMsg).filter(Boolean);
+      paint(true); drainSoon();
+    }, () => {
+      if (seq !== W.seq || W.key !== key) return;
+      W.wait = Math.max(0, W.wait - 1);
+      paint(); toast(U('chatLoadFail')); drainSoon();
+    });
+  }
+  function askSnap(key) {
+    try { return typeof window.AI365_homeSnap === 'function' ? window.AI365_homeSnap(key) : null; } catch (e) { return null; }
+  }
+  function askSend(text) {
+    closeMenu();
+    const input = $('#waIn'); input.value = ''; grow(input);
+    W.peek = null; W.tab = 'chat'; W.stopped = false;
+    const seq = W.seq, me = W.owner, key = W.ask.key, name = W.ask.name;
+    const history = W.msgs.filter(m => m.text && !m.error && !m.stopped).slice(-20).map(m => ({ role: m.role, text: m.text }));
+    W.msgs.push({ role: 'user', text: text, at: nowIso() });
+    W.busy = true; W.live = { frame: waFrameEmpty() }; W.ctrl = null;
+    paint(true);
+    const snap = askSnap(key);
+    api('POST', '/api/home/agent/ask', { acting_user_id: me, key: key, name: name, snapshot: snap, messages: history, message: text }).then(d => {
+      if (seq !== W.seq) return;
+      W.msgs.push({ role: 'agent', text: (d && d.reply) || '', handoff: d && d.answerable === false ? text : '', q: text, at: nowIso() });
+    }, err => {
+      if (seq !== W.seq) return;
+      W.msgs.push({ role: 'agent', error: true, text: err.message || TX.turnFail, fixed: !err.message, q: text, at: nowIso() });
+    }).then(() => {
+      if (seq !== W.seq) return;
+      W.busy = false; W.live = null;
+      paint(true); saveChat(); drainSoon();
+      const inp = $('#waIn'); if (inp && W.shown) inp.focus();
     });
   }
   // 확인 창(반영하지 못한 변경 · 위젯 지우기). raw = 화면이 언어를 고른 글(사전을 거치지 않는다) / a confirmation; raw = text already in the screen's language
@@ -1935,6 +2328,8 @@
     }
     const qd = t.closest('[data-wa-qdel]');
     if (qd) { W.queue.splice(+qd.dataset.waQdel, 1); paintBar(); return; }
+    const cd = t.closest('[data-wa-cndel]');
+    if (cd) { delConn(cd.dataset.waCndel); return; }
     const tb = t.closest('[data-wa-tab]');
     if (tb) { W.tab = tb.dataset.waTab; paintSide(); tr(); return; }
     const act = t.closest('[data-wa-act]');
@@ -1945,12 +2340,16 @@
       else if (a === 'retry') retry(i);
       else if (a === 'res') focusInfo();
       else if (a === 'ask-go') askGo(i);
+      else if (a === 'cn-go') connGo(i);
+      else if (a === 'cn-admin') requestAdmin(i, 'connect');
+      else if (a === 'pm-go') requestAdmin(i, 'permission');
       else if (a === 'restore') { if (W.peek) restoreTo(W.peek.id); }
       else if (a === 'peek-close') { W.peek = null; paint(); }
       else if (a === 'refresh') refreshNow();
       else if (a === 'q-toggle') { W.qfold = !W.qfold; paintQueue(); }
       else if (a === 'put-home') putHome();
       else if (a === 'delete') askDelete();
+      else if (a === 'handoff') { const m = W.msgs[i]; if (m && m.handoff && typeof window.AI365_homeGoChat === 'function') window.AI365_homeGoChat(m.handoff); }
       return;
     }
     const b = t.closest('[data-wa]');
@@ -1976,6 +2375,7 @@
     if (e.key === 'Escape' && W.menu) { closeMenu(); return; }
     if (e.isComposing) return;   // 한글 조합 중의 Enter 는 글자 확정이다 / Enter while composing Korean confirms the syllable
     if (e.target.id === 'waAfIn' && e.key === 'Enter') { e.preventDefault(); askGo(W.askForm.mi); return; }
+    if (/^waCn/.test(e.target.id || '') && e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); connGo(W.cn.mi); return; }
     if (e.target.id !== 'waIn') return;
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(e.target.value); return; }
     if (e.key === '/' && !e.target.value) { e.preventDefault(); openMenu('plus'); }
@@ -1985,6 +2385,12 @@
     if (e.target.id === 'waAfIn') {
       W.askForm.text = e.target.value;
       if (W.askForm.err) { W.askForm.err = ''; const er = root.querySelector('.wa-af-er'); if (er) er.remove(); }
+    }
+    const cnField = { waCnName: 'name', waCnUrl: 'url', waCnHn: 'hn', waCnKey: 'key', waCnType: 'type' }[e.target.id];
+    if (cnField) {   // 키는 W.cn 에만(대화 · 저장본에는 없다) / the key lives in W.cn only (never in the conversation or its save)
+      W.cn[cnField] = e.target.value;
+      if (W.cn.err) { W.cn.err = ''; const er = root.querySelector('.wa-cn-er'); if (er) er.remove(); }
+      if (cnField === 'type') paintChat();   // 이름 칸 · 키 칸이 바뀐다 / the name and key fields change
     }
   }
 
@@ -2004,19 +2410,22 @@
     const bar = hero.parentNode ? hero.parentNode.querySelector('.topbar') : null;
     if (bar && root) root.style.top = Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) + 'px';
   }
-  function openPanel(key) {
+  function openPanel(key, opts) {
+    const fix = opts && opts.reconnect && typeof opts.reconnect === 'object' ? opts.reconnect : null;
     if (!W.built) { build(); W.at = nowIso(); }
     else if (owner() !== W.owner) reset(dirty() || W.msgs.length ? TX.moved : '');   // 그 사이 사람이 바뀌었다 / the person changed meanwhile
     const was = W.shown;
     setShown(true);
     paint(!was);
     if (!key || key === W.key) {
+      if (fix && key && !busy()) { W.msgs.push(fixMsg(fix)); W.tab = 'chat'; paint(true); }
       try { const hd = HD(); if (hd && hd.focus && W.key) hd.focus(W.key, true); } catch (e) { /* 홈 격자가 없다 / no home grid */ }
       const inp = $('#waIn');
       if (inp && document.hasFocus()) inp.focus({ preventScroll: true });
       return;
     }
     if (busy()) { toast(U('busyOpen')); return; }
+    if (ASKABLE.indexOf(key) >= 0) { W.want = ''; guard(TX.dirtyOpen, TX.open, () => openAsk(key)); return; }   // 기본 위젯 = 질문 모드(15절) / built-ins open in ask mode
     const me = owner();
     W.want = key;   // 이어서 다른 카드를 누르면 마지막 것만 연다 / a later click on another card wins
     loadMine().then(() => {
@@ -2025,7 +2434,7 @@
       const w = (W.mine || []).filter(x => x.key === key)[0];
       if (!w) { toast(U('openFail')); return; }
       if (busy()) { toast(U('busyOpen')); return; }
-      guard(TX.dirtyOpen, TX.open, () => openWidget(w));
+      guard(TX.dirtyOpen, TX.open, () => openWidget(w, fix));
     });
   }
   function closePanel() {
@@ -2067,5 +2476,5 @@
   });
   window.AI365_widgetAgent = { open: openPanel, close: closePanel, show: () => openPanel(''), state: () => ({ key: W.key, widget: W.widget, model: W.model, msgs: W.msgs.slice(), dirty: dirty(), busy: W.busy || W.wait > 0,
     undo: W.undo.length, queue: W.queue.slice(), source: waSourceOf(W.scope, W.res), scope: W.scope, res: W.res.slice(), label: W.label, peek: W.peek ? W.peek.id : '',
-    shown: W.shown, tab: W.tab }) };
+    shown: W.shown, tab: W.tab, ask: W.ask ? W.ask.key : '' }) };
 })();

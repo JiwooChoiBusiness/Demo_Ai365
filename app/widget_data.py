@@ -32,13 +32,15 @@ import math
 import re
 import time
 
-from app import catalog, home_widgets as hw, kb, kst, llm, report_agent as ra, report_dash as rd, settings
+from app import catalog, home_widgets as hw, kb, kst, llm, report_agent as ra, report_dash as rd, settings, widget_subagents as wsa
 
 logger = logging.getLogger("ai365.widget_data")
 
-SOURCES = ("data", "docs", "web")
+# 2026-12-02(16절): 하위 에이전트 둘을 더했다 — local(로컬 지식 에이전트) · api(업무 시스템 API). 갈래 = 하위 에이전트(같은 계약, need 포함)
+# 2026-12-02 (section 16): two more sub-agents, local (local knowledge agents) and api (business-system APIs); a branch = a sub-agent
+SOURCES = ("data", "docs", "web", "local", "api")
 VIEWS = ("kpi", "chart", "list", "text")
-SOURCE_LABEL = {"data": "사내 데이터", "docs": "사내 문서", "web": "웹 검색"}
+SOURCE_LABEL = {"data": "사내 데이터", "docs": "사내 문서", "web": "웹 검색", "local": "로컬 지식", "api": "업무 시스템 API"}
 PART_OF = {"table": "source", "numbers": "cards", "text": "text", "items": "list"}   # 결과 종류 → 위젯의 부분 / result kind → widget part
 MAX_NUMBERS = 4
 MAX_ITEMS = 8
@@ -55,18 +57,20 @@ REFRESH_WAIT = 20             # /data 가 새로 가져오기를 기다리는 �
 MATERIAL_CHARS = 6000
 
 INTENT_SYSTEM = """너는 그룹웨어 홈 위젯의 데이터 플래너다. 사용자 요청을 보고 어디서 무엇을 가져와 어떤 모양으로 보여 줄지 정한다. JSON 으로만 답한다.
-출력: {"sources": ["data" | "docs" | "web", ...], "view": "kpi" | "chart" | "list" | "text", "title": "위젯 제목(20자 이내)", "query": "가져올 내용을 한 문장으로(기간 · 대상 · 지표를 분명히)", "labels": ["KPI 카드 이름", ...]}
+출력: {"sources": ["data" | "docs" | "web" | "local" | "api", ...], "view": "kpi" | "chart" | "list" | "text", "title": "위젯 제목(20자 이내)", "query": "가져올 내용을 한 문장으로(기간 · 대상 · 지표를 분명히)", "labels": ["KPI 카드 이름", ...]}
 - data = 사내 데이터베이스(매출 · 실적 · 인원 · 근태 · 재고 · 예산 · 비용 · 프로젝트 · 고객 · 주문 · 품질 · 생산 같은 회사의 숫자와 표)
 - docs = 사내 문서(규정 · 정책 · 안내 · 매뉴얼 · 가이드 · 지침 · 복리후생 · 카탈로그 · 경영지표 문서)
 - web = 웹 검색(환율 · 주가 · 금리 · 날씨 · 뉴스 · 시장 동향 · 업계 소식 · 경쟁사 소식처럼 회사 밖의 최신 정보). 필요해 보이면 바로 고른다.
-- sources 는 가장 알맞은 곳부터 적는다. 회사 숫자면 data, 회사 문서 내용이면 docs, 회사 밖 정보면 web. 여럿이 필요하면 여럿을 적는다.
+- local = 로컬 지식 에이전트(고객 환경에 둔 문서 — 요청이 '로컬' · '고객 환경' · '현장 문서'를 말할 때만)
+- api = 업무 시스템 API(ERP · EMS · 전력 · 설비 · 알람 · 재고 시스템처럼 회사 업무 시스템이나 외부 서비스의 API, 또는 요청이 'API' · '연결한 시스템'을 말할 때)
+- sources 는 가장 알맞은 곳부터 적는다. 회사 숫자면 data, 회사 문서 내용이면 docs, 회사 밖 정보면 web, 업무 시스템이나 API 를 말하면 api. 여럿이 필요하면 여럿을 적는다.
 - view: 숫자 한두 개 → kpi, 기간 · 항목별 비교나 추이 → chart, 여러 건의 목록(뉴스 · 일정 · 항목) → list, 설명 · 요약 → text.
 - labels: view 가 kpi 일 때만, 사용자가 요청에 적은 항목의 카드 이름(최대 4개). 요청에 없는 항목을 지어 넣지 않는다 — 항목을 말하지 않았으면 대표 숫자 하나의 이름 1개. view 가 kpi 가 아니면 빈 목록."""
 
 EXTRACT_SYSTEM = """너는 홈 위젯의 내용 작성기다. [자료]에 있는 사실만으로 [요청]에 맞는 위젯 내용을 JSON 으로만 만든다. 자료에 없는 숫자나 사실은 쓰지 않는다.
 출력 형식: {"numbers": [{"label": "", "value": "", "unit": "", "note": ""}], "table": {"columns": [], "rows": []}, "items": [{"title": "", "sub": "", "url": ""}], "text": ""}
 - [모양]에 맞는 항목만 채우고 나머지는 빈 값으로 둔다.
-  kpi → numbers(최대 4개, [카드 이름]이 있으면 그 이름을 label 로) / chart → table(첫 열 = 항목이나 기간, 나머지 열 = 숫자, 행 2~24개) / list → items(최대 8개, sub 는 날짜 · 출처 같은 한 줄, url 은 [자료]에 적힌 주소만) / text → text(3문장 이내 요약)
+  kpi → numbers(최대 4개, [카드 이름]이 있으면 그 이름을 label 로) / chart → table(첫 열 = 항목이나 기간, 나머지 열 = 숫자, 행 2~24개, [열 이름]이 있으면 그 이름 그대로) / list → items(최대 8개, sub 는 날짜 · 출처 같은 한 줄, url 은 [자료]에 적힌 주소만) / text → text(3문장 이내 요약)
 - value 와 표의 숫자는 자료에 적힌 숫자 그대로 쓴다(쉼표는 빼도 된다). 단위는 unit 에 따로 적는다. note 는 기준일 · 출처 같은 짧은 설명.
 - text 는 위젯에 그대로 보이는 요약이다. 자료에 있는 내용만 쓰고, "자료에 없다 · 언급되지 않았다" 같은 말은 쓰지 않는다.
 - 자료에서 요청에 맞는 내용을 찾지 못했으면 모두 빈 값으로 둔다."""
@@ -76,6 +80,8 @@ WEB_SYSTEM = "웹 검색으로 마지막 요청에 필요한 최신 사실을 �
 # 의도 판단이 실패했을 때의 낱말 규칙 / the keyword rule when the intent call fails
 _WEB_WORDS = re.compile(r"환율|주가|증시|코스피|코스닥|나스닥|시세|날씨|기온|미세먼지|뉴스|헤드라인|속보|금리|유가|비트코인|코인|시장 동향|업계|트렌드|경쟁사")
 _DOC_WORDS = re.compile(r"규정|정책|안내|매뉴얼|가이드|지침|복리|후생|휴가|연차|취업규칙|카탈로그|절차|방침|온보딩|채용")
+# 영문 약어는 \b 대신 영문 경계로(한글이 \w 라 'ERP매출'에서 \b 가 걸리지 않는다) / ASCII boundaries, as Hangul is \w and defeats \b
+_API_WORDS = re.compile(r"(?<![A-Za-z])(?:ERP|EMS|API)(?![A-Za-z])|업무\s*시스템|연결한\s*시스템|전력\s*사용|설비|알람", re.I)
 _LIST_WORDS = re.compile(r"뉴스|헤드라인|목록|리스트|소식|일정")
 _TEXT_WORDS = re.compile(r"요약|설명|정리|안내|규정")
 _CHART_WORDS = re.compile(r"추이|비교|별|차트|그래프|월별|분기별|연도별|지점별|부서별")
@@ -115,7 +121,8 @@ def _title_of(request: str) -> str:
 
 def rule_plan(request: str) -> dict:
     """낱말 규칙 계획(의도 판단 호출이 실패했을 때) / the keyword plan (when the intent call fails)"""
-    sources = (["web"] if _WEB_WORDS.search(request) else []) + (["docs"] if _DOC_WORDS.search(request) else []) or ["data"]
+    sources = ((["api", "data"] if _API_WORDS.search(request) else []) + (["web"] if _WEB_WORDS.search(request) else [])
+               + (["docs"] if _DOC_WORDS.search(request) else []) or ["data"])
     view = ("list" if _LIST_WORDS.search(request) else "text" if _TEXT_WORDS.search(request)
             else "chart" if _CHART_WORDS.search(request) else "kpi")
     return {"sources": sources, "view": view, "title": _title_of(request), "query": request.strip()[:300], "labels": []}
@@ -175,7 +182,8 @@ def extract(query: str, view: str, labels: list[str], material: str, facts: str 
     Material → widget content. Numbers only when `facts` (the material's body, without markers such as [1], p.3, file names or
     addresses; the whole material when omitted) states them; addresses only when present in the material. None when empty."""
     material = (material or "")[:MATERIAL_CHARS]
-    prompt = (f"[요청]\n{query}\n\n[모양]\n{view}" + (f"\n\n[카드 이름]\n{', '.join(labels)}" if labels else "")
+    head = "[열 이름]" if view == "chart" else "[카드 이름]"   # 표는 다시 가져올 때 예전 열 이름을 준다 / a refetched table keeps its column names
+    prompt = (f"[요청]\n{query}\n\n[모양]\n{view}" + (f"\n\n{head}\n{', '.join(labels)}" if labels else "")
               + f"\n\n[자료]\n{material}")
     try:
         out = llm.generate(prompt, system=EXTRACT_SYSTEM, json_mode=True, tier="lite")
@@ -314,6 +322,7 @@ KO_ALIAS = "\n(위젯에 그대로 보이므로 결과 열 이름은 짧은 한�
 # (real check of 2026-11-16: a period the data does not have, such as 'this month', gave zero rows)
 RETRY_EMPTY = "\n(앞선 조회 결과가 0행이었다. 기간 조건이 있으면 데이터에 있는 가장 최근 기간(MAX)을 쓰고, 조건을 너무 좁히지 않는다)"
 RETRY_NOTE = "요청한 조건에 맞는 데이터가 없어 데이터에 있는 가장 최근 기간으로 조회했습니다"
+NO_TABLES = "데이터를 조회할 수 있는 테이블 권한이 없습니다"   # report_agent.query 의 문장 / report_agent.query's sentence
 
 
 def run_data(query: str, eff: dict | None) -> dict:
@@ -506,11 +515,22 @@ def _live_weather(query: str, view: str) -> dict:
     return {"ok": True, "kind": "numbers", "numbers": numbers, "refs": refs}
 
 
-def _branch(src: str, plan: dict, eff: dict | None) -> dict:
+def _branch(src: str, plan: dict, eff: dict | None, owner: str = "") -> dict:
+    """갈래 = 하위 에이전트 하나(같은 계약 — widget_subagents 모듈 설명) / a branch is one sub-agent (one contract)"""
     if src == "data":
-        return run_data(plan["query"], eff)
+        out = run_data(plan["query"], eff)
+        if out.get("why") == NO_TABLES:   # 테이블 권한이 하나도 없다 / no table permission at all
+            out["need"] = {"kind": "permission", "target": "사내 데이터", "ref": "p_data", "why": "사내 데이터를 쓰려면 데이터 열람 권한이 필요합니다"}
+        return out
     if src == "docs":
-        return run_docs(plan["query"], eff, plan["view"], plan["labels"])
+        out = run_docs(plan["query"], eff, plan["view"], plan["labels"])
+        if out.get("denied"):
+            out["need"] = {"kind": "permission", "target": "사내 문서", "ref": "p_know", "why": "사내 문서를 쓰려면 지식 관리 열람 권한이 필요합니다"}
+        return out
+    if src == "local":
+        return wsa.run_local(plan["query"], eff, plan["view"], plan["labels"], extract)
+    if src == "api":
+        return wsa.run_api(plan["query"], eff, owner, plan["view"], plan["labels"], extract)
     return run_web(plan["query"], plan["view"], plan["labels"])
 
 
@@ -543,6 +563,9 @@ def branch_note(src: str, res: dict) -> dict:
         out["why"] = _txt(res.get("why"), 200) or f"{SOURCE_LABEL[src]}에서 찾지 못했습니다"
         if res.get("skipped"):
             out["skipped"] = True
+        need = clean_need(res.get("need"))
+        if need:   # 모자란 것(연결 · 권한) — 화면 진행 줄이 '요청 필요'로 보인다 / what is missing, shown as 'needs a request'
+            out["need"] = need["kind"]
         return out
     kind = res.get("kind")
     out["kind"] = kind
@@ -566,10 +589,23 @@ def branch_note(src: str, res: dict) -> dict:
 
 
 CANCEL_POLL = 0.5   # 멈춤을 확인하는 간격(초) / how often a stop is checked (s)
+NEED_KINDS = ("connect", "permission")
+
+
+def clean_need(raw) -> dict | None:
+    """하위 에이전트가 돌려준 '모자란 것'을 정리한다(모르는 꼴은 None) / cleans a sub-agent's 'what is missing' (None when unknown)"""
+    if not isinstance(raw, dict) or raw.get("kind") not in NEED_KINDS:
+        return None
+    out = {"kind": raw["kind"], "why": _txt(raw.get("why"), 200), "ref": _txt(raw.get("ref"), 40)}
+    if raw["kind"] == "connect":
+        out["name"] = _txt(raw.get("name"), 60)
+    else:
+        out["target"] = _txt(raw.get("target"), 80)
+    return out
 
 
 def fetch(request: str, eff: dict | None, view: str | None = None, emit=None, plan: dict | None = None,
-          sources: list[str] | None = None, cancel=None) -> dict:
+          sources: list[str] | None = None, cancel=None, owner: str = "", prefer: str | None = None) -> dict:
     """의도 판단 → 고른 갈래 바로 실행(여럿이면 동시에) → 계획 순서로 처음 찾은 결과, 사내에서 못 찾고 웹을 고르지 않았으면 웹 한 번 더.
     기한은 갈래 전체에 하나(BRANCH_TIMEOUT)이고, 계획 순서로 결과가 정해지면 남은 갈래를 기다리지 않는다.
     sources = 사용자가 허용한 곳(입력 카드의 [자동 ▾] = 사내 · 외부와 리소스 센터, 2026-11-19): 의도 판단이 고른 곳 중 허용한 곳만(없으면 허용한
@@ -582,9 +618,14 @@ def fetch(request: str, eff: dict | None, view: str | None = None, emit=None, pl
     rest are not awaited once plan order decides. sources = places the user allows (the input card's [Auto ▾] = internal or external,
     and the resource center, 2026-11-19): the planned places within them (all of them, in SOURCES order, when the plan picked none)
     are searched, with no fallback to the web. When cancel() is true (the screen stopped) waiting ends with Cancelled.
-    emit(kind, data) announces plan (+ forced), stage (a branch starts), branch (each branch result) and picked (the branch used)."""
+    emit(kind, data) announces plan (+ forced), stage (a branch starts), branch (each branch result) and picked (the branch used).
+    2026-12-02(16절): owner = 신원(업무 시스템 API 의 내 연결), 반환에 needs(하위 에이전트가 돌려준 모자란 것 — 연결 · 권한)를 더한다. 모자란 것이
+    있으면 웹으로 넘어가지 않는다(ERP 숫자를 웹에서 지어 오지 않게). / owner = the identity (my connections); the result adds needs (what
+    the sub-agents lacked: connections, permissions), and with any need there is no web fallback (ERP numbers never come from the web)."""
     stopped = cancel if callable(cancel) else (lambda: False)
     plan = plan or plan_request(request)
+    if prefer in SOURCES:   # 오케스트레이터가 정한 하위 에이전트(먼저 찾을 곳 — 웹으로 넘어가기는 그대로) / the orchestrator's pick, fallback kept
+        plan = {**plan, "sources": [prefer]}
     if view in VIEWS:
         plan = {**plan, "view": view, "labels": plan["labels"] if view == "kpi" else []}
     allowed = {x for x in (sources or []) if isinstance(x, str) and x in SOURCES}
@@ -603,7 +644,7 @@ def fetch(request: str, eff: dict | None, view: str | None = None, emit=None, pl
         _emit(emit, "branch", branch_note(src, res))
 
     pool = cf.ThreadPoolExecutor(max_workers=len(plan["sources"]), thread_name_prefix="widget-fetch")
-    futures = {src: pool.submit(_branch, src, plan, eff) for src in plan["sources"]}
+    futures = {src: pool.submit(_branch, src, plan, eff, owner) for src in plan["sources"]}
     deadline = time.monotonic() + BRANCH_TIMEOUT
     timed_out = False
     try:
@@ -637,7 +678,8 @@ def fetch(request: str, eff: dict | None, view: str | None = None, emit=None, pl
                    else {"ok": False, "why": f"{SOURCE_LABEL[src]} 응답이 늦어 건너뛰었습니다"} if timed_out
                    else {"ok": False, "why": "다른 곳에서 찾아 기다리지 않았습니다", "skipped": True})
     origin = next((s for s in plan["sources"] if results[s].get("ok")), None)
-    if origin is None and "web" not in results and not chosen:   # DB 에 없으면 웹(고른 곳이 있으면 넘어가지 않는다) / not in the DB, so the web (never past a chosen place)
+    needs = [n for n in (clean_need(results[s].get("need")) for s in plan["sources"]) if n]
+    if origin is None and "web" not in results and not chosen and not needs:   # DB 에 없으면 웹(고른 곳 · 모자란 것이 있으면 넘어가지 않는다) / not in the DB, so the web (never past a chosen place or a need)
         if stopped():
             raise Cancelled()
         _emit(emit, "stage", {"source": "web", "label": SOURCE_LABEL["web"], "fallback": True})
@@ -652,7 +694,8 @@ def fetch(request: str, eff: dict | None, view: str | None = None, emit=None, pl
         origin = "web" if web.get("ok") else None
     _emit(emit, "picked", {"source": origin})
     return {"plan": plan, "origin": origin, "result": results[origin] if origin else None,
-            "tried": {s: r.get("why", "") for s, r in results.items() if not r.get("ok")}, "fetched_at": kst.now_iso()}
+            "tried": {s: r.get("why", "") for s, r in results.items() if not r.get("ok")}, "fetched_at": kst.now_iso(),
+            "needs": needs if origin is None else []}
 
 
 # ────────────────────────────────────────────────────────
@@ -661,7 +704,7 @@ def fetch(request: str, eff: dict | None, view: str | None = None, emit=None, pl
 
 # 출처별로 다시 가져오는 간격(초): 사내 데이터 = 저장된 SQL 을 다시 실행(가벼움), 사내 문서 · 웹 = 그 갈래를 다시(모델 호출)
 # how often each origin is fetched again (s): company data re-runs the stored SQL (cheap); documents and the web re-run the branch (model calls)
-REFRESH_TTL = {"data": 60, "docs": 6 * 3600, "web": 30 * 60}
+REFRESH_TTL = {"data": 60, "docs": 6 * 3600, "web": 30 * 60, "local": 6 * 3600, "api": 15 * 60}
 
 
 def stale(origin: dict | None) -> bool:
@@ -670,6 +713,9 @@ def stale(origin: dict | None) -> bool:
         return False
     try:
         at = dt.datetime.fromisoformat(origin.get("fetched_at") or "")
+        need = origin.get("need") if isinstance(origin.get("need"), dict) else {}
+        if need.get("at"):   # 연결이 모자라 실패한 시각이 더 늦으면 그때부터 잰다(401 을 홈을 열 때마다 부르지 않게) / a later failed try counts
+            at = max(at, dt.datetime.fromisoformat(need["at"]))
         return (kst.now() - at).total_seconds() >= REFRESH_TTL[origin["kind"]]
     except (ValueError, TypeError):   # 시각을 못 읽으면(형식 · 시간대) 다시 가져온다 — 새 시각이 적힌다 / unreadable time: fetch again
         return True
@@ -701,14 +747,43 @@ def _refetch_table(origin: dict, eff: dict | None) -> tuple[str, dict | None]:
     return ("ok", table) if table is not None else ("fail", None)
 
 
-def _rerun(origin: dict, eff: dict | None, view: str, labels: list[str]) -> dict:
-    return (run_docs(origin["query"], eff, view, labels) if origin["kind"] == "docs"
-            else run_web(origin["query"], view, labels))
+def _rerun(origin: dict, eff: dict | None, view: str, labels: list[str], owner: str = "") -> dict:
+    """저장된 출처를 같은 질의 · 모양으로 다시: 업무 시스템 API 는 저장된 {ref, inputs} 로(모델이 다시 고르지 않는다)
+    re-runs a stored origin with the same query and view; business-system APIs reuse the stored {ref, inputs} (no new pick)"""
+    kind = origin["kind"]
+    if kind == "docs":
+        return run_docs(origin["query"], eff, view, labels)
+    if kind == "local":
+        return wsa.run_local(origin["query"], eff, view, labels, extract)
+    if kind == "api":
+        return wsa.run_api(origin["query"], eff, owner, view, labels, extract, fixed=origin.get("api") or {})
+    return run_web(origin["query"], view, labels)
 
 
-def _refresh_part(new: dict, o: dict, eff: dict | None) -> str:
-    """출처 하나의 부분만 다시 가져와 new 를 고친다 → "ok" · "denied"(권한이 없어졌다) · "fail"(그대로 둔다)
-    refreshes one origin's part in `new` → "ok", "denied" (permission gone) or "fail" (left as it was)"""
+def _refresh_part(new: dict, o: dict, eff: dict | None, owner: str = "") -> str:
+    """출처 하나의 부분만 다시 가져와 new 를 고친다 → "ok" · "denied"(권한이 없어졌다) · "need"(연결이 필요하다 — 내용은 두고 출처에 표시)
+    · "fail"(그대로 둔다). refreshes one origin's part in `new` → "ok", "denied" (permission gone), "need" (a connection is needed: the
+    content stays and the origin is marked) or "fail" (left as it was)"""
+    status = _refresh_body(new, o, eff, owner)
+    if status == "ok":
+        o.pop("need", None)
+    return status
+
+
+def _rerun_checked(o: dict, eff: dict | None, view: str, labels: list[str], owner: str):
+    """다시 가져오기 + 모자란 것 확인 → (결과, 상태 또는 None). 연결이 모자라면 출처에 need 를 적고 'need'.
+    re-run plus the need check → (result, status or None); a missing connection marks the origin and gives 'need'"""
+    res = _rerun(o, eff, view, labels, owner)
+    need = clean_need(res.get("need"))
+    if need and need["kind"] == "connect":
+        o["need"] = {**need, "at": kst.now_iso()}   # 시도한 시각 — 같은 TTL 동안 다시 부르지 않는다(stale) / when tried; not retried within the TTL
+        return res, "need"
+    if res.get("denied"):
+        return res, "denied"
+    return res, None
+
+
+def _refresh_body(new: dict, o: dict, eff: dict | None, owner: str) -> str:
     part = o["part"]
     if part == "source":
         current = new.get("source") or {}
@@ -717,22 +792,26 @@ def _refresh_part(new: dict, o: dict, eff: dict | None) -> str:
             if status != "ok":
                 return status
         else:
-            res = _rerun(o, eff, "chart", [])
-            if res.get("denied"):
-                return "denied"
+            res, why = _rerun_checked(o, eff, "chart", list(current.get("columns") or []), owner)
+            if why:
+                return why
             if not res.get("ok") or res.get("kind") != "table":
                 return "fail"
             t = res["table"]
             table = t if t.get("tool") == "inline" else table_source(t["columns"], t["rows"])
             o["refs"] = res.get("refs") or o["refs"]
+        if table is not None and o["kind"] != "data" and table["columns"] != current.get("columns")                 and len(table["columns"]) == len(current.get("columns") or []):
+            # 뽑기 모델이 같은 표의 열 이름만 달리 붙였다 → 예전 이름으로(2026-12-02 8012 실검증: '재직 인원' ↔ '재직 인원수')
+            # the extractor only renamed the same table's columns → keep the old names (8012 check: '재직 인원' vs '재직 인원수')
+            table = {**table, "columns": list(current["columns"])}
         if table is None or table["columns"] != current.get("columns"):
             return "fail"   # 열이 바뀌면 차트 설정이 맞지 않는다 / changed columns no longer fit the chart settings
         new["source"] = table
         return "ok"
     if part == "cards":
-        res = _rerun(o, eff, "kpi", [c["key"] for c in o["cards"] if c["key"]])
-        if res.get("denied"):
-            return "denied"
+        res, why = _rerun_checked(o, eff, "kpi", [c["key"] for c in o["cards"] if c["key"]], owner)
+        if why:
+            return why
         if not res.get("ok") or res.get("kind") != "numbers":
             return "fail"
         got = match_numbers([c["key"] for c in o["cards"]], res["numbers"])
@@ -748,9 +827,9 @@ def _refresh_part(new: dict, o: dict, eff: dict | None) -> str:
             hit += 1
         o["refs"] = res.get("refs") or o["refs"]
         return "ok" if hit else "fail"
-    res = _rerun(o, eff, part, [])
-    if res.get("denied"):
-        return "denied"
+    res, why = _rerun_checked(o, eff, part, [], owner)
+    if why:
+        return why
     want = "text" if part == "text" else "items"
     if not res.get("ok") or res.get("kind") != want:
         return "fail"
@@ -775,7 +854,7 @@ def _withhold(new: dict, o: dict) -> None:
         new["blocks"] = [b for b in new["blocks"] if b["type"] != kind]
 
 
-def refresh(spec: dict, eff: dict | None, force: bool = False) -> dict | None:
+def refresh(spec: dict, eff: dict | None, force: bool = False, owner: str = "") -> dict | None:
     """저장된 위젯에서 때가 된 출처만 다시 가져와 새 정의를 돌려준다(바뀐 것이 없으면 None — 예전 내용을 그대로 쓴다). 부분마다 따로:
     사내 데이터 표 = 서명된 SQL 을 다시(열이 그대로일 때만), 문서 · 웹 표 · 글 · 목록 = 같은 질의 · 모양으로 그 갈래를 다시, 고정 숫자 카드 =
     가져올 때의 이름(key)으로 숫자를 찾아 그 카드만(못 찾으면 그대로). 권한이 없어졌으면 그 부분의 내용을 뺀다. 차트 설정 · 디자인 · 인사이트
@@ -783,7 +862,11 @@ def refresh(spec: dict, eff: dict | None, force: bool = False) -> dict | None:
     Fetches only the due origins of a saved widget and returns the new definition (None when nothing changed; the old content
     then stays). Per part: the company-data table re-runs its signed SQL (same columns only); document or web tables, texts and
     lists re-run the branch; fixed cards take numbers matched by the name they were fetched under (unmatched cards stay). A part
-    whose permission is gone loses its content. Chart settings, design and the insight template stay, so numbers follow."""
+    whose permission is gone loses its content. Chart settings, design and the insight template stay, so numbers follow.
+    2026-12-02(16절): owner = 신원(업무 시스템 API 의 내 연결). 연결이 모자라면(내 연결의 401 · 403 · 지워진 연결) 내용은 그대로 두고 그 출처에
+    need 를 적는다 — 홈 위젯에 '연결 필요'가 보인다. 다음에 성공하면 지운다. / owner = the identity (my connections). A missing connection
+    (401/403 on my connection, a deleted one) keeps the content and marks the origin with need, so the home widget shows 'connection
+    needed'; the next success clears it."""
     origins = [dict(o, cards=[dict(c) for c in o.get("cards") or []]) for o in (spec or {}).get("origins") or []]
     # force = 위젯 에이전트의 [지금 새로 가져오기](2026-11-19): 때와 상관없이 다시 가져올 수 있는 출처 모두 / every refreshable origin, due or not
     todo = [o for o in origins if ((hw.refreshable(o) and o.get("kind") in REFRESH_TTL) if force else stale(o))]
@@ -793,7 +876,7 @@ def refresh(spec: dict, eff: dict | None, force: bool = False) -> dict | None:
     changed = False
     for o in todo:
         try:
-            status = _refresh_part(new, o, eff)
+            status = _refresh_part(new, o, eff, owner)
         except Exception as e:  # noqa: BLE001 — 한 부분의 실패가 다른 부분을 막지 않는다 / one failed part never blocks the others
             logger.warning("위젯 부분 다시 가져오기 실패: %s", type(e).__name__)
             status = "fail"
@@ -801,5 +884,7 @@ def refresh(spec: dict, eff: dict | None, force: bool = False) -> dict | None:
             _withhold(new, o)
         if status in ("ok", "denied"):
             o["fetched_at"] = kst.now_iso()
+            changed = True
+        elif status == "need":   # 내용은 그대로, 표시만 / the content stays, only the mark changes
             changed = True
     return new if changed else None

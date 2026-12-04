@@ -562,6 +562,23 @@
   .att-tile .v{margin-top:4px;font-size:20px;font-weight:700;color:#33343E;font-variant-numeric:tabular-nums;}
   .att-tile .u{margin-left:3px;font-size:12px;font-weight:500;color:#8A8C99;}
 
+  /* 전자결재 위젯(2026-12-01 사용자 지시, 전자결재 탭과 별개인 기본 위젯): 건수 4칸(근태 칸과 같은 #F8F9FA 칸) + '결재할 문서' 5건(게시판 행 모양) +
+     [전자결재 전체 보기]. 데이터는 탭과 같은 데모 시드 EA_SEED(API 없음).
+     e-Approval widget (2026-12-01 user request, a built-in apart from the e-Approval tab): four counts (the attendance tiles' #F8F9FA) and five
+     documents to approve (the board rows' look) plus [Open e-Approval]; the data is the tab's demo seed EA_SEED (no API). */
+  .eap-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:12px 14px 4px;}
+  .eap-k{background:#F8F9FA;border-radius:8px;padding:8px 10px;min-width:0;text-align:left;transition:background-color .15s ease;}
+  .eap-k:hover{background:#F0F2F7;}
+  .eap-k .lb{display:block;font-size:11.5px;color:#6B6D79;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .eap-k .v{display:block;margin-top:2px;font-size:18px;font-weight:700;color:#33343E;font-variant-numeric:tabular-nums;}
+  .eap-k.pending .v{color:var(--primary);}
+  .eap-sub{display:flex;align-items:center;gap:6px;padding:10px 14px 0;font-size:12px;font-weight:600;color:#6B6D79;}
+  .eap-sub b{font-weight:700;color:var(--primary);font-variant-numeric:tabular-nums;}
+  #eapList{display:flex;flex-direction:column;gap:4px;padding:6px 14px 12px;min-height:0;overflow:hidden;}
+  #eapList .gb-item .dot{width:6px;height:6px;border-radius:50%;background:#6174F5;flex-shrink:0;}
+  #eapList .gb-item .a{width:44px;}
+  .eap-none{padding:16px 4px;font-size:12.5px;color:#8A8C99;}
+
   .toast{position:fixed;left:50%;transform:translateX(-50%);top:24px;min-width:292px;background:#fff;color:var(--ink);font-size:14px;line-height:20px;font-weight:600;
     border-radius:8px;padding:12px;box-shadow:var(--shadow-pop);opacity:0;pointer-events:none;transition:opacity .18s;z-index:200;}
   .toast.show{opacity:1;}
@@ -767,6 +784,15 @@
               </div>
               <div id="gbList"></div>
             </div>
+
+            <!-- 전자결재 — 건수 4칸 + 결재할 문서 5건(2026-12-01, 전자결재 탭과 같은 데모 시드 EA_SEED · API 없음) -->
+            <!-- e-Approval — four counts and five documents to approve (2026-12-01, the e-Approval tab's demo seed EA_SEED, no API) -->
+            <div class="wg" data-wg="eap">
+              <div class="wg-head">전자결재<span class="sp"></span><button class="hd-btn" id="eapOpen" title="전자결재 전체 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></div>
+              <div class="eap-kpis" id="eapKpis"></div>
+              <div class="eap-sub"><span>결재할 문서</span><b id="eapCnt"></b></div>
+              <div id="eapList"></div>
+            </div>
           </div>
         </div>
 
@@ -960,6 +986,12 @@
   /* Parent app's KO/EN toggle — only date/month formats (which a dictionary can't cover) are localized here;
      label strings stay KO for the home-live.js dictionary */
   function isEn(){ try{ return localStorage.getItem('ai365_lang')==='en'; }catch(e){ return false; } }
+  /* 기본 위젯 스냅숏(2026-12-01, docs/widget-agent.md 15절): 위젯 에이전트의 '질문' 모드가 그 위젯에 그린 데이터를 구조 그대로 받아 간다
+     (화면 글자를 긁지 않는다). 위젯마다 SNAP[key] = function(){ return {source, as_of, data} }. 'AI 질문' 위젯은 입력창이라 없다.
+     Built-in widget snapshots (2026-12-01, docs/widget-agent.md section 15): the widget agent's ask mode reads the data a widget drew,
+     as structured data (no screen scraping). SNAP[key] returns {source, as_of, data}; the 'AI question' widget is an input and has none. */
+  var SNAP={};
+  window.AI365_homeSnap=function(key){ var f=SNAP[key]; if(!f) return null; try{ return f(); }catch(e){ return null; } };
   function pad(n){ return (n<10?'0':'')+n; }
 
   /* ── 탭 전환 + Workspace 연결 ── */
@@ -990,6 +1022,9 @@
   if(IS_APP) show('home');   // /home 진입은 홈 화면부터 / entering via /home starts on the home screen
 
   var wsCard=document.getElementById('wsPhCard');
+  // 위젯 에이전트의 '메인 채팅에서 이어 묻기'(2026-12-01, docs/widget-agent.md 15절) = 미니 컴포저 전송과 같은 길(사내 › 그룹웨어)
+  // the widget agent's 'continue in the main chat' (2026-12-01, section 15) takes the mini composer's path (Internal › Groupware)
+  window.AI365_homeGoChat=function(q){ q=String(q||'').trim(); if(q) goWorkspace(q); };
   function goWorkspace(q, mode){
     if(EMBED){
       // 임베드: 미니 컴포저 전송(mode 없음)=chat으로 질문 전달, 내비=nav(뷰 닫기만). 부모(adapter)가 openBlankChat을 직접 호출.
@@ -1024,8 +1059,11 @@
     51:['이슬비','🌦️'],53:['이슬비','🌦️'],55:['이슬비','🌧️'],61:['비','🌧️'],63:['비','🌧️'],65:['강한 비','🌧️'],
     71:['눈','🌨️'],73:['눈','🌨️'],75:['폭설','❄️'],80:['소나기','🌦️'],81:['소나기','🌧️'],82:['강한 소나기','⛈️'],
     95:['뇌우','⛈️'],96:['뇌우','⛈️'],99:['뇌우','⛈️']};
+  var WX_NOW=null;
   function wxSet(t, code, hi, lo, rain, hum, src){
     var w=WMO[code]||['흐림','☁️'];
+    WX_NOW={위치:'서울', 현재기온:Math.round(t)+'°C', 날씨:w[0], 최고:Math.round(hi)+'°C', 최저:Math.round(lo)+'°C', 강수확률:rain+'%', 습도:hum+'%'};
+    WX_NOW.출처=src;
     setTx('wxEmoji', w[1]);
     setTx('wxTemp', Math.round(t)+'°');
     setTx('wxDesc', w[0]);
@@ -1040,6 +1078,8 @@
     .then(function(r){ return r.json(); })
     .then(function(d){ wxSet(d.current.temperature_2m, d.current.weather_code, d.daily.temperature_2m_max[0], d.daily.temperature_2m_min[0], d.daily.precipitation_probability_max[0], d.current.relative_humidity_2m, 'Open-Meteo 실시간'); })
     .catch(function(){ wxSet(28, 2, 31, 24, 20, 65, '예시 데이터 (오프라인)'); });
+
+  SNAP.wx=function(){ return {source: WX_NOW ? WX_NOW.출처 : 'Open-Meteo', as_of: new Date().toISOString(), data: WX_NOW || {상태:'불러오는 중'}}; };
 
   /* ── 날짜 유틸(오늘 기준 렌더) ── / ── date helpers (rendered relative to today) ── */
   /* 오늘 = KST 날짜(서버가 kst.js 를 주입)로 만든 로컬 자정 Date, 달력 계산은 이 날짜에서 시작한다. file:// 단독 열람엔 도우미가 없어 브라우저 날짜
@@ -1095,6 +1135,10 @@
     var p=b.dataset.day.split('-'); calSel=new Date(+p[0], +p[1]-1, +p[2]); renderCal();
   });
   calList.addEventListener('click', function(e){ if(e.target.closest('[data-teams]')) toast('실서비스에서는 Teams 회의가 열립니다 (예시)'); });
+  SNAP.cal=function(){
+    var ev={}; Object.keys(EVENTS).forEach(function(k){ ev[k]=EVENTS[k].map(function(e){ return {시각:e.t, 일정:e.n, 장소:e.p}; }); });
+    return {source:'예시 데이터(Outlook 일정 연동 전)', as_of:dkey(today), data:{오늘:dkey(today), 선택한_날:dkey(calSel), 일정:ev}};
+  };
   document.getElementById('calOpen').addEventListener('click', function(){ window.open('https://outlook.office.com/calendar','_blank','noopener'); });
   renderCal();
 
@@ -1171,12 +1215,25 @@
     if(!w) toast('팝업이 차단되었습니다. 브라우저에서 새 창 열기를 허용해 주세요');
   }); });
 
+  SNAP.tok=function(){
+    var el=document.querySelector('.wg[data-wg="tok"]'), lines=[];
+    if(el) el.querySelectorAll('.wg-head ~ *').forEach(function(n){ var t=n.innerText.replace(/\s+\n/g,'\n').trim(); if(t) lines.push(t); });
+    return {source:'예시 데이터(관리 센터 › 토큰 설정 기준)', as_of:dkey(today), data:{표시:lines.join('\n')}};
+  };
+  SNAP.sc=function(){
+    var tiles=[]; document.querySelectorAll('.wg[data-wg="sc"] .sc-tile').forEach(function(b){ tiles.push({이름:b.innerText.trim(), 주소:b.dataset.url||''}); });
+    return {source:'바로가기 타일', as_of:dkey(today), data:{바로가기:tiles}};
+  };
+
   /* ── 컬렉션: 앱 서빙 시 GET /api/collections, 아니면(파일 열람·실패) 시드 ── */
   /* ── Collections: GET /api/collections when served by the app; seed otherwise (file:// or failure) ── */
   var COLL_SEED=[{name:'보도 자료'},{name:'뉴스레터'},{name:'컨텐츠'}];
   // Dev 컬렉션 아이콘(원 30 #F2F6FF + 폴더 #7186FF) / the Dev collection icon (a 30 #F2F6FF circle with a #7186FF folder)
   var COLL_SVG='<svg viewBox="0 0 30 30" fill="none" aria-hidden="true"><path d="M0 15C0 6.71573 6.71573 0 15 0C23.2843 0 30 6.71573 30 15C30 23.2843 23.2843 30 15 30C6.71573 30 0 23.2843 0 15Z" fill="#F2F6FF"/><path d="M7 10.5C7 9.11929 8.11929 8 9.5 8H11.9822C12.4464 8 12.8915 8.18437 13.2197 8.51256L14.5 9.79289L12.4393 11.8536C12.3456 11.9473 12.2184 12 12.0858 12H7V10.5ZM7 13V19.5C7 20.8807 8.11929 22 9.5 22H20.5C21.8807 22 23 20.8807 23 19.5V12.5C23 11.1193 21.8807 10 20.5 10H15.7071L13.1464 12.5607C12.8651 12.842 12.4836 13 12.0858 13H7Z" fill="#7186FF"/></svg>';
+  var COLL_NOW=[];
+  SNAP.coll=function(){ return {source:'컬렉션', as_of:dkey(today), data:{컬렉션:COLL_NOW.map(function(c){ return c.name; })}}; };
   function renderColl(list){
+    COLL_NOW=list.slice();
     var box=document.getElementById('collList');
     if(!list.length){ box.innerHTML='<div class="cl-empty">컬렉션이 없습니다.</div>'; return; }
     box.innerHTML=list.map(function(c){
@@ -1266,6 +1323,12 @@
   if(ops) ops.addEventListener('input', function(){ ogQ=this.value.trim(); renderOrg(); });
   ogSel='재무회계파트';
   renderOrg();
+  SNAP.org=function(){
+    return {source:'조직도', as_of:dkey(today), data:{조직:ORG.map(function(h){
+      var mem=function(ps){ return ps.map(function(pr){ return pr[0]+' '+pr[1]+(pr[2]?' (파트장)':''); }); };
+      return h.persons ? {본부:h.n, 구성원:mem(h.persons)} : {본부:h.n, 파트:h.parts.map(function(p){ return {파트:p.n, 구성원:mem(p.persons)}; })};
+    }), 지금_선택한_파트:ogSel}};
+  };
 
   /* ── 그룹웨어 게시판·근태관리 위젯(2026-09-18) — 데모 시드(GB_SEED·ATT_SEED), API 없음.
      연동 시 교체 지점: GB_SEED = 최신 글 목록 조회(공지사항/게시글, 5건씩), ATT_SEED = 연차 현황 조회(연도별).
@@ -1323,6 +1386,99 @@
     attOpen.addEventListener('click', function(){ toast('근태관리 연동 후 이용할 수 있습니다'); });
     window.addEventListener('storage', function(e){ if(e.key==='ai365_lang') attRender(); });
     gbRender(); attRender();
+    var row=function(p){ return {제목:p[0], 작성자:p[1], 작성일:p[2]}; };
+    SNAP.gwb=function(){ return {source:'예시 데이터(그룹웨어 연동 전)', as_of:dkey(today), data:{공지사항:GB_SEED.notice.map(row), 게시글:GB_SEED.post.map(row), 보고_있는_탭:gbTab==='notice'?'공지사항':'게시글'}}; };
+    SNAP.att=function(){
+      var years={}; Object.keys(ATT_SEED).forEach(function(y){ var v=ATT_SEED[y]; years[y]={발생_연차:v[0], 전년_이월:v[1], 사용_일수:v[2], 잔여_일수:v[3]}; });
+      return {source:'예시 데이터(근태관리 연동 전)', as_of:dkey(today), data:{단위:'일', 고른_연도:attYear.value, 연도별:years}};
+    };
+  })();
+
+  /* ── 전자결재 데모 시드(2026-12-01 공용으로 옮김): 전자결재 탭과 전자결재 위젯이 같은 데이터를 쓴다(숫자가 어긋나지 않게, 연동 때 바꿀 곳도 한 곳).
+     e-Approval demo seed (moved out 2026-12-01): the e-Approval tab and widget share it (the counts always agree; one place to swap for the integration). ── */
+  // 상태 · 탭 문구 = Dev(eApproval/language/ko.json) / status wording follows Dev
+  var EA_ST={pending:'결재 대기', progress:'진행 중', done:'완료', rejected:'반려 문서'};
+  var EA_SEED={
+    forms:['법인/개인 경비 신청서','지출결의서','거래 의뢰서','신규 채용 기안서'],
+    // [문서 제목, 기안자, 부서, 요청일(ISO), 상태, 읽지 않음(연동 대비, 지금은 표시하지 않음)] 요청일 내림차순 / [title, drafter, department, requested (ISO), status, unread (kept for the integration, not shown now)], newest first
+    docs:[
+      ['조직개편 인사 발령 안','김지수','인사팀','2026-07-09','pending',1],
+      ['신규 채용 기안서','김지수','경영지원팀','2026-07-09','done',1],
+      ['근태신청 (7/6, 연차)','박연진','인사팀','2026-07-09','done',1],
+      ['데모존 배치 리플렛 제작 비용의 건','김지수','마케팅팀','2026-07-09','pending',0],
+      ['부스 이벤트 제작 비용의 건','김지수','마케팅팀','2026-07-09','pending',0],
+      ['서베이 광고','김지수','마케팅팀','2026-07-09','pending',0],
+      ['근태신청','김지수','인사팀','2026-07-09','pending',0],
+      ['2026 하반기 마케팅 예산 조정의 건','김지수','마케팅팀','2026-07-09','pending',0],
+      ['클라우드 인프라 증설 구매 품의','이도윤','개발팀','2026-07-08','progress',0],
+      ['3분기 영업 목표 조정 보고','최서연','영업팀','2026-07-08','progress',0],
+      ['법인카드 사용 내역 정산 (6월)','박연진','경영지원팀','2026-07-08','done',0],
+      ['외부 교육 수강 신청 (AWS 아키텍트)','정하준','개발팀','2026-07-08','pending',0],
+      ['고객사 방문 출장 신청 (부산)','최서연','영업팀','2026-07-08','progress',0],
+      ['사무용품 구매 요청','박연진','경영지원팀','2026-07-08','done',0],
+      ['신규 파트너 계약 체결의 건','최서연','영업팀','2026-07-07','progress',0],
+      ['웨비나 운영 대행 견적 승인','김지수','마케팅팀','2026-07-07','rejected',0],
+      ['재택근무 신청 (7/14~7/18)','정하준','개발팀','2026-07-07','pending',0],
+      ['보안 점검 도구 라이선스 갱신','이도윤','개발팀','2026-07-07','progress',0],
+      ['경력직 채용 최종 합격 품의','한소희','인사팀','2026-07-07','done',0],
+      ['하계 워크숍 장소 대관 비용의 건','한소희','인사팀','2026-07-07','progress',0],
+      ['거래처 대금 지급 요청 (6월분)','박연진','경영지원팀','2026-07-06','done',0],
+      ['홈페이지 개편 외주 계약의 건','김지수','마케팅팀','2026-07-06','progress',0],
+      ['연장근로 사전 승인 신청','정하준','개발팀','2026-07-06','pending',0],
+      ['Microsoft 365 라이선스 추가 구매','이도윤','개발팀','2026-07-06','progress',0],
+      ['전시회 참가 부스 디자인 변경','김지수','마케팅팀','2026-07-06','rejected',0],
+      ['2분기 성과급 지급 기안','한소희','인사팀','2026-07-03','done',0],
+      ['신규 고객사 견적 할인 승인','최서연','영업팀','2026-07-03','progress',0],
+      ['개발 서버 노후 장비 교체 품의','이도윤','개발팀','2026-07-03','pending',0],
+      ['휴가 신청 (7/20~7/22)','최서연','영업팀','2026-07-03','pending',0],
+      ['법인 차량 정기 점검 비용','박연진','경영지원팀','2026-07-03','done',0],
+      ['프로모션 경품 구매 요청','김지수','마케팅팀','2026-07-02','rejected',0],
+      ['AI 서비스 PoC 비용 집행의 건','이도윤','개발팀','2026-07-02','progress',0],
+      ['인턴 채용 계획 기안','한소희','인사팀','2026-07-02','progress',0],
+      ['사내 동호회 지원금 신청','정하준','개발팀','2026-07-02','done',0],
+      ['하반기 교육 훈련 계획 승인','한소희','인사팀','2026-07-01','progress',0],
+      ['출장비 정산 (6월 대전)','최서연','영업팀','2026-07-01','done',0],
+      ['데이터 분석 도구 구독 연장','이도윤','개발팀','2026-07-01','pending',0],
+      ['협력사 접대비 사후 승인 요청','최서연','영업팀','2026-07-01','rejected',0]
+    ]
+  };
+
+  /* ── 전자결재 위젯(2026-12-01): 건수 4칸(누르면 전자결재 화면의 그 탭) + 결재할 문서 최근 5건 + [전자결재 전체 보기].
+     전자결재 화면으로 가는 길(머리줄 세그먼트)은 상단 탭 진입일 때만 보이므로, 그 밖에서는 안내만 띄운다. 문서 행은 탭처럼 연동 전 안내.
+     e-Approval widget (2026-12-01): four counts (each opens that tab of the e-Approval screen), the latest five documents to approve and
+     [Open e-Approval]. The way to the e-Approval screen (the header segment) only shows on a top-tab entry, so elsewhere a notice
+     appears instead. Rows show the pre-integration notice, like the tab. ── */
+  (function(){
+    var kp=document.getElementById('eapKpis'), list=document.getElementById('eapList'), open=document.getElementById('eapOpen'), cnt=document.getElementById('eapCnt');
+    if(!kp || !list || !open) return;
+    var KEYS=['pending','progress','done','rejected'];
+    function docs(k){ return EA_SEED.docs.filter(function(d){ return d[4]===k; }); }
+    function day(iso){ return iso.slice(5,7)+'/'+iso.slice(8,10); }
+    function render(){
+      kp.innerHTML=KEYS.map(function(k){
+        return '<button type="button" class="eap-k '+k+'" data-eapk="'+k+'"><span class="lb">'+EA_ST[k]+'</span><span class="v">'+docs(k).length+'</span></button>';
+      }).join('');
+      var mine=docs('pending');
+      if(cnt) cnt.textContent=String(mine.length);
+      list.innerHTML=mine.length ? mine.slice(0,5).map(function(d){
+        return '<button type="button" class="gb-item" data-eapdoc="1" title="'+esc(d[0])+'"><span class="dot"></span><span class="t">'+esc(d[0])+'</span><span class="a">'+esc(d[1])+'</span><span class="d">'+day(d[3])+'</span></button>';
+      }).join('') : '<div class="eap-none">결재할 문서가 없습니다.</div>';
+    }
+    // 전자결재 화면 열기: 세그먼트가 보일 때(상단 탭 진입)만 그 버튼을 누르고, 지표 칸이면 그 탭까지 / open the e-Approval screen via the visible segment
+    function openScreen(tab){
+      var b=document.querySelector('#agentSeg [data-seg="eapp"]');
+      if(!b || !document.body.classList.contains('entry-tab')){ toast('전자결재 화면은 상단 Groupware 탭의 [전자결재]에서 볼 수 있습니다'); return; }
+      b.click();
+      if(tab){ var k=document.querySelector('#eappDash .ea-kpi[data-ea="'+tab+'"]'); if(k) k.click(); }
+    }
+    kp.addEventListener('click', function(e){ var b=e.target.closest('[data-eapk]'); if(b) openScreen(b.dataset.eapk); });
+    list.addEventListener('click', function(e){ if(e.target.closest('[data-eapdoc]')) toast('전자결재 연동 후 이용할 수 있습니다'); });
+    open.addEventListener('click', function(){ openScreen(''); });
+    render();
+    SNAP.eap=function(){
+      var counts={}; KEYS.forEach(function(k){ counts[EA_ST[k]]=docs(k).length; });
+      return {source:'예시 데이터(전자결재 연동 전)', as_of:dkey(today), data:{건수:counts, 문서:EA_SEED.docs.map(function(d){ return {제목:d[0], 기안자:d[1], 부서:d[2], 요청일:d[3], 상태:EA_ST[d[4]]}; })}};
+    };
   })();
 
   /* 위젯 배치와 배치 편집은 static/home_dash.js 가 맡는다(2026-11-13: 서버에 저장하는 배치 · 만든 위젯, 2026-11-17 4단계: 3열 격자 · 끌어 옮기기 · 크기 조절).
@@ -1525,53 +1681,9 @@
   (function(){
     var root=document.getElementById('eappDash'); if(!root) return;
     // 상태 · 탭 문구 = Dev(eApproval/language/ko.json), 탭 순서 = Dev / status and tab wording and the tab order follow Dev
-    var EA_ST={pending:'결재 대기', progress:'진행 중', done:'완료', rejected:'반려 문서'};
+    // 상태 문구 EA_ST · 시드 EA_SEED 는 위 공용 블록(2026-12-01) / the status words EA_ST and the seed EA_SEED live in the shared block above
     var EA_TABS=[['all','전체'],['pending','결재할 문서'],['progress','진행중 문서'],['done','완료 문서'],['rejected','반려 문서']];
     var EA_PAGE=10;   // 쪽당 10개(Dev ApprovalTable PAGE_SIZE) / ten a page (Dev ApprovalTable PAGE_SIZE)
-    var EA_SEED={
-      forms:['법인/개인 경비 신청서','지출결의서','거래 의뢰서','신규 채용 기안서'],
-      // [문서 제목, 기안자, 부서, 요청일(ISO), 상태, 읽지 않음(연동 대비, 지금은 표시하지 않음)] 요청일 내림차순 / [title, drafter, department, requested (ISO), status, unread (kept for the integration, not shown now)], newest first
-      docs:[
-        ['조직개편 인사 발령 안','김지수','인사팀','2026-07-09','pending',1],
-        ['신규 채용 기안서','김지수','경영지원팀','2026-07-09','done',1],
-        ['근태신청 (7/6, 연차)','박연진','인사팀','2026-07-09','done',1],
-        ['데모존 배치 리플렛 제작 비용의 건','김지수','마케팅팀','2026-07-09','pending',0],
-        ['부스 이벤트 제작 비용의 건','김지수','마케팅팀','2026-07-09','pending',0],
-        ['서베이 광고','김지수','마케팅팀','2026-07-09','pending',0],
-        ['근태신청','김지수','인사팀','2026-07-09','pending',0],
-        ['2026 하반기 마케팅 예산 조정의 건','김지수','마케팅팀','2026-07-09','pending',0],
-        ['클라우드 인프라 증설 구매 품의','이도윤','개발팀','2026-07-08','progress',0],
-        ['3분기 영업 목표 조정 보고','최서연','영업팀','2026-07-08','progress',0],
-        ['법인카드 사용 내역 정산 (6월)','박연진','경영지원팀','2026-07-08','done',0],
-        ['외부 교육 수강 신청 (AWS 아키텍트)','정하준','개발팀','2026-07-08','pending',0],
-        ['고객사 방문 출장 신청 (부산)','최서연','영업팀','2026-07-08','progress',0],
-        ['사무용품 구매 요청','박연진','경영지원팀','2026-07-08','done',0],
-        ['신규 파트너 계약 체결의 건','최서연','영업팀','2026-07-07','progress',0],
-        ['웨비나 운영 대행 견적 승인','김지수','마케팅팀','2026-07-07','rejected',0],
-        ['재택근무 신청 (7/14~7/18)','정하준','개발팀','2026-07-07','pending',0],
-        ['보안 점검 도구 라이선스 갱신','이도윤','개발팀','2026-07-07','progress',0],
-        ['경력직 채용 최종 합격 품의','한소희','인사팀','2026-07-07','done',0],
-        ['하계 워크숍 장소 대관 비용의 건','한소희','인사팀','2026-07-07','progress',0],
-        ['거래처 대금 지급 요청 (6월분)','박연진','경영지원팀','2026-07-06','done',0],
-        ['홈페이지 개편 외주 계약의 건','김지수','마케팅팀','2026-07-06','progress',0],
-        ['연장근로 사전 승인 신청','정하준','개발팀','2026-07-06','pending',0],
-        ['Microsoft 365 라이선스 추가 구매','이도윤','개발팀','2026-07-06','progress',0],
-        ['전시회 참가 부스 디자인 변경','김지수','마케팅팀','2026-07-06','rejected',0],
-        ['2분기 성과급 지급 기안','한소희','인사팀','2026-07-03','done',0],
-        ['신규 고객사 견적 할인 승인','최서연','영업팀','2026-07-03','progress',0],
-        ['개발 서버 노후 장비 교체 품의','이도윤','개발팀','2026-07-03','pending',0],
-        ['휴가 신청 (7/20~7/22)','최서연','영업팀','2026-07-03','pending',0],
-        ['법인 차량 정기 점검 비용','박연진','경영지원팀','2026-07-03','done',0],
-        ['프로모션 경품 구매 요청','김지수','마케팅팀','2026-07-02','rejected',0],
-        ['AI 서비스 PoC 비용 집행의 건','이도윤','개발팀','2026-07-02','progress',0],
-        ['인턴 채용 계획 기안','한소희','인사팀','2026-07-02','progress',0],
-        ['사내 동호회 지원금 신청','정하준','개발팀','2026-07-02','done',0],
-        ['하반기 교육 훈련 계획 승인','한소희','인사팀','2026-07-01','progress',0],
-        ['출장비 정산 (6월 대전)','최서연','영업팀','2026-07-01','done',0],
-        ['데이터 분석 도구 구독 연장','이도윤','개발팀','2026-07-01','pending',0],
-        ['협력사 접대비 사후 승인 요청','최서연','영업팀','2026-07-01','rejected',0]
-      ]
-    };
     var EA_IC={
       form:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>',
       chev:'<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',

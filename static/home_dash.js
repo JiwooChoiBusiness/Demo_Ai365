@@ -45,12 +45,15 @@
   const TREND_EN = { '추세선': 'Trend line', '예측(참고용)': 'Forecast (reference)', '예측 범위': 'Forecast range' };
   const SVG_FUNNEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
   // 내용의 출처(3단계 데이터 파이프라인, docs/widget-agent.md 11절): 이름은 번역 사전이 바꾸는 고정 문구 / where the content came from (phase 3); names are dictionary-translated labels
-  const SRC_LABEL = { data: '사내 데이터', docs: '사내 문서', web: '웹 검색' };
+  const SRC_LABEL = { data: '사내 데이터', docs: '사내 문서', web: '웹 검색', local: '로컬 지식', api: '업무 시스템 API' };   // local · api = 2026-12-02 하위 에이전트 / sub-agents
   const SRC_ICON = {
     data: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>',
     docs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
     web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
   };
+  SRC_ICON.local = SRC_ICON.docs;
+  SRC_ICON.api = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></svg>';
+  const ALERT_TX = '연결이 필요합니다', FIX_TX = '다시 연결';   // 사전이 영어로 바꾼다 / translated by the dictionary
   const SEARCHING = '찾는 중';
   const SVG_SPARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
 
@@ -285,7 +288,7 @@
     if (sk) {
       h += '<div class="hw-wait"><span class="dot" aria-hidden="true"></span><span>' + SEARCHING + '</span>' +
         (Array.isArray(sk.sources) ? sk.sources : []).map(s => '<span class="c">' + hdEsc(s) + '</span>').join('') + '</div>';
-    } else h += hdOriginHtml(m);
+    } else h += hdAlertHtml(m) + hdOriginHtml(m);
     return '<div class="hw" data-hw>' + (h || none) + '</div>';
   }
 
@@ -304,6 +307,14 @@
     }).join('');
   }
 
+  // '연결 필요'(2026-12-02, 16절): 업무 시스템 API 의 내 연결이 거절되면 내용은 그대로 두고 이 줄 + [다시 연결](위젯 에이전트의 다시 연결 카드)
+  // 'connection needed' (section 16): when my business-system connection is refused the content stays and this line plus [Reconnect] shows
+  function hdAlertHtml(m) {
+    const a = (Array.isArray(m.alerts) ? m.alerts : []).filter(x => x && x.kind === 'connect')[0];
+    if (!a) return '';
+    return '<div class="hw-alert" role="status">' + SRC_ICON.api + '<span class="t">' + ALERT_TX + '</span>' + (a.name ? '<span class="n" data-i18n-skip>' + hdEsc(a.name) + '</span>' : '') +
+      '<button type="button" class="hw-fix" data-hd-fix data-ref="' + hdEsc(a.ref || '') + '" data-name="' + hdEsc(a.name || '') + '" data-why="' + hdEsc(a.why || '') + '">' + FIX_TX + '</button></div>';
+  }
   // 위젯의 출처들(부분마다 하나 — 서버가 종류별로 묶어 준다) 중 가장 늦게 가져온 시각 / the latest fetch time across a model's origins
   function hdFetchedAt(m) {
     return ((m && Array.isArray(m.origins)) ? m.origins : []).reduce((a, o) => (o && typeof o.fetched_at === 'string' && o.fetched_at > a ? o.fetched_at : a), '');
@@ -363,7 +374,7 @@
     del: '위젯 삭제', cancelAsk: '배치 편집을 취소하시겠습니까?', cancelWarn: '저장하지 않으면 변경 사항이 적용되지 않습니다.',
     saveAsk: '배치를 저장하시겠습니까?', saved: '배치를 저장했습니다', saveFail: '배치를 저장하지 못했습니다',
     delAsk: '위젯을 삭제하시겠습니까?', delWarn: '삭제한 위젯은 되돌릴 수 없습니다.', delBtn: '삭제', deleted: '위젯을 삭제했습니다', delFail: '위젯을 삭제하지 못했습니다',
-    agentEdit: '위젯 에이전트로 고치기', fresh: '새 위젯',
+    agentEdit: '위젯 에이전트로 고치기', agentAsk: '위젯 에이전트에게 묻기', fresh: '새 위젯',
     loadFail: '배치를 불러오지 못했습니다', moved: '사용자가 바뀌어 대시보드를 다시 불러왔습니다', narrow: '배치 편집은 넓은 화면에서 할 수 있습니다',
   };
   // 끄는 동안의 안내(칸 수가 들어간다)는 사전 대신 여기서 짓는다 / drag notices with numbers are composed here instead of the dictionary
@@ -425,6 +436,12 @@
     '.hw-ls a.t:hover{color:var(--primary);text-decoration:underline;text-underline-offset:2px;}',
     '.hw-ls a.t:focus-visible,.hw-src a:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:2px;}',
     '.hw-ls .s{font-size:11.5px;line-height:16px;color:#8A8C99;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '.hw-alert{display:flex;align-items:center;gap:6px;min-width:0;padding:6px 8px;border:1px solid #F3D19E;border-radius:8px;background:#FFF8EC;font-size:12px;line-height:17px;color:#8A5A00;}',
+    '.hw-alert svg{flex-shrink:0;width:13px;height:13px;}',
+    '.hw-alert .t{flex-shrink:0;font-weight:600;}',
+    '.hw-alert .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '.hw-fix{margin-left:auto;flex-shrink:0;height:24px;padding:0 10px;border:1px solid #E5B567;border-radius:6px;background:#fff;font:inherit;font-size:12px;font-weight:600;color:#8A5A00;cursor:pointer;}',
+    '.hw-fix:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}',
     '.hw-src{display:flex;align-items:center;gap:6px;min-width:0;padding-top:2px;font-size:11px;line-height:16px;color:#8A8C99;}',
     '.hw-src svg{flex-shrink:0;width:12px;height:12px;}',
     '.hw-src .k{flex-shrink:0;font-weight:600;color:var(--ink-3);}',
@@ -467,6 +484,14 @@
        a made widget's head: the name (ellipsis) and [Edit with the Widget Agent]; the widget being edited gets a blue ring, a widget not made yet a dashed spot */
     '.hd-cw > .wg-head .hd-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;}',
     '.hd-cw > .wg-head .hd-wa{flex-shrink:0;margin-right:-6px;}',
+    /* 기본 위젯의 묻기 아이콘(2026-12-01, 15절): 머리 오른쪽 끝, 배치 편집 중에는 숨김 / the built-ins' ask icon: at the head's right end, hidden while editing */
+    '#dash > .wg:not(.hd-cw) > .wg-head .hd-wa-q{flex-shrink:0;margin-left:auto;margin-right:-6px;}',
+    '#dash > .wg:not(.hd-cw) > .wg-head .sp ~ .hd-wa-q{margin-left:0;}',
+    'body.hd-edit .hd-wa-q{display:none !important;}',
+    '#dash > .wg.hd-wa-on:not(.hd-cw){border-color:var(--primary);box-shadow:0 0 0 3px rgba(68,80,206,.16);}',
+    '#dash > .wg.hd-wa-on:not(.hd-cw) > .wg-head .hd-wa-q{background:var(--primary-soft);color:var(--primary);}',
+    'body.wa-open #dash > .wg[data-wg]:not(.hd-cw):not([data-wg="ask"]):not(.hd-wa-on){cursor:pointer;}',
+    'body.wa-open #dash > .wg[data-wg]:not(.hd-cw):not([data-wg="ask"]):not(.hd-wa-on):hover{border-color:#B9C0F2;box-shadow:0 0 0 3px rgba(68,80,206,.08);}',
     '.hd-cw.hd-wa-on{border-color:var(--primary);box-shadow:0 0 0 3px rgba(68,80,206,.16);}',
     '.hd-cw.hd-wa-on > .wg-head .hd-wa{background:var(--primary-soft);color:var(--primary);}',
     '.hd-cw.hd-ghost{border:1.5px dashed var(--primary);box-shadow:0 0 0 3px rgba(68,80,206,.10);}',
@@ -1269,6 +1294,13 @@
   pool.className = 'hd-pool'; pool.id = 'hdPool';
   dash.parentNode.insertBefore(pool, dash.nextSibling);
   dash.querySelectorAll('.wg[data-wg]').forEach(el => { builtinEl[el.dataset.wg] = el; });
+  // 기본 위젯 묻기 아이콘(2026-12-01, docs/widget-agent.md 15절): 위젯 에이전트 패널을 그 위젯의 '질문' 모드로 연다
+  // the built-ins' ask icon (2026-12-01, section 15) opens the widget agent panel in ask mode for that widget
+  Object.keys(builtinEl).forEach(k => {
+    const head = builtinEl[k].querySelector(':scope > .wg-head');
+    if (k === 'ask' || !head || head.querySelector('.hd-wa-q')) return;
+    head.insertAdjacentHTML('beforeend', '<button type="button" class="hd-btn hd-wa hd-wa-q" data-hd-wa="' + hdEsc(k) + '" title="' + TX.agentAsk + '">' + SVG_SPARK + '</button>');
+  });
 
   if (gear) {
     gear.title = TX.edit;   // 이름은 보이는 글자 · title 로(사전이 영어로 바꾼다 — aria-label 은 바꾸지 못한다) / named by its text and title, which the dictionary translates
@@ -1277,6 +1309,12 @@
   }
   dash.addEventListener('pointerdown', onDown);
   dash.addEventListener('click', e => {
+    const fx = !E.on && e.target.closest('[data-hd-fix]');
+    if (fx) {   // 연결 필요 → 위젯 에이전트의 다시 연결 카드(16절) / connection needed → the agent's reconnect card (section 16)
+      const card = fx.closest('[data-wg]');
+      try { const a = window.AI365_widgetAgent; if (a && a.open && card) a.open(card.dataset.wg, { reconnect: { ref: fx.dataset.ref || '', name: fx.dataset.name || '', why: fx.dataset.why || '' } }); } catch (x) { /* 패널 없음 / no panel */ }
+      return;
+    }
     const wa = !E.on && e.target.closest('[data-hd-wa]');
     if (wa) { try { const a = window.AI365_widgetAgent; if (a && a.open) a.open(wa.dataset.hdWa); } catch (x) { /* 패널 없음 / no panel */ } return; }
     // 위젯 에이전트 패널이 열려 있으면(2026-11-21 사용자 "위젯을 화면에서 클릭해서 대화할 상대를 전환") 만든 위젯 카드 어디를 눌러도 그 위젯으로 바꾼다.
@@ -1284,7 +1322,8 @@
     // with the widget agent panel open (user, 2026-11-21) a click anywhere on a made widget card switches the conversation to it — except the widget
     // being edited, built-ins, the dashed card (no data-wg), links and other controls inside the card, and a click that ends a text selection
     if (!E.on && document.body.classList.contains('wa-open')) {
-      const card = e.target.closest('#dash > .hd-cw[data-wg]');
+      // 2026-12-01: 기본 위젯도 누르면 그 위젯에 묻는 대화로(AI 질문 위젯은 입력창이라 빼고) / built-ins switch to asking them (not the AI question input)
+      const card = e.target.closest('#dash > .hd-cw[data-wg], #dash > .wg[data-wg]:not([data-wg="ask"])');
       if (card && !card.classList.contains('hd-wa-on') && !e.target.closest('a,button,input,select,textarea,label,[role="button"]')) {
         let picked = '';
         try { picked = String(window.getSelection() || ''); } catch (x) { /* 고른 글 없음 / no selection */ }
@@ -1440,14 +1479,14 @@
   }
   // 고치는 위젯 강조(다시 그려도 유지), scroll 이면 보이는 곳으로 / mark the widget being edited (kept across redraws); scroll brings it into view
   function markFocus() {
-    const el = A.focus ? madeEl[A.focus] : null;
+    const el = A.focus ? (madeEl[A.focus] || builtinEl[A.focus] || null) : null;
     dash.querySelectorAll(':scope > .hd-wa-on').forEach(n => { if (n !== el) n.classList.remove('hd-wa-on'); });
     if (el) el.classList.add('hd-wa-on');
   }
   function focusOn(key, scroll) {
     A.focus = key || '';
     markFocus();
-    const el = A.focus ? madeEl[A.focus] : null;
+    const el = A.focus ? (madeEl[A.focus] || builtinEl[A.focus] || null) : null;
     if (el && scroll) scrollTo(el);
     return !!el;
   }

@@ -15,7 +15,7 @@ from unittest.mock import patch
 import httpx
 from fastapi import FastAPI
 
-from app import home_widgets as hw, home_widgets_api, report_agent as ra, widget_agent as wa
+from app import home_widgets as hw, home_widgets_api, report_agent as ra, widget_agent as wa, widget_subagents
 
 MONTHLY = {"tool": "inline", "columns": ["월", "매출", "지점"],
            "rows": [["2026-01", 120, "서울"], ["2026-02", 150, "부산"], ["2026-03", 90, "서울"], ["2026-04", 180, "울산"]]}
@@ -40,7 +40,8 @@ class ToolTests(unittest.TestCase):
         names = [s["name"] for s in wa.TOOL_SPECS]
         self.assertEqual(names, ["update_chart", "set_style", "set_theme", "add_reference_line", "remove_reference_line", "add_calculation",
                                  "add_highlight", "remove_highlight", "set_trend", "add_filter", "remove_filter",
-                                 "add_kpi", "remove_kpi", "arrange_kpis", "fetch_data", "rename_widget", "set_insight", "ask_data"])
+                                 "add_kpi", "remove_kpi", "arrange_kpis", "fetch_data", "rename_widget", "set_insight", "ask_data",
+                                 "request_connection"])   # 2026-12-02(16절) 연결 요청 / the connection request (section 16)
         for gone in ("query_data", "create_chart", "remove_chart", "arrange", "rename_dashboard", "set_drill"):
             self.assertNotIn(gone, names)
         by = {s["name"]: s for s in wa.TOOL_SPECS}
@@ -64,7 +65,8 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(groups["KPI 카드"], ["add_kpi", "remove_kpi", "arrange_kpis"])
         self.assertEqual(groups["정리"], ["rename_widget", "set_insight"])
         self.assertEqual(groups["리포트"], ["update_chart"])
-        self.assertEqual([(t["name"], t["label"]) for t in tree[1]["groups"][0]["tools"]], [("fetch_data", "데이터 가져오기"), ("ask_data", "데이터 질문")])
+        self.assertEqual([(t["name"], t["label"]) for t in tree[1]["groups"][0]["tools"]], [("fetch_data", "데이터 가져오기"), ("ask_data", "데이터 질문"),
+                                                                                       ("request_connection", "연결 요청")])
         self.assertEqual(tree[1]["groups"][0]["group"], "데이터")
 
 
@@ -556,7 +558,7 @@ class AgentApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(body), {"widget", "model", "reply", "trace", "ask"})
         self.assertEqual((body["model"]["kpis"][0]["text"], body["ask"]), ("3건", None))
         r = await self.req("GET", "/api/home/agent/tools")
-        self.assertEqual(r.json(), {"tree": wa.tool_tree()})
+        self.assertEqual(r.json(), {"tree": wa.tool_tree(), "agents": [dict(a) for a in widget_subagents.CATALOG]})   # 하위 에이전트 목록(16절) / the sub-agent catalog
 
     async def test_errors(self):
         for body, detail in (({"message": "   "}, "요청 내용을 입력해 주세요"), ({"message": 5}, "요청 내용을 입력해 주세요"),

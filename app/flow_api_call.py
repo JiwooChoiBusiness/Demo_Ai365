@@ -597,9 +597,24 @@ def redact(value, secret: str = ""):
     if isinstance(value, tuple):
         return tuple(redact(v, secret) for v in value)
     if isinstance(value, str) and secret:
-        for encoded in (secret, base64.b64encode(secret.encode()).decode(), json.dumps(secret)[1:-1]):
+        for encoded in secret_forms(secret):
             value = value.replace(encoded, "••••••")
     return value
+
+
+def secret_forms(secret: str) -> list[str]:
+    """비밀이 글에 나타날 수 있는 꼴(그대로 · base64 · JSON 이스케이프 · 퍼센트 인코딩 대/소문자 · + 공백), 긴 것부터.
+    2026-12-02 독립 검토: 주소를 되돌려 주는 API 가 쿼리 키를 퍼센트 인코딩으로 실어 가림을 빠져나갔다.
+    The forms a secret can take in text (raw, base64, JSON-escaped, percent-encoded upper and lower hex, plus-for-space), longest first.
+    Review of 2026-12-02: an API echoing its URL carried a query key percent-encoded past the mask."""
+    from urllib.parse import quote, quote_plus
+    if not secret:
+        return []
+    forms = {secret, base64.b64encode(secret.encode()).decode(), json.dumps(secret)[1:-1]}
+    for q in (quote(secret, safe=""), quote_plus(secret, safe="")):
+        forms.add(q)
+        forms.add(re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), q))
+    return sorted((f for f in forms if f), key=len, reverse=True)
 
 
 def call(config: dict, ctx: dict, keep_body: int = BODY_KEEP) -> dict:

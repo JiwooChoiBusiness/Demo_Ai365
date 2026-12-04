@@ -130,7 +130,7 @@ test('my library list: breadcrumb, kind filter on [조회], Enter search keeps f
   await page.click('[data-bd-go="me"]');
   await page.waitForSelector('#ai365BdList .ai365-bd-card');
   assert.deepEqual(await crumbs(page), ['게시판', '내 보관소']);
-  assert.deepEqual([await page.$eval('.ai365-bd-phead h1', el => el.textContent), await page.$eval('.ai365-bd-phead p', el => el.textContent)], ['내 보관소', '내가 저장한 리포트와 대시보드를 모아 봅니다.']);
+  assert.deepEqual([await page.$eval('.ai365-bd-phead h1', el => el.textContent), await page.$eval('.ai365-bd-phead p', el => el.textContent)], ['내 보관소', '내가 저장한 리포트 · 대시보드와 만든 파일을 모아 봅니다.']);
   assert.equal(await page.$eval('.ai365-bd-filter .lb', el => el.textContent), '내 보관소');
   assert.equal(await page.$('#ai365BdGroup'), null);   // 그룹 고르기는 내 그룹에만 / the group picker is for my groups only
   assert.deepEqual(await texts(page, '#ai365BdList .ai365-bd-cfoot'), ['2026-09-23', '2026-09-22']);   // 내 글이라 누가 추가는 없다 / no author on my own

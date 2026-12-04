@@ -37,6 +37,9 @@
        (the former Notices and Today's News widgets were removed on 2026-09-21 by user request, with their dictionary entries) ── */
     '그룹웨어 게시판': 'Groupware board', '공지사항': 'Announcements', '게시글': 'Posts',
     '근태관리': 'Attendance', '연도': 'Year', '연간근태현황 바로가기': 'Open annual attendance',
+    // 전자결재 위젯(2026-12-01) / the e-Approval widget
+    '전자결재 전체 보기': 'Open e-Approval', '결재할 문서가 없습니다.': 'No documents to approve.',
+    '전자결재 화면은 상단 Groupware 탭의 [전자결재]에서 볼 수 있습니다': 'Open the e-Approval screen from [e-Approval] in the top Groupware tab',
     '공지사항 바로가기': 'Open announcements', '게시글 바로가기': 'Open posts',
     '발생 연차': 'Granted leave', '전년 이월': 'Carried over', '사용 일수': 'Days used', '잔여 일수': 'Days left',
     '근태관리 연동 후 이용할 수 있습니다': 'Available after the attendance integration',
@@ -278,7 +281,8 @@
     '위젯 에이전트': 'Widget Agent',
     /* 2026-11-17 대화창 새 구성: 예시 카드 설명 / the rebuilt chat's starter captions */
     'KPI 카드 · 연결할 데이터를 되물어요': 'KPI cards · asks which data to connect', '웹 검색 · 실시간 환율': 'Web search · live exchange rate',
-    '사내 데이터 · 막대 차트': 'Company data · bar chart', '사내 문서 · 요약 글': 'Company documents · summary text',
+    /* 2026-12-01 추천 질의 교체(웹 · 지식 관리 · 데이터 분석 대시보드) / the starters replaced (web, knowledge management, a data-analysis dashboard) */
+    '지식 관리 에이전트 · 사내 문서 요약': 'Knowledge agent · company document summary', '데이터 분석 에이전트 · 차트 + KPI 대시보드': 'Data analysis agent · chart and KPI dashboard',
     '내 위젯': 'My widgets',
     '새 위젯': 'New widget',
     '되돌리기': 'Undo',
@@ -287,10 +291,11 @@
     '대화로 위젯을 만들고 고치면 홈에 바로 반영됩니다. 예를 눌러 시작해 보세요.': 'Build and refine widgets by conversation; Home updates at once. Pick an example to start.',
     /* 2026-11-20 패널: 만든 위젯 머리의 아이콘(static/home_dash.js) / the panel: the icon on a made widget's head */
     '위젯 에이전트로 고치기': 'Edit with the Widget Agent',
+    '위젯 에이전트에게 묻기': 'Ask the Widget Agent',   /* 2026-12-01 기본 위젯 머리 아이콘 / the built-in head icon */
     'KPI 카드 위젯을 만들어줘': 'Make a KPI card widget',
-    '오늘 원달러 환율 위젯을 만들어줘': 'Make a widget with today\'s won-dollar rate',
-    '지점별 매출 차트 위젯을 만들어줘': 'Make a sales-by-branch chart widget',
-    '연차 규정 요약 위젯을 만들어줘': 'Make a widget summarizing the annual leave rules',
+    '웹에서 오늘 원달러 환율을 찾아 위젯으로 만들어줘': 'Find today\'s won-dollar rate on the web and make it a widget',
+    '지식 관리 문서에서 연차 규정을 찾아 요약 위젯을 만들어줘': 'Find the annual leave rules in knowledge management and make a summary widget',
+    '데이터 분석 에이전트로 지점별 매출 대시보드 위젯을 만들어줘(차트와 합계 KPI 카드)': 'Make a sales-by-branch dashboard widget with the data analysis agent (a chart and a total KPI card)',
     '위젯 에이전트가 작업 중…': 'The widget agent is working…',
     '도구 트리': 'Tool tree',
     '위젯 에이전트의 도구': 'The widget agent\'s tools',
@@ -308,6 +313,13 @@
     '사내 데이터': 'Company data',
     '사내 문서': 'Company documents',
     '웹 검색': 'Web search',
+    '로컬 지식': 'Local knowledge',            /* 2026-12-02 하위 에이전트 출처 / sub-agent sources */
+    '업무 시스템 API': 'Business-system API',
+    '연결이 필요합니다': 'Connection needed',   /* 2026-12-02 홈 위젯 연결 필요 줄 / the home widget's connection-needed line */
+    '다시 연결': 'Reconnect',
+    '연결 요청': 'Connection request',          /* 도구 트리 / tool tree */
+    '외부 API 연결 · API 키 입력 카드': 'External API · API key card',   /* 2026-12-03 추천 질의 / starter caption */
+    'Alpha Vantage API로 주가 위젯을 만들어줘': 'Make a stock price widget with the Alpha Vantage API',
     '데이터 연결 전': 'Not connected',
     '차트를 불러오지 못했습니다': 'Could not load the chart',
     '아직 만든 위젯이 없습니다': 'No widgets made yet',

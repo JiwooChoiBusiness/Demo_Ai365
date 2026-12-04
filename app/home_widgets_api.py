@@ -1,7 +1,7 @@
 """홈 대시보드 · 위젯 에이전트 API(2026-11-13 1단계, 2026-11-16 위젯 에이전트, 계약 = docs/widget-agent.md 5절). 저장 · 계산은
 app/home_widgets.py, 대화 한 턴은 app/widget_agent.py.
 
-  GET    /api/home/dashboard?acting_user_id=               {layout_options, config(+ saved), widgets(기본 9개 + 내 위젯, 위젯마다 size)}
+  GET    /api/home/dashboard?acting_user_id=               {layout_options, config(+ saved), widgets(기본 10개 + 내 위젯, 위젯마다 size)}
   PUT    /api/home/dashboard                               {acting_user_id, layout_type, items(격자) | columns(옛 세 열)} → 저장된 config
   GET    /api/home/widgets?acting_user_id=                 {widgets} 내 위젯만
   POST   /api/home/widgets                                 {acting_user_id, spec} → 위젯(배치 편집의 위젯 추가 서랍에 생긴다)
@@ -16,6 +16,13 @@ app/home_widgets.py, 대화 한 턴은 app/widget_agent.py.
   PUT    /api/home/agent/chat/{key}                        {acting_user_id, chat} → {key, updated_at}
   POST   /api/home/agent/model                             {acting_user_id, widget} → {widget, model} 작업본의 표시 모델(변경 기록 미리보기)
   POST   /api/home/agent/refresh                           {acting_user_id, widget} → {changed, widget?, model?, fetched_at} 작업본의 출처를 지금 다시
+  GET    /api/home/agent/connections?acting_user_id=       {connections} 내 연결(비밀 없음, 2026-12-02 16절)
+  POST   /api/home/agent/connections                       {acting_user_id, name, url, auth_type, auth_name, secret, description} → 시험 호출이
+                                                           성공해야 저장 → {connection, test}(비밀은 응답 · 로그 어디에도 없다), 실패 422
+  PUT    /api/home/agent/connections/{ref}/secret          {acting_user_id, secret} → 다시 연결(시험 성공 뒤에 바꾼다) → {connection, test}
+  DELETE /api/home/agent/connections/{ref}?acting_user_id= {ok}
+  GET    /api/home/agent/requests?acting_user_id=          {requests} 관리자에게 보낸 요청
+  POST   /api/home/agent/requests                          {acting_user_id, kind: connect | permission, title, detail, ref} → {request, created}
 
 신원 = acting_user_id 의 앞뒤 공백을 뺀 값(빈 문자열 = 데모 기본 사용자). GET · DELETE 는 쿼리, PUT · POST 는 본문.
 오류: 정의 · 배치 · 개수 상한 · 틀린 신원 422(detail = 사용자에게 보일 문장), 없는 위젯 · 남의 위젯 404, 기본 위젯 삭제 400.
@@ -51,7 +58,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app import access, home_widgets, kst, widget_agent, widget_data
+from app import access, agent_connections, home_widgets, kst, widget_agent, widget_data, widget_subagents
 
 logger = logging.getLogger("ai365.home_widgets_api")
 
@@ -187,7 +194,7 @@ def _refresh_job(owner: str, key: str, widget: dict) -> dict | None:
     Refreshes the due parts and stores them → the new model (None when nothing came back or the definition changed meanwhile);
     it runs to the end even after the waiting request has answered."""
     try:
-        fresh = widget_data.refresh(widget["spec"], access.resolve_eff(owner))
+        fresh = widget_data.refresh(widget["spec"], access.resolve_eff(owner), owner=owner)
         if fresh is None:
             with _refreshing_lock:
                 _rested[key] = time.monotonic()
@@ -335,9 +342,35 @@ def agent_turn_stream(body: TurnIn, request: Request) -> StreamingResponse:
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+class AskIn(BaseModel):
+    acting_user_id: Any = ""
+    key: Any = ""             # 기본 위젯 키 / the built-in widget key
+    name: Any = ""            # 화면에 보이는 이름 / the name shown
+    snapshot: Any = None      # 그 위젯이 그린 데이터 {source, as_of, data} / the data the widget drew
+    messages: Any = None      # 그 위젯과의 대화 [{role, text}] / the conversation with it
+    message: Any = ""
+
+
+@router.post("/agent/ask")
+def agent_ask(body: AskIn) -> dict:
+    """기본 위젯에 질문(2026-12-01, 15절): 그 위젯의 스냅숏만 근거로 답한다 → {reply, answerable}. 고치지 않는다.
+    Ask a built-in widget (2026-12-01, section 15): answered from its snapshot only → {reply, answerable}; nothing is edited."""
+    _owner(body.acting_user_id)
+    key = body.key if isinstance(body.key, str) else ""
+    try:
+        return widget_agent.ask_builtin(key, body.name if isinstance(body.name, str) else "", body.snapshot, body.messages,
+                                        body.message if isinstance(body.message, str) else "")
+    except widget_agent.AskError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 — 모델 · 키 장애는 한 문장으로 / model or key trouble becomes one sentence
+        logger.warning("기본 위젯 질문 실패: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail=widget_agent.ASK_DOWN) from exc
+
+
 @router.get("/agent/tools")
 def agent_tools() -> dict:
-    return {"tree": widget_agent.tool_tree()}
+    """도구 트리 + 하위 에이전트 목록(2026-12-02) / the tool tree plus the sub-agent catalog"""
+    return {"tree": widget_agent.tool_tree(), "agents": [dict(a) for a in widget_subagents.CATALOG]}
 
 
 # ────────────────────────────────────────────────────────
@@ -396,7 +429,7 @@ def agent_refresh(body: DraftIn) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     clean["origins"] = home_widgets._trusted(owner, clean["origins"])  # noqa: SLF001 — 화면이 보낸 SQL 은 서명이 맞을 때만 / screen-sent SQL only when signed
     try:
-        fresh = widget_data.bounded(lambda: widget_data.refresh(clean, access.resolve_eff(owner), force=True), AGENT_REFRESH_WAIT)
+        fresh = widget_data.bounded(lambda: widget_data.refresh(clean, access.resolve_eff(owner), force=True, owner=owner), AGENT_REFRESH_WAIT)
     except cf.TimeoutError as exc:
         raise HTTPException(status_code=504, detail=REFRESH_SLOW) from exc
     except Exception as exc:  # noqa: BLE001
@@ -409,3 +442,86 @@ def agent_refresh(body: DraftIn) -> dict:
     except home_widgets.SpecError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"changed": True, "widget": new, "model": home_widgets.model_of(new), "fetched_at": kst.now_iso()}
+
+
+# ────────────────────────────────────────────────────────
+# 연결 · 관리자 요청(2026-12-02, 문서 16절) — 키는 이 요청 본문으로만 들어와 보관소에 암호화된다(모델 · 대화 저장본 · 응답 · 로그에 없음)
+# connections and admin requests (2026-12-02, section 16): keys arrive only in these bodies and are encrypted in the vault
+# (never in the model, the saved conversation, a response or a log)
+# ────────────────────────────────────────────────────────
+
+class ConnIn(BaseModel):
+    acting_user_id: Any = ""
+    name: Any = ""
+    url: Any = ""
+    auth_type: Any = ""
+    auth_name: Any = ""
+    secret: Any = ""
+    description: Any = ""
+
+
+class SecretIn(BaseModel):
+    acting_user_id: Any = ""
+    secret: Any = ""
+
+
+class RequestIn(BaseModel):
+    acting_user_id: Any = ""
+    kind: Any = ""
+    title: Any = ""
+    detail: Any = ""
+    ref: Any = ""
+
+
+def _conn_error(exc: agent_connections.ConnError) -> HTTPException:
+    return HTTPException(status_code=exc.status, detail=str(exc))
+
+
+@router.get("/agent/connections")
+def list_connections(acting_user_id: str = "") -> dict:
+    return {"connections": agent_connections.list_connections(_owner(acting_user_id))}
+
+
+@router.post("/agent/connections")
+def create_connection(body: ConnIn) -> dict:
+    """연결 만들기 — 시험 호출이 성공해야 저장한다 / creates a connection; stored only after a successful test call"""
+    owner = _owner(body.acting_user_id)
+    try:
+        conn, test = agent_connections.create(owner, body.model_dump(exclude={"acting_user_id"}))
+    except agent_connections.ConnError as exc:
+        raise _conn_error(exc) from exc
+    return {"connection": conn, "test": test}
+
+
+@router.put("/agent/connections/{ref}/secret")
+def reconnect(ref: str, body: SecretIn) -> dict:
+    """다시 연결(새 키 시험 뒤 바꾸기) / reconnect: the new key is tested before it replaces the old one"""
+    owner = _owner(body.acting_user_id)
+    try:
+        conn, test = agent_connections.reconnect(owner, ref, {"secret": body.secret})
+    except agent_connections.ConnError as exc:
+        raise _conn_error(exc) from exc
+    return {"connection": conn, "test": test}
+
+
+@router.delete("/agent/connections/{ref}")
+def delete_connection(ref: str, acting_user_id: str = "") -> dict:
+    if not agent_connections.delete(_owner(acting_user_id), ref):
+        raise HTTPException(status_code=404, detail="연결을 찾지 못했습니다")
+    return {"ok": True}
+
+
+@router.get("/agent/requests")
+def list_requests(acting_user_id: str = "") -> dict:
+    return {"requests": agent_connections.list_requests(_owner(acting_user_id))}
+
+
+@router.post("/agent/requests")
+def create_request(body: RequestIn) -> dict:
+    """관리자에게 요청(연결 등록 · 권한) — 같은 열린 요청은 한 번만 / asks an administrator; one open request per identical ask"""
+    owner = _owner(body.acting_user_id)
+    try:
+        req, created = agent_connections.request_admin(owner, body.model_dump(exclude={"acting_user_id"}))
+    except agent_connections.ConnError as exc:
+        raise _conn_error(exc) from exc
+    return {"request": req, "created": created}

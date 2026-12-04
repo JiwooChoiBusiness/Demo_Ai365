@@ -119,7 +119,11 @@ test('작업본 · 변경 여부 · 대화 기록 / drafts, dirtiness and histor
     [{ role: 'agent', text: '[질문] 어떤 매출 데이터를 쓸까요?', trace: [] }]);
   assert.equal(PURE.waEsc('<a href="x">\'</a>'), '&lt;a href=&quot;x&quot;&gt;&#39;&lt;/a&gt;');
   for (const k of ['update_chart', 'add_kpi', 'rename_widget', 'set_insight', 'fetch_data', 'ask_data']) assert.ok(PURE.EXAMPLES[k], k);
-  assert.deepEqual(PURE.STARTERS, ['KPI 카드 위젯을 만들어줘', '오늘 원달러 환율 위젯을 만들어줘', '지점별 매출 차트 위젯을 만들어줘', '연차 규정 요약 위젯을 만들어줘']);
+  // 2026-12-01 사용자 지시: KPI 되묻기 · 웹 · 지식 관리 · 데이터 분석 대시보드 / the KPI question, web, knowledge management and a data-analysis dashboard
+  assert.deepEqual(PURE.STARTERS, ['KPI 카드 위젯을 만들어줘', '웹에서 오늘 원달러 환율을 찾아 위젯으로 만들어줘', 'Alpha Vantage API로 주가 위젯을 만들어줘',
+    '데이터 분석 에이전트로 지점별 매출 대시보드 위젯을 만들어줘(차트와 합계 KPI 카드)']);
+  assert.deepEqual(PURE.ASKABLE, ['wx', 'cal', 'tok', 'sc', 'coll', 'att', 'org', 'gwb', 'eap']);   // 'AI 질문'은 입력창이라 없다 / no AI question input
+  for (const k of PURE.ASKABLE) assert.ok(PURE.ASK_EX[k] && PURE.ASK_EX[k].length && PURE.ASK_EX[k].every(q => q.length === 2), k);
 });
 
 test('이벤트 스트림 읽기 / reading the event stream', () => {
@@ -309,6 +313,12 @@ async function fixture(t, opts) {
       return send();
     }
     if (u.pathname === '/api/home/agent/tools') return json({ tree: TOOLS });
+    if (u.pathname === '/api/home/agent/ask') {   // 기본 위젯 질문(2026-12-01) / asking a built-in
+      db.asks = db.asks || [];
+      db.asks.push(JSON.parse(req.postData()));
+      const next = (opts.asks || []).shift() || { reply: '답입니다.', answerable: true };
+      return next.status ? json({ detail: next.detail }, next.status) : json(next);
+    }
     const chat = u.pathname.match(/^\/api\/home\/agent\/chat\/([^/]+)$/);
     if (chat && req.method() === 'GET') {
       db.chatGets.push(chat[1]);
@@ -360,6 +370,26 @@ async function fixture(t, opts) {
       db.layout.items = db.layout.items.filter(i => i.widget_key !== one[1]);
       delete db.chats[one[1]];
       return had ? json({ ok: true }) : json({ detail: '존재하지 않는 위젯입니다' }, 404);
+    }
+    // 연결 · 관리자 요청(2026-12-02, 16절) = 서버: 시험이 성공해야 저장, 키는 응답에 없다 / connections and admin requests, like the server
+    if (u.pathname === '/api/home/agent/connections' && req.method() === 'GET') return json({ connections: db.connList || opts.connList || [] });
+    const cdel = u.pathname.match(/^\/api\/home\/agent\/connections\/([^/]+)$/);
+    if (cdel && req.method() === 'DELETE') { (db.connDels = db.connDels || []).push(cdel[1]); return json({ ok: true }); }
+    if (u.pathname === '/api/home/agent/connections' && req.method() === 'POST') {
+      const body = JSON.parse(req.postData());
+      (db.conns = db.conns || []).push(body);
+      if (opts.connFail) return json({ detail: '시험 호출이 실패해 저장하지 않았습니다: 인증이 거절됐습니다(HTTP 401). 키를 확인해 주세요' }, 422);
+      return json({ connection: { id: 'pc_0123456789ab', name: body.name, url: body.url, auth_type: body.auth_type, has_secret: true, status: 'ok' },
+        test: { ok: true, status: 200, error: '', fields: ['total_sales'] } });
+    }
+    const sec = u.pathname.match(/^\/api\/home\/agent\/connections\/([^/]+)\/secret$/);
+    if (sec && req.method() === 'PUT') {
+      (db.secrets = db.secrets || []).push({ ref: sec[1], body: JSON.parse(req.postData()) });
+      return json({ connection: { id: sec[1], name: 'ERP 매출', has_secret: true, status: 'ok' }, test: { ok: true, status: 200, error: '', fields: [] } });
+    }
+    if (u.pathname === '/api/home/agent/requests' && req.method() === 'POST') {
+      (db.requests = db.requests || []).push(JSON.parse(req.postData()));
+      return json({ request: { id: 'rq_1', status: 'open' }, created: true });
     }
     if (u.pathname === '/api/collections') return json({ collections: [] });
     return json({});
@@ -453,7 +483,7 @@ test('톱니 왼쪽 아이콘 = 오른쪽 패널(알약은 셋): 홈은 그대�
   assert.equal(await page.locator('.wa-hello .t').innerText(), '무엇을 만들까요?');
   assert.equal(await page.locator('.wa-hello .s').innerText(), '대화로 위젯을 만들고 고치면 홈에 바로 반영됩니다. 예를 눌러 시작해 보세요.');
   assert.deepEqual(await page.locator('.wa-ex .q').allInnerTexts(), PURE.STARTERS);
-  assert.deepEqual(await page.locator('.wa-ex .c').allInnerTexts(), ['KPI 카드 · 연결할 데이터를 되물어요', '웹 검색 · 실시간 환율', '사내 데이터 · 막대 차트', '사내 문서 · 요약 글']);
+  assert.deepEqual(await page.locator('.wa-ex .c').allInnerTexts(), ['KPI 카드 · 연결할 데이터를 되물어요', '웹 검색 · 실시간 환율', '외부 API 연결 · API 키 입력 카드', '데이터 분석 에이전트 · 차트 + KPI 대시보드']);
   // 입력 카드 = 메인 채팅 입력창(2026-11-19 사용자 "이 채팅창이랑 다를게 없어야"): [+] · [자동 ▾] · 마이크 · 보내기(종이비행기)
   // the input card = the main chat composer (user, 2026-11-19): [+], [Auto ▾], the mic and send (a paper plane)
   assert.equal(await page.locator('.wa-cmp #waIn').count(), 1);
@@ -473,7 +503,7 @@ test('톱니 왼쪽 아이콘 = 오른쪽 패널(알약은 셋): 홈은 그대�
   // 정보 탭: 홈에서의 크기(처음 1 × 1, 홈에 처음 놓일 크기) · 위젯 정보, 지우기는 만든 위젯에만 / the info tab: size on Home (1 × 1, the first size) and widget info; delete only for a made widget
   await tab(page, 'info');
   assert.deepEqual([await page.locator('#waChat').isHidden(), await page.locator('#waPaneInfo').isVisible(), (await state(page)).tab], [true, true, 'info']);
-  assert.deepEqual(await page.locator('#waPaneInfo .wa-pnl-t > span').allInnerTexts(), ['홈에서의 크기', '위젯 정보']);
+  assert.deepEqual(await page.locator('#waPaneInfo .wa-pnl-t > span').allInnerTexts(), ['홈에서의 크기', '위젯 정보', '내 연결', '키는 서버 보관소에만 있습니다']);
   assert.deepEqual(await page.locator('#waSize > span:not(.g)').allInnerTexts(), ['가로', '세로']);
   assert.deepEqual(await page.locator('#waSize .g button.on').allInnerTexts(), ['1', '1']);
   assert.equal(await page.locator('.wa-size-h').innerText(), '홈에 처음 놓일 크기입니다');
@@ -852,7 +882,7 @@ test('턴이 실패하면 대화에 알리고 작업본은 그대로, 영어에�
   assert.equal(await page.getAttribute('#waNmIn', 'title'), 'Rename');
   await page.press('#waNmIn', 'Escape');
   assert.deepEqual(await page.locator('[data-wa-tab]').allInnerTexts(), ['Chat', 'Info', 'History']);
-  assert.deepEqual(await page.locator('.wa-ex .c').allInnerTexts(), ['KPI cards · asks which data to connect', 'Web search · live exchange rate', 'Company data · bar chart', 'Company documents · summary text']);
+  assert.deepEqual(await page.locator('.wa-ex .c').allInnerTexts(), ['KPI cards · asks which data to connect', 'Web search · live exchange rate', 'External API · API key card', 'Data analysis agent · chart and KPI dashboard']);
   assert.equal(await page.locator('[data-wa="scope"] .wa-pb-tx').innerText(), 'Auto');
   assert.deepEqual([await page.getAttribute('[data-wa="plus"]', 'title'), await page.getAttribute('[data-wa="mic"]', 'title')], ['Tools', 'Voice input']);
   await page.click('[data-wa="plus"]');
@@ -869,7 +899,7 @@ test('턴이 실패하면 대화에 알리고 작업본은 그대로, 영어에�
   assert.equal(await page.getAttribute('#waIn', 'placeholder'), 'Tell the agent what the widget should show. Type / for the tool tree.');
   // 정보 탭 / the info tab
   await tab(page, 'info');
-  assert.deepEqual(await page.locator('#waPaneInfo .wa-pnl-t > span').allInnerTexts(), ['Size on Home', 'Widget info']);
+  assert.deepEqual(await page.locator('#waPaneInfo .wa-pnl-t > span').allInnerTexts(), ['Size on Home', 'Widget info', 'My connections', 'Keys stay in the server vault']);
   assert.deepEqual(await page.locator('#waSize > span:not(.g)').allInnerTexts(), ['Wide', 'Tall']);
   assert.equal(await page.locator('.wa-size-h').innerText(), 'The size it first takes on Home');
   assert.deepEqual(await page.locator('#waInfo .wa-pnl-r > span:first-child').allInnerTexts(), ['Sources', 'Fetched', 'Refresh', 'Contents', 'Size']);
@@ -1344,13 +1374,14 @@ test('저장된 대화에 위험한 값이 있어도 스크립트가 돌지 않�
 });
 
 /* ── 2026-11-20 패널 / the panel ── */
-test('만든 위젯 머리의 아이콘 = 그 위젯과 대화를 패널에 연다(기본 위젯에는 없다), 잇달아 누르면 마지막 것만, 같은 위젯은 다시 읽지 않고, 일하는 동안은 다른 위젯을 열지 않는다 / the icon on a made widget opens it with its conversation (built-ins have none); quick clicks open only the last one, the same widget is not read again, and nothing else opens while working', async t => {
+test('만든 위젯 머리의 아이콘 = 그 위젯과 대화를 패널에 연다(기본 위젯의 아이콘은 2026-12-01 부터 질문용), 잇달아 누르면 마지막 것만, 같은 위젯은 다시 읽지 않고, 일하는 동안은 다른 위젯을 열지 않는다 / the icon on a made widget opens it with its conversation (built-ins have an ask icon since 2026-12-01); quick clicks open only the last one, the same widget is not read again, and nothing else opens while working', async t => {
   const { page, db } = await fixture(t, { turns: [TURN2], holdTurn: true, mine: [SAVED, FXW], chats: { cw_55555555: OLD },
     layout: ROWS.concat(['cw_55555555 0 4 1 2', 'cw_66666666 1 4 1 1']) });
-  // 아이콘은 놓인 만든 위젯에만 / the icon sits on placed made widgets only
-  assert.deepEqual(await page.locator('#dash [data-hd-wa]').evaluateAll(b => b.map(x => [x.dataset.hdWa, x.title, x.closest('.wg').dataset.wg])),
+  // 고치기 아이콘은 놓인 만든 위젯에, 기본 위젯에는 묻기 아이콘('AI 질문' 위젯은 빼고, 2026-12-01) / the edit icon on placed made widgets; built-ins carry an ask icon (not the AI question widget)
+  assert.deepEqual(await page.locator('#dash > .hd-cw [data-hd-wa]').evaluateAll(b => b.map(x => [x.dataset.hdWa, x.title, x.closest('.wg').dataset.wg])),
     [['cw_55555555', '위젯 에이전트로 고치기', 'cw_55555555'], ['cw_66666666', '위젯 에이전트로 고치기', 'cw_66666666']]);
-  assert.equal(await page.locator('#dash > .wg:not(.hd-cw) [data-hd-wa]').count(), 0);
+  assert.deepEqual(await page.locator('#dash > .wg:not(.hd-cw) [data-hd-wa]').evaluateAll(b => b.map(x => x.title).filter((v, i, a) => a.indexOf(v) === i)), ['위젯 에이전트에게 묻기']);
+  assert.equal(await page.locator('#dash > .wg[data-wg="ask"] [data-hd-wa]').count(), 0);
   assert.deepEqual(await cell(page, 'cw_55555555').locator('.wg-head > *').evaluateAll(e => e.map(x => x.className)), ['hd-nm', 'sp', 'hd-btn hd-wa']);
   assert.equal(await cell(page, 'cw_55555555').locator('.wg-head .hd-nm').innerText(), '지점별 매출');
   assert.equal(await page.locator('#waView').count(), 0);
@@ -1846,7 +1877,7 @@ test('이름 바꾸기와 턴이 겹치면: 턴이 도는 중에 끝낸 이름�
   assert.deepEqual([db.turnBodies.length, db.turnBodies[3].message], [4, '다음 요청']);   // 닫히자 이어서 갔다 / sent once it closed
 });
 
-test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 상대를 바꾼다(2026-11-21): 닫혀 있으면 아무 일 없고, 지금 고치는 위젯 · 기본 위젯 · 카드 안의 링크는 바꾸지 않으며, 일하는 동안은 알리기만 / with the panel open a click on a made widget card switches the conversation: nothing while closed; the edited widget, built-ins and links inside a card never switch; while busy it only says so', async t => {
+test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 상대를 바꾼다(2026-11-21): 닫혀 있으면 아무 일 없고, 지금 고치는 위젯 · AI 질문 위젯 · 카드 안의 링크는 바꾸지 않으며(다른 기본 위젯은 2026-12-01 부터 질문 모드로), 일하는 동안은 알리기만 / with the panel open a click on a made widget card switches the conversation: nothing while closed; the edited widget, the AI question widget and links inside a card never switch (other built-ins switch to ask mode since 2026-12-01); while busy it only says so', async t => {
   const { page, db } = await fixture(t, { turns: [TURN2], holdTurn: true, mine: [SAVED, FXW], chats: { cw_55555555: OLD },
     layout: ROWS.concat(['cw_55555555 0 4 1 2', 'cw_66666666 1 4 1 1']) });
   // 패널이 닫혀 있으면 카드를 눌러도 열리지 않는다(머리의 아이콘만 연다) / with the panel closed a card click opens nothing (only the head icon does)
@@ -1857,7 +1888,9 @@ test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 �
   await openAgent(page);
   // 첫 화면에 알림 한 줄, 만든 위젯 카드는 손가락 커서 / a hint on the first screen; made widget cards take a pointer cursor
   assert.equal(await page.locator('.wa-hello .h').innerText(), '홈에 있는 내 위젯을 누르면 그 위젯과 대화합니다');
-  assert.deepEqual([await cell(page, 'cw_55555555').evaluate(el => getComputedStyle(el).cursor), await cell(page, 'wx').evaluate(el => getComputedStyle(el).cursor)], ['pointer', 'auto']);
+  // 기본 위젯도 고를 수 있다(2026-12-01 질문 모드), AI 질문 위젯(입력창)만 아니다 / built-ins are picks too since 2026-12-01 (ask mode), except the AI question input
+  assert.deepEqual([await cell(page, 'cw_55555555').evaluate(el => getComputedStyle(el).cursor), await cell(page, 'wx').evaluate(el => getComputedStyle(el).cursor),
+    await cell(page, 'ask').evaluate(el => getComputedStyle(el).cursor)], ['pointer', 'pointer', 'auto']);
   // 카드 본문을 누르면 그 위젯과 저장된 대화가 열린다 / a click on the card body opens that widget with its saved conversation
   await cell(page, 'cw_55555555').locator('.hd-body').click();
   await page.waitForFunction(() => window.AI365_widgetAgent.state().key === 'cw_55555555' && window.AI365_widgetAgent.state().msgs.length === 2 && !window.AI365_widgetAgent.state().busy);
@@ -1869,10 +1902,11 @@ test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 �
   await page.waitForFunction(() => window.AI365_widgetAgent.state().key === 'cw_66666666' && !window.AI365_widgetAgent.state().busy);
   assert.deepEqual([db.chatGets, await page.locator('.wa-nmtx').innerText(), (await state(page)).msgs], [['cw_55555555', 'cw_66666666'], '오늘 환율', []]);
   assert.deepEqual(await page.locator('#dash > .wg.hd-wa-on').evaluateAll(e => e.map(x => x.dataset.wg)), ['cw_66666666']);
-  // 바꾸지 않는 것: 지금 고치는 위젯 · 기본 위젯 · 카드 안의 링크(링크는 제 일을 한다) / no switch for the edited widget, a built-in, or a link inside a card
+  // 바꾸지 않는 것: 지금 고치는 위젯 · 'AI 질문' 위젯(입력창) · 카드 안의 링크(링크는 제 일을 한다). 다른 기본 위젯은 2026-12-01 부터 질문 모드로 바뀐다(아래 묻기 시험)
+  // no switch for the edited widget, the AI question widget (an input) or a link inside a card; other built-ins switch to ask mode since 2026-12-01 (the ask test)
   const gets = db.mineGets;
   await cell(page, 'cw_66666666').locator('.hd-nm').click();
-  await cell(page, 'wx').locator('.wg-head').click();
+  await cell(page, 'ask').locator('.wg-head').click();
   await page.evaluate(() => {
     const a = document.createElement('a');
     a.href = '#x'; a.id = 'tLink'; a.textContent = '링크';
@@ -1897,4 +1931,187 @@ test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 �
   await cell(page, 'cw_55555555').locator('.hd-nm').click();
   await page.waitForTimeout(150);
   assert.deepEqual([await page.locator('body.wa-open').count(), (await state(page)).key], [0, 'cw_66666666']);
+});
+
+// 기본 위젯 질문 모드(2026-12-01 사용자 지시 "기본 제공 위젯에 대해서 질문할 수 있게", docs/widget-agent.md 15절): 머리 아이콘 · 카드 클릭으로 열고,
+// 그 위젯의 스냅숏만 보내 묻는다. 고치기 도구 · 탭 없음, 답할 수 없으면 [메인 채팅에서 이어 묻기](제안만), 대화는 그 위젯 키로 저장
+// Ask mode for built-in widgets (2026-12-01 user request, section 15): opened from the head icon or a card click; only that widget's snapshot
+// is sent. No edit tools or tabs; an unanswerable question gets [Continue in the main chat] (suggest only); the conversation is saved under the key
+test('기본 위젯에 묻기: 스냅숏만 보내고 고치지 않으며, 답할 수 없으면 메인 채팅으로 이어 묻기 / asking a built-in widget', async t => {
+  const { page, db } = await fixture(t, { asks: [{ reply: '올해 남은 연차는 7.5일입니다. (예시 데이터 기준)', answerable: true },
+    { reply: '이 위젯에는 그 정보가 없습니다. 메인 채팅의 그룹웨어 에이전트에 이어서 물어보세요.', answerable: false }] });
+  await page.evaluate(() => { window.__go = []; window.AI365_homeGoChat = q => window.__go.push(q); });
+  // 'AI 질문' 위젯에는 아이콘이 없다 / the AI question widget has no icon
+  assert.equal(await page.locator('#dash [data-wg="ask"] .hd-wa-q').count(), 0);
+  await page.click('#dash [data-wg="att"] .hd-wa-q');
+  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'att' && !window.AI365_widgetAgent.state().busy));
+  const v = await page.evaluate(() => ({
+    nm: document.querySelector('#waNm').innerText.replace(/\s+/g, ' ').trim(), tabs: getComputedStyle(document.querySelector('.wa-tabs')).display,
+    plus: getComputedStyle(document.querySelector('[data-wa="plus"]')).display, hello: document.querySelector('.wa-hello .t').textContent,
+    ex: [...document.querySelectorAll('.wa-ex .q')].map(e => e.textContent), ring: document.querySelector('#dash [data-wg="att"]').classList.contains('hd-wa-on'),
+    ph: document.getElementById('waIn').placeholder,
+  }));
+  assert.deepEqual(v, { nm: '근태관리 질문', tabs: 'none', plus: 'none', hello: '근태관리 위젯에 물어보세요', ex: ['올해 남은 연차는?', '작년보다 연차를 얼마나 더 썼어?'],
+    ring: true, ph: '근태관리 위젯에 물어보세요' });
+  assert.deepEqual(db.chatGets, ['att']);
+  // 예를 누르면 채우기만, 보내면 스냅숏과 함께 / an example only fills; sending carries the snapshot
+  await page.click('.wa-ex [data-wa-ex] >> nth=0');
+  assert.equal(await page.inputValue('#waIn'), '올해 남은 연차는?');
+  await page.press('#waIn', 'Enter');
+  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().msgs.length === 2 && !window.AI365_widgetAgent.state().busy));
+  const a = db.asks[0];
+  assert.deepEqual([a.key, a.name, a.message, a.messages], ['att', '근태관리', '올해 남은 연차는?', []]);
+  assert.deepEqual(a.snapshot.data.연도별['2026'], { 발생_연차: 15, 전년_이월: 2, 사용_일수: 9.5, 잔여_일수: 7.5 });
+  assert.equal(db.turnBodies.length, 0);   // 위젯 턴(고치기)은 돌지 않는다 / no widget (edit) turn runs
+  assert.equal(db.posts.length + db.puts.length, 0);   // 위젯은 저장되지 않는다 / no widget is saved
+  // 데이터 밖 → 이어 묻기 단추(제안만), 누르면 그 질문으로 메인 채팅 / outside the data → the hand-off button; a click hands the question to the main chat
+  await page.fill('#waIn', '다음 달 휴가 승인 났어?');
+  await page.press('#waIn', 'Enter');
+  await until(() => page.evaluate(() => !!document.querySelector('[data-wa-act="handoff"]')));
+  assert.deepEqual(db.asks[1].messages, [{ role: 'user', text: '올해 남은 연차는?' }, { role: 'agent', text: '올해 남은 연차는 7.5일입니다. (예시 데이터 기준)' }]);
+  await page.click('[data-wa-act="handoff"]');
+  assert.deepEqual(await page.evaluate(() => window.__go), ['다음 달 휴가 승인 났어?']);
+  // 대화는 그 기본 위젯 키로 저장 / the conversation is saved under the built-in key
+  await until(() => db.chatPuts.some(c => c.key === 'att' && c.body.chat.msgs.length === 4));
+  assert.equal(db.chatPuts.filter(c => c.key === 'att').pop().body.chat.msgs[3].handoff, '다음 달 휴가 승인 났어?');
+  // 패널이 열려 있으면 다른 기본 위젯 카드를 눌러 상대를 바꾼다 / with the panel open a click on another built-in card switches to it
+  await page.click('#dash [data-wg="gwb"] .wg-head', { position: { x: 30, y: 20 } });
+  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'gwb'));
+  assert.equal(await page.evaluate(() => document.querySelector('#dash [data-wg="att"]').classList.contains('hd-wa-on')), false);
+  // [새 위젯]은 질문 모드를 끝낸다 / [New widget] ends ask mode
+  await page.click('[data-wa="new"]');
+  assert.deepEqual(await page.evaluate(() => [window.AI365_widgetAgent.state().ask, getComputedStyle(document.querySelector('.wa-tabs')).display !== 'none']), ['', true]);
+});
+
+
+/* ── 오케스트레이터 · 정보 요청(2026-12-02, docs/widget-agent.md 16절) / the orchestrator and information requests ── */
+const SECRET = 'demo-key-abcdef-123456';
+const CN_ASK = { kind: 'connect', question: "'ERP 매출' 연결이 필요합니다", cards: [], need: 'ERP 매출',
+  hint: '키는 이 화면의 입력 칸에만 넣어 주세요. 서버 보관소에 암호화해 두고, 에이전트(모델)와 대화 기록에는 값이 남지 않습니다.',
+  connect: { name: 'ERP 매출', url: '', auth_type: '', auth_name: '', ref: '', why: "'ERP 매출'에 연결되어 있지 않습니다" } };
+const CN_TRACE = [{ agent: 'Data Agent', group: '데이터', tool: 'fetch_data', label: '데이터 가져오기', ok: true, detail: '하위 에이전트가 연결이 모자라다고 돌려줌', say: '', round: 1 }];
+const CN_TURN = { widget: PURE.waBlank(), model: PURE.waBlankModel(), reply: '', trace: CN_TRACE, ask: CN_ASK,
+  events: [['plan', { sources: ['api'], view: 'kpi', forced: true }], ['stage', { source: 'api', label: '업무 시스템 API' }],
+    ['branch', { source: 'api', label: '업무 시스템 API', ok: false, why: '이 요청에 맞는 연결된 업무 시스템이 없습니다', need: 'connect' }], ['picked', { source: null }]] };
+
+test('pure: request cards keep only known fields (never a key) and key-like chat is caught', () => {
+  const a = PURE.waCleanAsk({ kind: 'connect', question: 'q', secret: SECRET, connect: { name: 'n', url: 'javascript:alert(1)', auth_type: 'magic', ref: 'x', key: SECRET } });
+  assert.deepEqual(a.connect, { name: 'n', url: '', auth_type: '', auth_name: '', ref: '', why: '' });
+  assert.equal(JSON.stringify(a).indexOf(SECRET), -1);
+  assert.deepEqual(PURE.waCleanAsk({ kind: 'permission', permission: { target: '사내 문서', ref: 'p_know' }, done: 'requested' }).permission, { target: '사내 문서', ref: 'p_know', why: '' });
+  assert.equal(PURE.waCleanAsk({ kind: 'weird' }).kind, 'data');
+  assert.equal(PURE.waConnCheck({ name: 'a', url: 'http://x', type: 'header', hn: 'bad name', key: 'k' }), 'cnErrHn');
+  assert.equal(PURE.waConnCheck({ name: 'a', url: 'http://x', type: 'none' }), '');
+  assert.equal(PURE.waConnCheck({ key: '' }, true), 'cnErrKey');
+  assert.equal(PURE.waLooksSecret('API 키는 demo-ems-key-2026 이야'), true);
+  assert.equal(PURE.waLooksSecret('지점별 매출 2026 차트 만들어줘'), false);
+  assert.equal(PURE.SOURCES.join(','), 'data,docs,web,local,api');
+});
+
+test('connection card: the key goes only to the vault endpoint, never into turns or the saved conversation', async t => {
+  const { page, db } = await fixture(t, { turns: [CN_TURN, TURN2], width: WIDE });
+  await openAgent(page);
+  await send(page, 'ERP 매출 위젯 만들어줘');
+  // 진행 줄: 업무 시스템 API · 요청 필요 / the progress card says the API needs input
+  assert.match(await page.textContent('.wa-kc.api'), /요청 필요/);
+  assert.equal(await page.getAttribute('#waCnKey', 'type'), 'password');
+  assert.equal(await page.inputValue('#waCnName'), 'ERP 매출');
+  await page.fill('#waCnUrl', 'https://erp.example.com/api/sales');
+  await page.selectOption('#waCnType', 'header');
+  await page.fill('#waCnHn', 'X-API-Key');
+  await page.fill('#waCnKey', SECRET);
+  await page.click('[data-wa-act="cn-go"]');
+  await until(() => (db.conns || []).length === 1 && db.turnBodies.length === 2);
+  await idle(page);
+  const c = db.conns[0];
+  assert.deepEqual([c.name, c.url, c.auth_type, c.auth_name, c.secret], ['ERP 매출', 'https://erp.example.com/api/sales', 'header', 'X-API-Key', SECRET]);
+  const next = db.turnBodies[1];
+  assert.equal(next.message, "'ERP 매출' 연결을 마쳤습니다. 이어서 위젯을 만들어줘");
+  assert.equal(next.source, 'api');
+  assert.equal(JSON.stringify(db.turnBodies).indexOf(SECRET), -1);
+  await until(() => db.chatPuts.length > 0);
+  assert.equal(JSON.stringify(db.chatPuts).indexOf(SECRET), -1);
+  assert.equal((await page.content()).indexOf(SECRET), -1);
+  assert.match(await page.textContent('.wa-cn.done'), /연결했습니다/);
+});
+
+test('connection card: a failed test keeps the card, shows why and clears the key', async t => {
+  const { page, db } = await fixture(t, { turns: [CN_TURN], connFail: true });
+  await openAgent(page);
+  await send(page, 'ERP 매출 위젯 만들어줘');
+  await page.fill('#waCnUrl', 'https://erp.example.com/api/sales');
+  await page.fill('#waCnKey', SECRET);
+  await page.click('[data-wa-act="cn-go"]');
+  await page.waitForSelector('.wa-cn-er');
+  assert.match(await page.textContent('.wa-cn-er'), /HTTP 401/);
+  assert.equal(await page.inputValue('#waCnKey'), '');
+  assert.equal(db.turnBodies.length, 1);
+});
+
+test('a key typed into the chat box is not sent; permission cards send an admin request', async t => {
+  const PM = { widget: PURE.waBlank(), model: PURE.waBlankModel(), reply: '', trace: CN_TRACE,
+    ask: { kind: 'permission', question: "'사내 문서'을(를) 쓸 권한이 없습니다", cards: [], need: '연차 규정', hint: '관리자에게 요청을 보내면 …',
+      permission: { target: '사내 문서', ref: 'p_know', why: '사내 문서를 쓰려면 지식 관리 열람 권한이 필요합니다' } } };
+  const { page, db } = await fixture(t, { turns: [PM] });
+  await openAgent(page);
+  await page.fill('#waIn', 'API 키는 demo-ems-key-2026 이야');
+  await page.press('#waIn', 'Enter');
+  await page.waitForFunction(() => /채팅으로 보내지 않습니다/.test((document.getElementById('toast') || {}).textContent || ''));
+  assert.equal(db.turnBodies.length, 0);
+  assert.equal(await page.inputValue('#waIn'), 'API 키는 demo-ems-key-2026 이야');   // 입력은 그대로 / the input stays
+  await page.fill('#waIn', '연차 규정 요약 위젯');
+  await page.press('#waIn', 'Enter');
+  await idle(page);
+  await page.click('[data-wa-act="pm-go"]');
+  await until(() => (db.requests || []).length === 1);
+  assert.deepEqual([db.requests[0].kind, db.requests[0].title, db.requests[0].ref], ['permission', '사내 문서', 'p_know']);
+  await page.waitForSelector('.wa-cn.done');
+  assert.match(await page.textContent('.wa-cn.done'), /요청을 보냈습니다/);
+});
+
+test('home: a widget whose connection was refused shows Reconnect, which opens a key-only reconnect card', async t => {
+  const ALERT_MODEL = Object.assign({}, CHART_MODEL, { alerts: [{ kind: 'connect', ref: 'pc_0123456789ab', name: 'ERP 매출', why: '키가 바뀌었거나 만료됐습니다' }] });
+  const W1 = Object.assign({}, SAVED, { model: ALERT_MODEL });
+  const { page, db } = await fixture(t, { turns: [TURN2], mine: [W1], layout: ROWS.concat(['cw_55555555 0 4 1 2']), width: WIDE });
+  const alert = cell(page, 'cw_55555555').locator('.hw-alert');
+  await alert.waitFor();
+  assert.match(await alert.textContent(), /연결이 필요합니다/);
+  await alert.locator('.hw-fix').click();
+  await page.waitForSelector('#waCnKey');
+  assert.equal(await page.locator('#waCnUrl').count(), 0);   // 다시 연결은 키 칸만 / a reconnect shows the key field only
+  await page.fill('#waCnKey', SECRET);
+  await page.click('[data-wa-act="cn-go"]');
+  await until(() => (db.secrets || []).length === 1 && db.turnBodies.length === 1);
+  assert.deepEqual([db.secrets[0].ref, db.secrets[0].body.secret], ['pc_0123456789ab', SECRET]);
+  assert.equal(db.turnBodies[0].message, "'ERP 매출' 연결을 다시 했습니다. 내용을 새로 가져와줘");
+  assert.equal(JSON.stringify(db.turnBodies).indexOf(SECRET), -1);
+});
+
+
+test('reconnecting a key this widget uses refreshes it without a model turn; the info tab lists and deletes connections', async t => {
+  const ORIGIN_API = { part: 'source', kind: 'api', query: '부서별 인원', view: 'chart', sql: '', sig: '', tables: [], refs: [], fetched_at: '2026-12-01T09:00:00', cards: [],
+    api: { ref: 'pc_0123456789ab', inputs: {} }, need: { kind: 'connect', ref: 'pc_0123456789ab', name: 'ERP 매출', why: 'w', at: '2026-12-01T09:00:00' } };
+  const ALERT_MODEL = Object.assign({}, CHART_MODEL, { alerts: [{ kind: 'connect', ref: 'pc_0123456789ab', name: 'ERP 매출', why: '키가 바뀌었거나 만료됐습니다' }] });
+  const W1 = Object.assign({}, SAVED, { spec: Object.assign({}, SAVED.spec, { origins: [ORIGIN_API] }), model: ALERT_MODEL });
+  const healed = Object.assign({}, SAVED.spec, { origins: [Object.assign({}, ORIGIN_API, { need: undefined, fetched_at: '2026-12-02T10:00:00' })] });
+  const { page, db } = await fixture(t, { mine: [W1], layout: ROWS.concat(['cw_55555555 0 4 1 2']), width: WIDE,
+    refresh: { changed: true, widget: healed, model: CHART_MODEL, fetched_at: '2026-12-02T10:00:00' },
+    connList: [{ id: 'pc_0123456789ab', name: 'ERP 매출', url: 'https://erp.example.com/api/sales', auth_type: 'bearer', has_secret: true, status: 'auth' }] });
+  await cell(page, 'cw_55555555').locator('.hw-fix').click();
+  await page.waitForSelector('#waCnKey');
+  await page.fill('#waCnKey', SECRET);
+  await page.click('[data-wa-act="cn-go"]');
+  await until(() => (db.secrets || []).length === 1 && db.refreshes.length === 1);
+  await idle(page);
+  assert.equal(db.turnBodies.length, 0);   // 모델 턴 없이 지금 새로 가져오기 / refreshed now, no model turn
+  assert.equal(JSON.stringify(db.refreshes).indexOf(SECRET), -1);
+  // 정보 탭: 내 연결 목록(호스트 · 상태) · 지우기 확인 / the info tab: my connections with host and status, and a confirmed delete
+  await tab(page, 'info');
+  await page.waitForSelector('#waConns .wa-cnl-r');
+  assert.match(await page.textContent('#waConns'), /erp\.example\.com/);
+  assert.match(await page.textContent('#waConns'), /다시 연결 필요/);
+  await page.click('[data-wa-cndel="pc_0123456789ab"]');
+  await page.click('[data-wa-dlg="ok"]');
+  await until(() => (db.connDels || []).length === 1);
+  assert.equal(db.connDels[0], 'pc_0123456789ab');
 });

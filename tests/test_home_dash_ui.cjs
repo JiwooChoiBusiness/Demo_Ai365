@@ -213,7 +213,13 @@ test('3단계 본문: 글 · 목록(http(s) 만 링크) · 출처 줄(근거 둘
   assert.ok(two.includes('<span class="k">사내 데이터</span>') && two.includes('<span class="k">웹 검색</span>') && two.includes('11/16 10:05'));
   assert.equal(PURE.hdFetchedAt({ origins: [{ fetched_at: '2026-11-16T10:00:00' }, { fetched_at: '2026-11-16T09:00:00' }] }), '2026-11-16T10:00:00');
   assert.equal(PURE.hdFetchedAt(null), '');
-  assert.deepEqual(PURE.SRC_LABEL, { data: '사내 데이터', docs: '사내 문서', web: '웹 검색' });
+  assert.deepEqual(PURE.SRC_LABEL, { data: '사내 데이터', docs: '사내 문서', web: '웹 검색', local: '로컬 지식', api: '업무 시스템 API' });   // local · api = 2026-12-02 하위 에이전트
+  // '연결 필요'(16절): 이름은 이스케이프, [다시 연결]은 ref · 이름을 싣는다 / the connection-needed line escapes the name and carries ref and name
+  const al = PURE.hdWidgetHtml({ v: 2, title: 't', kpis: [{ id: 'k1', label: 'a', unit: '', note: '', pending: false, text: '1', manual: true, delta: null, period: '' }], chart: null, blocks: [],
+    empty: false, origins: [{ kind: 'api', label: '업무 시스템 API', fetched_at: '2026-12-01T09:00:00' }], refs: [], alerts: [{ kind: 'connect', ref: 'pc_0123456789ab', name: '<b>x</b>', why: 'w' }] });
+  assert.match(al, /class="hw-alert"/);
+  assert.match(al, /data-ref="pc_0123456789ab"/);
+  assert.ok(al.indexOf('<b>x</b>') < 0 && al.indexOf('&lt;b&gt;x&lt;/b&gt;') >= 0);
   // 미리 그리기: 아직 없는 칸만 자리, 출처 줄 대신 찾는 곳 / the early draft: placeholders for what is missing, the places instead of the origin line
   const sk = v => PURE.hdWidgetHtml({ v: 2, title: 't', kpis: [], chart: null, blocks: [], empty: false, origins: [], skeleton: { view: v, labels: ['원달러', '엔화'], sources: ['웹 검색', '사내 문서'] } });
   assert.equal((sk('kpi').match(/class="hw-kt sk"/g) || []).length, 2);
@@ -799,7 +805,7 @@ test('배치를 아직 읽는 중에 톱니를 누르면 다 읽은 뒤 편집�
   await down.page.waitForSelector('#toast.show');
   assert.equal(await down.page.locator('#toast').innerText(), '배치를 불러오지 못했습니다');
   assert.equal(await down.page.locator('body.hd-edit').count(), 0);
-  assert.deepEqual(await fileCols(down.page), [['wx', 'cal', 'tok'], ['ask', 'sc', 'coll', 'att'], ['org', 'gwb']]);   // 홈 파일의 기본 배치 그대로 / the home file's own layout stays
+  assert.deepEqual(await fileCols(down.page), [['wx', 'cal', 'tok'], ['ask', 'sc', 'coll', 'att'], ['org', 'gwb', 'eap']]);   // 홈 파일의 기본 배치 그대로(2026-12-01 전자결재) / the home file's own layout stays
   await down.page.click('#editBtn');                                                 // 세 번째 읽기는 성공 / the third read succeeds
   await down.page.waitForSelector('body.hd-edit #hdEbar');
 });
@@ -1076,7 +1082,7 @@ test('모양이 틀린 답(위젯 목록이 없다)은 적용하지 않는다 / 
   await page.waitForFunction(() => window.AI365_homeDash);
   while (!db.gets) await page.waitForTimeout(20);
   await page.waitForTimeout(150);
-  assert.deepEqual(await fileCols(page), [['wx', 'cal', 'tok'], ['ask', 'sc', 'coll', 'att'], ['org', 'gwb']]);   // 기본 위젯이 숨지 않는다 / no built-in is hidden
+  assert.deepEqual(await fileCols(page), [['wx', 'cal', 'tok'], ['ask', 'sc', 'coll', 'att'], ['org', 'gwb', 'eap']]);   // 기본 위젯이 숨지 않는다 / no built-in is hidden
   assert.equal(await page.evaluate(() => localStorage.getItem('ai365_home_dash_v5')), null);
   await page.click('#editBtn');
   await page.waitForSelector('#toast.show');
@@ -1273,36 +1279,42 @@ test('옛 저장본을 옮기는 중에 톱니를 누르면 옮긴 뒤에 열린
    widget, the mark and whether layout editing is on. The panel itself is covered by tests/test_widget_agent_ui.cjs ── */
 const spot = loc => loc.evaluate(el => [el.style.gridColumn, el.style.gridRow]);
 
-test('만든 위젯 머리 = 이름 + [위젯 에이전트로 고치기] 아이콘(기본 위젯에는 없다), 누르면 AI365_widgetAgent.open(키), 배치 편집 중에는 열지 않는다 / a made widget\'s head = the name plus an [Edit with the Widget Agent] icon (none on built-ins); a click calls AI365_widgetAgent.open(key), never while editing', async t => {
+test('만든 위젯 머리 = 이름 + [위젯 에이전트로 고치기] 아이콘(기본 위젯에는 2026-12-01 부터 묻기 아이콘), 누르면 AI365_widgetAgent.open(키), 배치 편집 중에는 열지 않는다 / a made widget\'s head = the name plus an [Edit with the Widget Agent] icon (built-ins carry an ask icon since 2026-12-01); a click calls AI365_widgetAgent.open(key), never while editing', async t => {
   const { page } = await fixture(t, { config: grid('1:1:1', 'wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cw_11111111 0 1 1 2', 'cw_22222222 1 1 1 1'), custom: [SALES, APPROVAL] });
   const head = page.locator('#dash > .wg[data-wg="cw_11111111"] > .wg-head');
   assert.deepEqual(await head.locator(':scope > *').evaluateAll(e => e.map(x => [x.className, x.hasAttribute('data-i18n-skip')])), [['hd-nm', true], ['sp', false], ['hd-btn hd-wa', false]]);
   assert.deepEqual([await head.innerText(), await head.locator('[data-hd-wa]').getAttribute('title'), await head.locator('[data-hd-wa]').getAttribute('type')],
     ['지점별 매출', '위젯 에이전트로 고치기', 'button']);
-  assert.deepEqual(await page.locator('#dash [data-hd-wa]').evaluateAll(b => b.map(x => x.dataset.hdWa)), ['cw_11111111', 'cw_22222222']);
-  assert.equal(await page.locator('#dash > .wg:not(.hd-cw) [data-hd-wa]').count(), 0);
+  assert.deepEqual(await page.locator('#dash > .hd-cw [data-hd-wa]').evaluateAll(b => b.map(x => x.dataset.hdWa)), ['cw_11111111', 'cw_22222222']);
+  // 기본 위젯에는 묻기 아이콘(2026-12-01, 'AI 질문' 위젯은 빼고) / built-ins get an ask icon (2026-12-01, not the AI question widget)
+  assert.deepEqual(await page.locator('#dash > .wg:not(.hd-cw) [data-hd-wa]').evaluateAll(b => [...new Set(b.map(x => x.className + '|' + x.title))]), ['hd-btn hd-wa hd-wa-q|위젯 에이전트에게 묻기']);
+  assert.equal(await page.locator('#dash > .wg[data-wg="ask"] [data-hd-wa]').count(), 0);
   await page.evaluate(() => { window.__opened = []; window.AI365_widgetAgent.open = k => window.__opened.push(k); });
   await page.click('#dash > .wg[data-wg="cw_22222222"] [data-hd-wa]');
   assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222']);
-  // 패널이 열려 있는 동안(body.wa-open, 2026-11-21): 만든 위젯 카드 어디를 눌러도 open(키) — 닫혀 있으면 · 지금 고치는 위젯 · 기본 위젯은 아니다
-  // while the panel is open (body.wa-open, 2026-11-21) a click anywhere on a made widget card calls open(key); not while closed, nor on the edited widget or a built-in
+  // 패널이 열려 있는 동안(body.wa-open, 2026-11-21): 만든 위젯 카드 어디를 눌러도 open(키) — 닫혀 있으면 · 지금 고치는 위젯은 아니다.
+  // 기본 위젯도 2026-12-01 부터 open(키)(질문 모드), 'AI 질문' 위젯(입력창)만 빼고
+  // while the panel is open (body.wa-open, 2026-11-21) a click anywhere on a made widget card calls open(key); not while closed, nor on the edited
+  // widget. Built-ins call open(key) too since 2026-12-01 (ask mode), except the AI question widget (an input)
   await page.click('#dash > .wg[data-wg="cw_11111111"] .hd-nm');
   assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222']);
   await page.evaluate(() => { document.body.classList.add('wa-open'); window.AI365_homeDash.focus('cw_22222222'); });
   await page.click('#dash > .wg[data-wg="cw_11111111"] .hd-nm');
   await page.click('#dash > .wg[data-wg="cw_22222222"] .hd-nm');
-  await page.click('#dash > .wg[data-wg="wx"] .wg-head');
-  assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222', 'cw_11111111']);
+  await page.click('#dash > .wg[data-wg="wx"] .wg-head', { position: { x: 20, y: 20 } });
+  await page.click('#dash > .wg[data-wg="ask"] .wg-head', { position: { x: 20, y: 20 } });
+  assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222', 'cw_11111111', 'wx']);
   await page.evaluate(() => { document.body.classList.remove('wa-open'); window.AI365_homeDash.focus(''); });
   // 배치 편집 중: 위젯 안은 눌리지 않고(덮개), 눌린 것으로 쳐도 열지 않는다 / while editing the inside is inert (covers), and even a dispatched click opens nothing
   await openEdit(page);
   assert.equal(await page.evaluate(() => !!document.querySelector('#dash > .wg[data-wg="cw_11111111"] [data-hd-wa]').closest('[inert]')), true);
   await page.evaluate(() => document.querySelector('#dash > .wg[data-wg="cw_11111111"] [data-hd-wa]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222', 'cw_11111111']);   // 더 열리지 않았다 / nothing more opened
+  assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222', 'cw_11111111', 'wx']);   // 더 열리지 않았다 / nothing more opened
   await page.click('[data-hd-act="cancel"]');
   // 영어: 아이콘 이름 · 머리줄 아이콘은 사전이, 위젯 이름은 그대로 / English: the dictionary names the icons; the widget name stays
   const en = await fixture(t, { lang: 'en', config: grid('1:1:1', 'wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cw_11111111 0 1 1 2'), custom: [SALES] });
-  await en.page.waitForFunction(() => document.querySelector('#dash [data-hd-wa]').title === 'Edit with the Widget Agent' && document.getElementById('waBtn').title === 'Widget Agent');
+  await en.page.waitForFunction(() => document.querySelector('#dash > .hd-cw [data-hd-wa]').title === 'Edit with the Widget Agent' && document.getElementById('waBtn').title === 'Widget Agent'
+    && document.querySelector('#dash > .wg[data-wg="wx"] .hd-wa-q').title === 'Ask the Widget Agent');   // 기본 위젯 묻기 아이콘(2026-12-01) / the built-in ask icon
   assert.equal(await en.page.locator('#dash > .wg[data-wg="cw_11111111"] .hd-nm').innerText(), '지점별 매출');
 });
 
@@ -1401,7 +1413,7 @@ test('새 위젯 홈에 놓기(place): 다시 읽고 빈 첫 자리에 처음 �
   assert.deepEqual((await placed(page)).slice(-2), ['cw_11111111 0 4 1 2', 'cw_22222222 1 4 1 1']);
 });
 
-test('고치는 위젯 강조(focus): 다시 읽어도 · 위젯이 새로 그려져도 남고, 기본 위젯은 강조하지 않으며, 놓이지 않은 위젯은 놓이면 그때, 빈 키면 풀린다 / marking the widget being edited: it survives a re-read and a rebuilt widget, built-ins are never marked, an unplaced one is marked once placed, an empty key clears it', async t => {
+test('고치는 위젯 강조(focus): 다시 읽어도 · 위젯이 새로 그려져도 남고, 기본 위젯도 강조하며(2026-12-01 질문 모드), 놓이지 않은 위젯은 놓이면 그때, 빈 키면 풀린다 / marking the widget being edited: it survives a re-read and a rebuilt widget, built-ins are marked too (2026-12-01 ask mode), an unplaced one is marked once placed, an empty key clears it', async t => {
   const { page, db } = await fixture(t, { config: grid('1:1:1', 'wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cw_11111111 0 1 1 2'), custom: [SALES, APPROVAL] });
   const focus = (k, s) => page.evaluate(([k, s]) => window.AI365_homeDash.focus(k, s), [k, s]);
   const marked = () => page.evaluate(() => [].map.call(document.querySelectorAll('#dash > .hd-wa-on'), el => el.dataset.wg));
@@ -1416,8 +1428,8 @@ test('고치는 위젯 강조(focus): 다시 읽어도 · 위젯이 새로 그�
   assert.equal(await page.locator('#dash > .wg[data-wg="cw_11111111"] .hd-nm').innerText(), '지점 매출');
   assert.equal(await page.evaluate(() => window.__el === document.querySelector('#dash > .wg[data-wg="cw_11111111"]')), false);
   assert.deepEqual(await marked(), ['cw_11111111']);
-  // 기본 위젯 · 놓이지 않은 위젯은 강조하지 않는다(놓이면 그때) / built-ins and unplaced widgets are not marked (an unplaced one once placed)
-  assert.deepEqual([await focus('wx'), await marked()], [false, []]);
+  // 기본 위젯은 2026-12-01 부터 강조한다(질문 모드), 놓이지 않은 위젯은 놓이면 그때 / built-ins are marked since 2026-12-01 (ask mode); an unplaced one once placed
+  assert.deepEqual([await focus('wx'), await marked()], [true, ['wx']]);
   assert.deepEqual([await focus('cw_22222222'), await marked()], [false, []]);
   assert.equal(await page.evaluate(() => window.AI365_homeDash.place('cw_22222222')), true);
   assert.deepEqual(await marked(), ['cw_22222222']);

@@ -153,6 +153,13 @@ def init_docgen() -> None:
         cols = {r[1] for r in conn.execute("PRAGMA table_info(doc_docs)").fetchall()}
         if "template" not in cols:
             conn.execute("ALTER TABLE doc_docs ADD COLUMN template TEXT")
+        # 장 버전(2026-12-01, 파일 창 3차 '그 장만 다시 만들기'): 고치기 전 장을 쌓아 [되돌리기]에 쓴다
+        # Page versions (2026-12-01, file-shell phase 3 "regenerate just this page"): the page before each change, for [Undo]
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS doc_page_versions(doc_id TEXT NOT NULL, idx INTEGER NOT NULL, ver INTEGER NOT NULL,"
+            " title TEXT NOT NULL DEFAULT '', html TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}',"
+            " instruction TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, PRIMARY KEY(doc_id, idx, ver))"
+        )
 
 
 def _create_doc(chat_id: str, fmt: str, topic: str, style: str, length: int, filename: str,
@@ -839,6 +846,215 @@ async def _gen_sheet(state: dict, topic: str, n: int, material: str = "") -> dic
         return _fallback_sheet(topic, n)
     name = str(out.get("sheet_name") or topic or "데이터")[:18] or "데이터"
     return {"sheet_name": name, "columns": cols, "rows": rows}
+
+
+# ---------------------------------------------------------------------------
+# 그 장만 다시 만들기(2026-12-01, 파일 창 3차) — 지금 장 + 사용자 지시 → 같은 스키마로 다시 생성, 고치기 전 장은 버전 표에
+# Regenerate just this page (2026-12-01, file-shell phase 3): the current page + the user's instruction → regenerated in the same
+# schema; the page before the change goes to the version table
+# ---------------------------------------------------------------------------
+
+REVISABLE = ("pptx", "pdf", "docx", "xlsx", "image")
+REVISE_NOTE = ("\n[수정 모드] 사용자가 이미 만든 페이지의 수정을 요청했다. 수정 지시를 최우선으로 반영하고, 지시하지 않은 "
+               "내용 · 구성 · 색 · 글꼴은 지금 페이지를 최대한 유지한다.")
+SHEET_REVISE_SYSTEM = (
+    "너는 데이터 정리 전문가다. 반드시 유효한 JSON 객체 하나만 출력한다.\n"
+    '스키마: {"sheet_name": string(20자 이내), "columns": [string 4~8개], "rows": [[셀,...], ...]}\n'
+    "규칙: 주어진 지금 시트에 수정 지시를 반영한 전체 시트를 다시 출력한다. 지시하지 않은 행 · 열 · 값은 그대로 둔다. 숫자 열은 숫자 타입으로."
+)
+
+
+class ReviseError(Exception):
+    """사용자에게 보여 줄 수정 실패 사유 / a revise failure reason for the user"""
+
+    def __init__(self, message: str, status: int = 422):
+        super().__init__(message)
+        self.status = status
+
+
+# 같은 장을 동시에 고치거나 되돌리지 않는다(검토 2026-12-01: 수정이 모델을 기다리는 동안 되돌리기 · 또 다른 수정이 끼면 원본 장을 잃었다).
+# 한 프로세스 안의 (문서, 장) 표시 — 겹치면 409.
+# One change at a time per page (review 2026-12-01: an undo or another revise landing while a revise awaited the model lost the original
+# page). An in-process (doc, page) marker; an overlap is a 409.
+_PAGE_BUSY: set = set()
+_PAGE_BUSY_LOCK = threading.Lock()
+MAX_SHEET_ROWS = 120   # 시트 수정은 이 행 수까지(모델에 전체를 보이고 전체를 받는다) / sheet revise limit: the model sees and returns the whole sheet
+
+
+def _claim(doc_id: str, idx: int) -> tuple:
+    key = (doc_id, idx)
+    with _PAGE_BUSY_LOCK:
+        if key in _PAGE_BUSY:
+            raise ReviseError("이 쪽을 고치는 중입니다. 끝난 뒤 다시 시도해 주세요", 409)
+        _PAGE_BUSY.add(key)
+    return key
+
+
+def _release(key: tuple) -> None:
+    with _PAGE_BUSY_LOCK:
+        _PAGE_BUSY.discard(key)
+
+
+def _invalidate_file(doc_id: str) -> None:
+    """만들어 둔 실제 파일을 지운다 — 다음 다운로드 때 바뀐 장으로 다시 만든다 / drop the built file so the next download rebuilds it"""
+    d = GENERATED_DIR / doc_id
+    with _BUILD_LOCK:
+        if d.is_dir():
+            for f in d.iterdir():
+                if f.is_file():
+                    try:
+                        f.unlink()
+                    except OSError:
+                        logger.warning("만든 파일을 지우지 못했습니다: %s", f.name)
+
+
+def _page_out(pg: dict) -> dict:
+    data = pg.get("data") or {}
+    return {"idx": pg["idx"], "title": pg.get("title", ""), "html": pg.get("html", ""),
+            "sheet": data.get("sheet"), "csv": data.get("csv", "")}
+
+
+def page_versions(doc_id: str, idx: int) -> int:
+    with db._conn() as conn:
+        return conn.execute("SELECT COUNT(*) AS n FROM doc_page_versions WHERE doc_id=? AND idx=?", (doc_id, idx)).fetchone()["n"]
+
+
+def page_version_counts(doc_id: str) -> dict:
+    """장마다 되돌릴 수 있는 수정 수 {idx: n} / undoable changes per page"""
+    with db._conn() as conn:
+        rows = conn.execute("SELECT idx, COUNT(*) AS n FROM doc_page_versions WHERE doc_id=? GROUP BY idx", (doc_id,)).fetchall()
+    return {int(r["idx"]): int(r["n"]) for r in rows}
+
+
+def _push_version(doc_id: str, pg: dict, instruction: str) -> int:
+    with db._conn() as conn:
+        ver = conn.execute("SELECT COALESCE(MAX(ver), 0) + 1 AS v FROM doc_page_versions WHERE doc_id=? AND idx=?",
+                           (doc_id, pg["idx"])).fetchone()["v"]
+        conn.execute("INSERT INTO doc_page_versions(doc_id, idx, ver, title, html, data, instruction, created_at) VALUES(?,?,?,?,?,?,?,?)",
+                     (doc_id, pg["idx"], ver, pg.get("title", ""), pg.get("html", ""),
+                      json.dumps(pg.get("data") or {}, ensure_ascii=False), instruction[:2000], db._now()))
+    return ver
+
+
+async def revise_page(doc_id: str, idx: int, instruction: str) -> dict:
+    """그 장만 다시 만든다 → {page, versions, file_changed}. 실패는 ReviseError(사유) — 결정적 폴백으로 몰래 바꾸지 않는다.
+    내려받는 파일은 구조 데이터(제목 · 요점 · 메모 / 시트)로 만들어지므로, 모양만 바뀐 수정은 file_changed False 로 알린다(검토 2026-12-01).
+    Regenerate one page → {page, versions, file_changed}. Failures raise ReviseError with a reason; never a silent deterministic fallback.
+    The downloaded file is built from the structured data (heading, bullets, note / the sheet), so a look-only change reports
+    file_changed False (review 2026-12-01)."""
+    key = _claim(doc_id, idx)
+    try:
+        return await _revise_page(doc_id, idx, instruction)
+    finally:
+        _release(key)
+
+
+async def _revise_page(doc_id: str, idx: int, instruction: str) -> dict:
+    instruction = str(instruction or "").strip()
+    if not instruction:
+        raise ReviseError("고칠 내용을 적어 주세요")
+    doc = get_doc(doc_id)
+    if not doc:
+        raise ReviseError("존재하지 않는 문서입니다")
+    if doc["status"] not in ("done", "partial"):
+        raise ReviseError("생성이 끝난 문서만 고칠 수 있습니다")
+    fmt = doc["format"]
+    if fmt not in REVISABLE:
+        raise ReviseError(f"{FMT_LABEL.get(fmt, fmt)} 파일은 장 단위로 고칠 수 없습니다")
+    if (doc.get("template") or {}).get("mode") == "fill":
+        raise ReviseError("원본 양식에 채운 문서는 장 단위로 고칠 수 없습니다")
+    pages = list_pages(doc_id)
+    cur = next((pg for pg in pages if pg["idx"] == idx), None)
+    if not cur:
+        raise ReviseError("그 쪽이 없습니다")
+    state = {"llm_dead": False, "fallback_used": False}
+    data = cur.get("data") or {}
+    if fmt == "xlsx":
+        sheet = data.get("sheet") or {}
+        rows = sheet.get("rows") or []
+        if len(rows) > MAX_SHEET_ROWS:   # 일부만 보이고 전체를 바꾸면 나머지 행을 잃는다 / showing part and replacing all would drop rows
+            raise ReviseError(f"행이 {MAX_SHEET_ROWS}개를 넘는 시트는 아직 한 번에 고칠 수 없습니다")
+        user = (f"지금 시트(JSON): {json.dumps({'sheet_name': sheet.get('sheet_name', ''), 'columns': sheet.get('columns', []), 'rows': rows}, ensure_ascii=False)[:24000]}\n"
+                f"수정 지시(최우선): {instruction}\n지시를 반영한 전체 시트를 출력하라.")
+        out = await _llm_json(state, user, SHEET_REVISE_SYSTEM, tier="main")
+        if not out or not isinstance(out.get("columns"), list) or not isinstance(out.get("rows"), list) or not out["columns"]:
+            raise ReviseError("모델 응답을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요")
+        cols = [str(c)[:40] for c in out["columns"][:8]]
+        new_rows = []
+        for r in out["rows"][:300]:
+            if isinstance(r, list):
+                row = list(r[: len(cols)]) + [""] * max(0, len(cols) - len(r))
+                new_rows.append([c if isinstance(c, (int, float)) else str(c)[:120] for c in row])
+        if not new_rows:
+            raise ReviseError("모델이 빈 시트를 돌려주었습니다. 지시를 바꿔 다시 시도해 주세요")
+        new_sheet = {"sheet_name": str(out.get("sheet_name") or sheet.get("sheet_name") or "데이터")[:18], "columns": cols, "rows": new_rows}
+        title, html, new_data = new_sheet["sheet_name"], "", {**data, "sheet": new_sheet, "csv": _sheet_csv(new_sheet)}
+    else:
+        w, h = CANVAS[fmt]
+        total = len(pages)
+        system = (PAGE_SYSTEM.replace("{w}", str(w)).replace("{h}", str(h)).replace("{idx}", str(idx)).replace("{total}", str(total))
+                  .replace("{guide}", STYLE_GUIDE.get(doc.get("style")) or STYLE_GUIDE["dark"])) + REVISE_NOTE
+        fields = data.get("fields") or {}
+        user = (f"문서 제목: {doc.get('topic', '')}\n페이지 {idx}/{total} · layout={data.get('layout', 'content')}\n"
+                f"지금 제목: {cur.get('title', '')}\n지금 요점: {' / '.join(str(b) for b in (fields.get('bullets') or []))}\n"
+                f"지금 페이지 HTML(참고):\n{str(cur.get('html', ''))[:9000]}\n\n"
+                f"수정 지시(최우선): {instruction}\n지시를 반영해 이 페이지의 HTML 컷과 fields를 다시 생성하라.")
+        out = await _llm_json(state, user, system, tier="main")
+        if not out:
+            raise ReviseError("모델 응답을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요")
+        html = _scrub_html(str(out.get("html") or ""))
+        if not _valid_cut(html):
+            raise ReviseError("모델이 올바른 페이지를 돌려주지 않았습니다. 지시를 조금 바꿔 다시 시도해 주세요")
+        f = out.get("fields") if isinstance(out.get("fields"), dict) else {}
+        # 모델이 준 값은 비어 있어도 뜻이다(요점을 다 지우라 → []), 주지 않은 값만 지금 것을 둔다(검토 2026-12-01)
+        # a value the model gave counts even when empty (remove all bullets → []); only missing values keep the current ones (review 2026-12-01)
+        given = f.get("bullets") if isinstance(f.get("bullets"), list) else (fields.get("bullets") or [])
+        new_fields = {
+            "heading": str(f.get("heading") or fields.get("heading") or cur.get("title", ""))[:120],
+            "bullets": [str(b)[:160] for b in given[:6]],
+            "note": str(f["note"] if f.get("note") is not None else (fields.get("note") or ""))[:200],
+        }
+        title = (new_fields["heading"] or str(out.get("title") or "") or cur.get("title", ""))[:80]
+        html = _with_font(html)
+        new_data = {**data, "fields": new_fields}
+    if fmt == "xlsx":
+        file_changed = new_data.get("sheet") != data.get("sheet")
+    else:
+        file_changed = new_data.get("fields") != (data.get("fields") or {})
+    _push_version(doc_id, cur, instruction)
+    _add_page(doc_id, idx, title, html, new_data)
+    if file_changed:
+        _invalidate_file(doc_id)
+    page = next(pg for pg in list_pages(doc_id) if pg["idx"] == idx)
+    return {"page": _page_out(page), "versions": page_versions(doc_id, idx), "file_changed": file_changed}
+
+
+def undo_page(doc_id: str, idx: int) -> dict:
+    """마지막으로 고치기 전 장으로 되돌린다 → {page, versions}. 되돌릴 것이 없으면 ReviseError
+    Restore the page from before the last change → {page, versions}. ReviseError when there is nothing to undo"""
+    if not get_doc(doc_id):
+        raise ReviseError("존재하지 않는 문서입니다")
+    key = _claim(doc_id, idx)
+    try:
+        return _undo_page(doc_id, idx)
+    finally:
+        _release(key)
+
+
+def _undo_page(doc_id: str, idx: int) -> dict:
+    with db._conn() as conn:
+        row = conn.execute("SELECT * FROM doc_page_versions WHERE doc_id=? AND idx=? ORDER BY ver DESC LIMIT 1", (doc_id, idx)).fetchone()
+        if not row:
+            raise ReviseError("되돌릴 수정이 없습니다")
+        conn.execute("DELETE FROM doc_page_versions WHERE doc_id=? AND idx=? AND ver=?", (doc_id, idx, row["ver"]))
+    try:
+        data = json.loads(row["data"] or "{}")
+    except ValueError:
+        data = {}
+    _add_page(doc_id, idx, row["title"], row["html"], data)
+    _invalidate_file(doc_id)
+    page = next(pg for pg in list_pages(doc_id) if pg["idx"] == idx)
+    return {"page": _page_out(page), "versions": page_versions(doc_id, idx)}
 
 
 # ---------------------------------------------------------------------------
@@ -1626,6 +1842,10 @@ async def _generate_document(chat: dict, message: str, fmt: str, topic: str, sty
             await asyncio.to_thread(build_file, doc_id)
         _set_status(doc_id, "done")
         _record_template_use(template, acting_user_id, True, t0, doc_id)
+        # 내 보관소 '내 파일'(2026-12-01): 만든 사람의 보관소에 실제 파일 복사본을 남긴다(실패해도 생성은 계속)
+        # My files (2026-12-01): keep a copy of the real file in the maker's library (a failure never stops generation)
+        from app import myfiles
+        saved = await asyncio.to_thread(myfiles.save_doc, doc_id, acting_user_id, chat_id)
 
         text = _completion_text(fmt, topic, total, sheet, state, source, grounded=bool(sources))
         if template and template.get("mode") == "fill":
@@ -1643,7 +1863,7 @@ async def _generate_document(chat: dict, message: str, fmt: str, topic: str, sty
         meta: dict = {"source": "문서 생성|" + FMT_LABEL[fmt], "kind": "doc",
                       "doc": {"id": doc_id, "format": fmt, "filename": filename, "topic": topic,
                               "style": style, "total": total, "status": "done", "material": source,
-                              **({"template": tref} if tref else {})}}
+                              **({"template": tref} if tref else {}), **({"myfile": saved["id"]} if saved else {})}}
         if sources:
             # 리소스 참조 블록 — 일반 채팅과 동일 계약으로 라이브(done.sources)·복원(meta.sources) 표기
             # Resource-reference block — same contract as normal chats, live (done.sources) and restored (meta.sources)

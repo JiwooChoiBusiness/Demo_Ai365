@@ -613,7 +613,7 @@ test('English labels after the language toggle, fixed English section titles, an
     search: 'Search sessions', ph: 'You can send while it runs. It is handled after the current task', perm: ['Auto', 'Ask'],
     titles: ['Environment', 'Context', 'Files', 'Terminal', 'Background tasks'], dt: ['Host', 'Working folder', 'Extra folders', 'Branch'],
     btns: ['Allow', 'Deny', 'Always allow in this session'], reason: 'Ask mode needs your approval', status: 'Waiting for approval',
-    tips: ['Transcript', 'Terminal', 'Files', 'Hide panel'], pill: ['Chat', 'Agentic'], sum: 'Complete·2 steps·5.2s·~3.1k tokens', ctx: 'Context used', brand: 'Agentic',
+    tips: ['Transcript', 'Terminal', 'Files', 'Hide panel'], pill: ['Chat', 'Agentic', 'Build'], sum: 'Complete·2 steps·5.2s·~3.1k tokens', ctx: 'Context used', brand: 'Agentic',
   });
   await shot(page, 'ag_5_en.png');
   await page.click('#ai365-lang-toggle');

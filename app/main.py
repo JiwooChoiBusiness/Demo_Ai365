@@ -16,7 +16,7 @@ if __package__ in (None, ""):
 
 load_dotenv()
 
-from app import access, access_api, actions_api, agentic_api, agentic_store, analytics, boards, boards_api, boards_migrate, chats_api, collections_api, collections_store, connectors, connectors_api, data_api, db, docgen, docgen_api, edu_agent, edu_api, flow_api_call, flows, flows_api, groupware, groupware_api, gw_work_api, home_widgets, home_widgets_api, kb, kb_log, knowledge_agents, knowledge_agents_api, live_api, live_usage, mcmail, mcmail_api, mcp_api, mcp_servers, mock_apis, mock_kagent, mock_mcosmetic, mock_mcosmetic_mcp, mock_mcp, model_settings, report_dash, reports, reports_api, resources_api, runs, schedules, schedules_api, security_api, security_store, skill_files, smart_actions, smart_actions_api, upload_guard, work_agents, work_agents_api  # noqa: E402
+from app import access, access_api, actions_api, agent_connections, agentic_api, agentic_store, analytics, boards, boards_api, boards_migrate, browse, chats_api, collections_api, collections_store, connectors, connectors_api, data_api, db, docgen, docgen_api, edu_agent, edu_api, flow_api_call, flows, flows_api, groupware, groupware_api, gw_work_api, home_widgets, home_widgets_api, kb, kb_log, knowledge_agents, knowledge_agents_api, live_api, live_usage, mcmail, mcmail_api, mcp_api, mcp_servers, mock_apis, mock_kagent, mock_mcosmetic, mock_mcosmetic_mcp, mock_mcp, model_settings, myfiles, report_dash, reports, reports_api, resources_api, runs, schedules, schedules_api, security_api, security_store, skill_files, smart_actions, smart_actions_api, upload_guard, work_agents, work_agents_api  # noqa: E402
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 MOCKUP_PATH = BASE_DIR / "frontend" / "ai365-mockup.html"
@@ -107,11 +107,13 @@ schedules.init_schedules()  # 컬렉션 예약 실행(coll_schedules·coll_sched
 # Collection scheduled runs (coll_schedules / coll_schedule_notifies): created after collections (FK)
 docgen.init_docgen()  # 문서 생성(doc_*): 생성 문서·페이지 컷 영속화(PPT/PDF/Docx/Excel)
 # Document generation (doc_*): generated docs & page cuts persistence (PPT/PDF/Docx/Excel)
+myfiles.init_myfiles()  # 내 보관소 '내 파일'(2026-12-01): 만든 파일 복사본 목록 / my files in the library
 kb_log.init_kb_log()  # AI Batch Log(2026-09-16): 인덱싱 처리 이력 테이블 + 색인된 문서 백필 / indexing history table + backfill of indexed docs
 upload_guard.init_upload_guard()  # 업로드 검증(2026-10-01, 관리 센터 › 로컬 설정): 키워드 · 사용 토글, 처음 1회 키워드 10개 · 켬 / upload validation keywords and switch, ten seeded once with validation on
 live_usage.init()  # 채팅 위젯(2026-10-06): 구글 지도 · 장소 월 사용량 카운터(무료량의 90%에서 멈춤) / monthly Google Maps usage counters, stopping at 90% of the free tier
 agentic_store.init_agentic()  # Agentic 모드(2026-10-19): 세션 · 이벤트 · 작업 · 설정 테이블, 기동 때 running · waiting 세션 → stopped / tables, and leftover running or waiting sessions become stopped on boot
 home_widgets.init_home_widgets()  # 홈 대시보드(2026-11-13, docs/widget-agent.md): 사람별 배치(home_dash_config) · 만든 위젯(home_widgets) 표 / per-person layout and made-widget tables
+agent_connections.init_agent_connections()  # 위젯 에이전트 연결 · 비밀 보관소 · 관리자 요청(2026-12-02, docs/widget-agent.md 16절) / widget-agent connections, vault and admin requests
 kb.index_all_background()  # data/knowledge/ 변경 자동 감지(증분 인덱싱)
 # Automatically detect changes in data/knowledge/ (incremental indexing)
 
@@ -227,6 +229,8 @@ app.include_router(collections_api.router)  # 컬렉션(프로젝트) — CRUD·
 # Collections (projects) — CRUD/files/SharePoint links (chat linkage rides chats.coll)
 app.include_router(docgen_api.router)  # 문서 생성 — 실행(SSE)·조회·실 파일 다운로드
 # Document generation — run (SSE), read, real-file download
+app.include_router(myfiles.router)  # 내 보관소 '내 파일'(2026-12-01): 만든 파일 목록 · 받기 · 지우기 / my files in the library
+app.include_router(browse.router)  # 파일 창 웹 탭(2026-12-01): 창 안 넣기 확인 · 읽기 보기 / file-shell web tabs: frame probe and reader view
 app.include_router(schedules_api.router_global)  # 예약 작업(사이드바 예약 메뉴, 6차) — 전체 목록·컬렉션 없는 예약·히스토리 / schedules page (round 6)
 app.include_router(schedules_api.router)  # 컬렉션 예약 — CRUD·지금 실행(실행은 schedules.lifespan 루프)
 # Collection schedules — CRUD & run-now (execution rides the schedules.lifespan loop)
@@ -285,6 +289,13 @@ def index() -> str:
     resource_js = STATIC_DIR / "resource_select.js"
     if resource_js.exists():
         tag += f'<script src="/static/resource_select.js?v={int(resource_js.stat().st_mtime)}"></script>'
+    # 파일 창(2026-12-01, docs/file-shell.md): 오른쪽 패널을 탭 뷰어로(문서 생성 · 지식 · 로컬 미리보기를 탭으로). adapter.js 와
+    # report_dash.js 뒤에 둔다(그 함수들을 감싼다), 파일이 있을 때만
+    # File shell (2026-12-01, docs/file-shell.md): the right panel becomes a tabbed viewer (generated documents, knowledge and local
+    # previews open as tabs). After adapter.js and report_dash.js (it wraps their functions), only when the file exists
+    shell_js = STATIC_DIR / "file_shell.js"
+    if shell_js.exists():
+        tag += f'<script src="/static/file_shell.js?v={int(shell_js.stat().st_mtime)}"></script>'
     return _kst_head(html.replace("</body>", f"{tag}\n</body>", 1))
 
 

@@ -1638,7 +1638,14 @@ const AI365_KO2EN = {
   '전체 게시판은 읽기 전용이라 새 글이 올라오지 않습니다.': 'The all-hands board is read-only, so no new posts arrive here.',
   '리포트 에이전트에서 [저장]을 누르면 여기에 담깁니다.': 'Press [Save] in the report agent to keep a dashboard here.',
   // 게시판 화면 개편(2026-10-06, 사용자 시안): 첫 화면 카드 · 목록 조회 줄 · 상세 동작 / board redesign: hub cards, list filter bar, detail actions
-  '내가 저장한 리포트와 대시보드를 모아 봅니다.': 'Reports and dashboards you saved, in one place.',
+  // 내 보관소 '내 파일'(2026-12-01, docs/file-shell.md) / my files in the library
+  '내가 저장한 리포트 · 대시보드와 만든 파일을 모아 봅니다.': 'Reports, dashboards and files you made, in one place.',
+  '리포트 · 대시보드': 'Reports & dashboards', '내 파일': 'My files',
+  '만든 파일이 없습니다.': 'No files yet.',
+  '채팅에서 PPT · Word · Excel · PDF 를 만들면 여기에 자동으로 모입니다.': 'Files you create in chat (PPT, Word, Excel, PDF) gather here automatically.',
+  '채팅에서 열기': 'Open in chat', '채팅이 삭제됨': 'Chat deleted', '파일 이름 검색': 'Search file names',
+  '이 파일을 내 보관소에서 지우시겠습니까?': 'Remove this file from your library?',
+  '내 파일을 불러오지 못했습니다.': 'Could not load your files.',
   '그룹에 공유된 리포트와 대시보드를 확인합니다.': 'Reports and dashboards shared with your groups.',
   '전사에 공유된 리포트와 대시보드를 확인합니다.': 'Reports and dashboards shared across the company.',
   '내가 최근 추가한 항목': 'Recently added by me',
@@ -4406,6 +4413,10 @@ function ai365AppendAssistant(chat, message, opts = {}) {
   if (typeof ai365WgInsert === 'function') ai365WgInsert(body, meta.cards);
   // 자연어 예약 확인 답변(kind='schedule') — 저장된 칩 복원 / natural-language schedule confirmation — restore the chip
   if (meta.kind === 'schedule' && meta.sched && typeof ai365SchedChipHtml === 'function') body.insertAdjacentHTML('beforeend', ai365SchedChipHtml(meta.sched));
+  // 그 장만 다시 만들기 결과(kind='doc_revise', 2026-12-01 파일 창 3차) — 문서 칩으로 다시 연다 / a page-regeneration result: the doc chip reopens it
+  if (meta.kind === 'doc_revise' && meta.revise && meta.revise.doc_id && typeof ai365DocChipHtml === 'function') {
+    body.insertAdjacentHTML('beforeend', ai365DocChipHtml({ id: meta.revise.doc_id, format: meta.revise.format, filename: meta.revise.filename }));
+  }
   wrap.insertAdjacentHTML('beforeend', FOOT);
   chatInner.appendChild(wrap);
 }
@@ -13827,7 +13838,8 @@ function ai365DangerConfirm(opts) {
   // Screens (2026-10-06, five user mockups): the board hub (my library, my groups and all-hands cards plus items I added recently)
   // → a list (filter bar and a three-column card grid) → the detail (breadcrumb, title-row actions, body). The 2026-09-18 left tree is gone.
   const B = { boards: [], me: null, page: 'hub', tab: 'me', group: '', posts: [], recent: null, q: '', kind: '', sel: null, detail: null, from: 'list',
-              admin: false, loading: false, loaded: false, who: null, want: '' };   // admin = 게시판 관리 화면 / the management screen
+              admin: false, loading: false, loaded: false, who: null, want: '',
+              sub: 'posts', files: null, fq: '' };   // 내 보관소 칸: posts = 리포트 · 대시보드, files = 내 파일(2026-12-01) / library section   // admin = 게시판 관리 화면 / the management screen
   // 사이드바 아이콘 = 목업 .nav-item 구조(svg.nav-icon 20px, 선 1.6, 2026-10-20 DEV 정렬) / sidebar icon in the mockup's .nav-item structure (svg.nav-icon 20px, stroke 1.6)
   const ICON = '<svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>';
   const GEAR = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
@@ -13839,7 +13851,7 @@ function ai365DangerConfirm(opts) {
   const IC_HUB_ALL = '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.5 3h13A2.5 2.5 0 0 1 21 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3zM7.5 7.2a.95.95 0 0 0 0 1.9h9a.95.95 0 0 0 0-1.9h-9zm0 3.9a.95.95 0 0 0 0 1.9h9a.95.95 0 0 0 0-1.9h-9zm0 3.9a.95.95 0 0 0 0 1.9h5.5a.95.95 0 0 0 0-1.9H7.5z"/></svg>';
   // 첫 화면 카드 = 목록 화면의 제목 · 설명 / hub cards double as the list pages' title and subtitle
   const HUB_CARDS = [
-    ['me', IC_HUB_ME, '내 보관소', '내가 저장한 리포트와 대시보드를 모아 봅니다.'],
+    ['me', IC_HUB_ME, '내 보관소', '내가 저장한 리포트 · 대시보드와 만든 파일을 모아 봅니다.'],
     ['group', IC_HUB_GROUP, '내 그룹', '그룹에 공유된 리포트와 대시보드를 확인합니다.'],
     ['all', IC_HUB_ALL, '전체 게시판', '전사에 공유된 리포트와 대시보드를 확인합니다.'],   // 2026-10-06 사용자 지시: 시안의 두 카드 옆에 따로 / user request: a third card next to the two
   ];
@@ -13853,6 +13865,20 @@ function ai365DangerConfirm(opts) {
     /* 사이드바 항목 모양은 목업 .nav-item · .nav-item.selected 규칙을 그대로 쓴다(전용 CSS 없음, 2026-10-20) / the sidebar item uses the mockup's .nav-item rules as is */
     /* 새 글 알림 강조(2026-09-15 점검): 사이드바 배지는 주색 / unread badge in primary */
     '#ai365BdUnread{color:#fff;background:var(--primary);}' +
+    /* 내 보관소 칸 · 내 파일 목록(2026-12-01) / library sections and the my-files list */
+    '.ai365-bd-subtabs{display:flex;gap:4px;margin:0 0 4px;border-bottom:1px solid var(--border-2);}' +
+    '.ai365-bd-subtab{border:0;background:none;padding:10px 14px;font:inherit;font-size:14px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;}' +
+    '.ai365-bd-subtab:hover{color:var(--ink-2);}' +
+    '.ai365-bd-subtab.on{color:var(--primary);border-bottom-color:var(--primary);}' +
+    '.ai365-bd-files{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--border-2);border-radius:12px;overflow:hidden;}' +
+    '.ai365-bd-file{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--border-2);background:#fff;}' +
+    '.ai365-bd-file:first-child{border-top:0;}' +
+    '.ai365-bd-file:hover{background:var(--sidebar-bg);}' +
+    '.ai365-bd-file .ic{width:32px;height:32px;border-radius:8px;flex:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:13px;}' +
+    '.ai365-bd-file .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}' +
+    '.ai365-bd-file .tx b{font-size:14px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+    '.ai365-bd-file .tx span{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;}' +
+    '.ai365-bd-file .acts{display:flex;gap:6px;flex:none;}' +
     '.ai365-bd-cnt{font-size:10px;font-weight:700;color:var(--muted);background:var(--soft-3,#E7EBF6);border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums;}' +
     '.ai365-bd-scroll{flex:1;min-height:0;overflow-y:auto;background:#fff;position:relative;}' +
     /* 2026-10-28 Dev 원본 정렬(BoardPage · Category · RecentItems · Filter · Library · BoardGroup · BoardLibrary · BoardGroupDetail · BoardLibraryDetail ·
@@ -14070,7 +14096,7 @@ function ai365DangerConfirm(opts) {
     }
     return r;
   };
-  function resetToHub() { B.page = 'hub'; B.sel = null; B.detail = null; B.posts = []; B.recent = null; B.q = ''; B.kind = ''; B.group = ''; }
+  function resetToHub() { B.page = 'hub'; B.sel = null; B.detail = null; B.posts = []; B.recent = null; B.q = ''; B.kind = ''; B.group = ''; B.sub = 'posts'; B.files = null; B.fq = ''; }   // 내 파일도 비운다(검토 2026-12-01: 이전 신원의 파일 이름이 잠깐 보였다) / my files too
 
   // ── 뷰 / view ──
   function ensure() {
@@ -14238,6 +14264,7 @@ function ai365DangerConfirm(opts) {
   const IC_OPEN = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 4.5h6v6"/><path d="M19.5 4.5 11 13"/><path d="M10 4.5H7A2.5 2.5 0 0 0 4.5 7v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-3"/></svg>';
   const IC_SAVE = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4h10.2L20 8.3v10.2a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4z"/><path d="M8 4v4.5h7V4"/><rect x="7.5" y="13" width="9" height="7"/></svg>';
   const IC_NONE = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 16v-5M12 16V8M16 16v-3"/></svg>';
+  const IC_FDL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>';
   const IC_TRASH = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';   // Dev TrashIcon 16
   // 경로 줄: ‹(뒤로) 게시판 › 내 보관소 › 제목. items = [[라벨 HTML, 속성, 사용자 데이터?]] — 마지막 항목이 지금 화면
   // Breadcrumb: ‹ (back) Boards › My library › title. items = [[label HTML, attributes, user data?]]; the last item is the current page
@@ -14312,10 +14339,63 @@ function ai365DangerConfirm(opts) {
   }
   function listPageHtml() {
     const m = LIST_META[B.tab];
+    const files = B.tab === 'me' && B.sub === 'files';
     return crumbsHtml([[T('게시판'), 'data-bd-go="hub"'], [T(m[0])]], 'data-bd-go="hub"')
       + '<header class="ai365-bd-phead"><h1>' + T(m[0]) + '</h1><p>' + T(m[1]) + '</p></header>'
-      + filterHtml() + '<div id="ai365BdList">' + listHtml() + '</div>';
+      + (B.tab === 'me' ? subTabsHtml() : '')
+      + (files ? filesFilterHtml() + '<div id="ai365BdFiles">' + filesHtml() + '</div>'
+        : filterHtml() + '<div id="ai365BdList">' + listHtml() + '</div>');
   }
+  /* 내 보관소 '내 파일'(2026-12-01, docs/file-shell.md) — LLM 으로 만든 파일의 복사본(/api/myfiles). 게시판 글 종류와 섞지 않는다
+     My files in the library (2026-12-01, docs/file-shell.md): copies of files made with the LLM (/api/myfiles), kept apart from board posts */
+  const MF_COLOR = { pptx: '#D2532F', docx: '#2B5CC4', xlsx: '#1F7A4D', pdf: '#C8312B', mp4: '#7B4BD6', image: '#0F8A9D' };
+  const MF_LETTER = { pptx: 'P', docx: 'W', xlsx: 'X', pdf: 'F', mp4: 'M', image: 'I' };
+  function subTabsHtml() {
+    const tab = function (k, label) {
+      return '<button type="button" role="tab" class="ai365-bd-subtab' + (B.sub === k ? ' on' : '') + '" aria-selected="' + (B.sub === k) + '" data-bd-sub="' + k + '">' + T(label) + '</button>';
+    };
+    return '<div class="ai365-bd-subtabs" role="tablist">' + tab('posts', '리포트 · 대시보드') + tab('files', '내 파일') + '</div>';
+  }
+  function filesFilterHtml() {
+    return '<div class="ai365-bd-filter" role="search"><span class="lb">' + T('내 파일') + '</span>'
+      + '<label class="ai365-bd-search"><span class="ic">' + IC_SEARCH + '</span><input id="ai365BdFileSearch" type="search" maxlength="80" placeholder="' + E(T('파일 이름 검색')) + '" aria-label="' + E(T('파일 이름 검색')) + '" value="' + E(B.fq || '') + '"></label>'
+      + '<button type="button" class="ai365-bd-reset" data-bd-freset title="' + E(T('초기화')) + '" aria-label="' + E(T('초기화')) + '">' + IC_RESET + '</button>'
+      + '<button type="button" class="ai365-bd-query" data-bd-fquery data-i18n-skip>' + (isEn() ? 'Search' : '조회') + '</button></div>';
+  }
+  function sizeText(n) {
+    n = +n || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+    return (n / 1048576).toFixed(1) + ' MB';
+  }
+  function filesHtml() {
+    if (B.files === null) return '<div class="ai365-bd-empty">' + T('불러오는 중…') + '</div>';
+    if (!B.files.length) {
+      if (B.fq) return '<div class="ai365-bd-empty"><b>' + T('검색 결과가 없습니다.') + '</b><span>' + T('검색어나 종류를 바꿔 다시 조회해 보세요.') + '</span></div>';
+      return '<div class="ai365-bd-empty"><b>' + T('만든 파일이 없습니다.') + '</b><span>' + T('채팅에서 PPT · Word · Excel · PDF 를 만들면 여기에 자동으로 모입니다.') + '</span></div>';
+    }
+    return '<ul class="ai365-bd-files">' + B.files.map(function (f) {
+      const fmt = f.format || '';
+      const meta = [String(fmt).toUpperCase(), sizeText(f.size), 'v' + (f.version || 1), when(f.updated_at)].join(' · ');
+      return '<li class="ai365-bd-file"><span class="ic" style="background:' + (MF_COLOR[fmt] || '#5D616A') + '">' + (MF_LETTER[fmt] || 'D') + '</span>'
+        + '<span class="tx"><b data-i18n-skip title="' + E(f.filename) + '">' + E(f.filename) + '</b><span>' + E(meta) + (f.chat_exists ? '' : ' · ' + T('채팅이 삭제됨')) + '</span></span>'
+        + '<span class="acts">'
+        + (f.chat_exists ? '<button type="button" class="ai365-bd-act" data-bd-fopen="' + E(f.id) + '">' + IC_OPEN + '<span>' + T('채팅에서 열기') + '</span></button>' : '')
+        + '<button type="button" class="ai365-bd-act" data-bd-fdl="' + E(f.id) + '" title="' + E(T('다운로드')) + '" aria-label="' + E(T('다운로드')) + '">' + IC_FDL + '</button>'
+        + '<button type="button" class="ai365-bd-act" data-bd-fdel="' + E(f.id) + '" title="' + E(T('삭제')) + '" aria-label="' + E(T('삭제')) + '">' + IC_TRASH + '</button>'
+        + '</span></li>';
+    }).join('') + '</ul>';
+  }
+  function paintFiles() { if (B.page === 'list' && !B.admin && B.tab === 'me' && B.sub === 'files') paintInto('ai365BdFiles', filesHtml()); }
+  function loadFiles() {
+    const owner = acting(), want = 'files|' + owner + '|' + (B.fq || '');
+    B.fwant = want;
+    ai365Fetch('/api/myfiles?acting_user_id=' + encodeURIComponent(owner) + '&q=' + encodeURIComponent(B.fq || '')).then(function (d) {
+      if (B.fwant !== want || owner !== acting()) return;
+      B.files = d.files || []; paintFiles();
+    }).catch(function () { if (B.fwant !== want) return; B.files = []; paintFiles(); toast(T('내 파일을 불러오지 못했습니다.')); });
+  }
+  function fileById(id) { return (B.files || []).find(function (f) { return f.id === id; }) || null; }
   function listHtml() {
     if (B.loading && !B.posts.length) return '<div class="ai365-bd-empty">' + T('불러오는 중…') + '</div>';
     if (!B.posts.length) {
@@ -14428,12 +14508,13 @@ function ai365DangerConfirm(opts) {
   // 목록으로: 다른 목록이면 조건을 비우고, 같은 목록(상세에서 돌아옴)이면 보던 조건을 그대로 / another list starts clean; the same list keeps its filters
   function goList(tab, group) {
     const same = tab === B.tab && (group === undefined || (group || '') === (B.group || ''));
-    if (tab !== B.tab) { B.q = ''; B.kind = ''; B.group = ''; }
+    if (tab !== B.tab) { B.q = ''; B.kind = ''; B.group = ''; B.sub = 'posts'; B.fq = ''; }
     B.tab = tab;
     if (group !== undefined) B.group = group || '';
     if (!same) B.posts = [];
     B.page = 'list'; B.sel = null; B.detail = null; B.loading = true;
     render(); scrollTop(); loadPosts();
+    if (B.tab === 'me' && B.sub === 'files') loadFiles();
   }
   function goBack() { if (B.from === 'hub') goHub(); else goList(B.tab); }
   function applyFilter(keepFocus) {
@@ -14464,6 +14545,7 @@ function ai365DangerConfirm(opts) {
       return;
     }
     if (e.key === 'Enter' && !e.isComposing && e.target && e.target.id === 'ai365BdSearch') { e.preventDefault(); applyFilter(true); }
+    if (e.key === 'Enter' && !e.isComposing && e.target && e.target.id === 'ai365BdFileSearch') { e.preventDefault(); B.fq = e.target.value.trim(); B.files = null; paintFiles(); loadFiles(); }
   }
   function onClick(e) {
     let t;
@@ -14477,6 +14559,53 @@ function ai365DangerConfirm(opts) {
       return;
     }
     if (e.target.closest('[data-bd-back]')) { goBack(); return; }
+    if ((t = e.target.closest('[data-bd-sub]'))) {
+      const sub = t.dataset.bdSub === 'files' ? 'files' : 'posts';
+      if (sub === B.sub) return;
+      B.sub = sub; render();
+      if (sub === 'files') { B.files = null; paintFiles(); loadFiles(); } else loadPosts();
+      return;
+    }
+    if (e.target.closest('[data-bd-fquery]')) { const s1 = document.getElementById('ai365BdFileSearch'); B.fq = s1 ? s1.value.trim() : ''; B.files = null; paintFiles(); loadFiles(); return; }
+    if (e.target.closest('[data-bd-freset]')) { B.fq = ''; B.files = null; render(); loadFiles(); return; }
+    if ((t = e.target.closest('[data-bd-fdl]'))) {
+      const f = fileById(t.dataset.bdFdl);
+      if (!f) return;
+      fetch('/api/myfiles/' + encodeURIComponent(f.id) + '/file?acting_user_id=' + encodeURIComponent(acting())).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.blob();
+      }).then(function (blob) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = f.filename || 'file';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+        toast(T('파일이 다운로드되었습니다.'));
+      }).catch(function () { toast(T('다운로드에 실패했습니다')); });
+      return;
+    }
+    if ((t = e.target.closest('[data-bd-fdel]'))) {
+      const f = fileById(t.dataset.bdFdel);
+      if (!f) return;
+      ai365DangerConfirm({ body: '이 파일을 내 보관소에서 지우시겠습니까?' }).then(function (ok) {
+        if (!ok) return;
+        ai365Fetch('/api/myfiles/' + encodeURIComponent(f.id) + '?acting_user_id=' + encodeURIComponent(acting()), { method: 'DELETE' })
+          .then(function () { toast(T('삭제했습니다.')); loadFiles(); }).catch(function () { toast(T('삭제하지 못했습니다.')); });
+      });
+      return;
+    }
+    if ((t = e.target.closest('[data-bd-fopen]'))) {
+      // 그 채팅을 열고 파일 창에 문서 탭으로 / open its chat and show the document as a file-shell tab
+      const f = fileById(t.dataset.bdFopen);
+      if (!f || !f.chat_id || typeof openChat !== 'function') return;
+      openChat(f.chat_id);
+      let tries = 0;
+      const wait = function () {
+        if (typeof currentChatId !== 'undefined' && currentChatId === f.chat_id && document.querySelector('#viewChat.active') && typeof ai365DocReopen === 'function') { ai365DocReopen(f.doc_id); return; }
+        if (++tries < 40) setTimeout(wait, 100);
+      };
+      setTimeout(wait, 100);
+      return;
+    }
     if ((t = e.target.closest('[data-bd-open]'))) { B.from = t.dataset.bdFrom || (B.page === 'list' ? 'list' : 'hub'); openDetail(t.dataset.bdOpen); return; }
     if (e.target.closest('[data-bd-query]')) { applyFilter(false); return; }
     if (e.target.closest('[data-bd-reset]')) { B.q = ''; B.kind = ''; B.group = ''; B.posts = []; B.loading = true; render(); loadPosts(); return; }
@@ -14770,14 +14899,20 @@ function ai365DangerConfirm(opts) {
    Chat | Agentic toggle (user request 2026-10-16: "one more tab, Agentic shows an empty screen"): a pill centred in the home
    sub-header (the model-button row). Agentic shows an empty view (#viewWork) only; its features come later. Chat returns home.
    Injected at runtime; the mockup's home and chat markup stay untouched. The labels stay English in both languages.
+   2026-12-01 사용자 지시 "Chat / Agentic 옆에 Build mode 하나 더, 창은 일단 비워둬": 세 번째 알약 Build → 빈 화면 #viewBuild(뷰 이름 'build').
+   m_agentic 권한이 없으면 알약 전체가 아니라 Agentic 버튼만 숨긴다(Build 는 아직 권한 축이 없다).
+   2026-12-01 user request "one more next to Chat / Agentic, Build mode, leave its window empty for now": a third pill Build opens the
+   empty view #viewBuild (view name 'build'). Without m_agentic only the Agentic button hides, not the whole pill (Build has no permission axis yet).
 ===================================================================== */
 (function ai365ChatAgentic() {
-  const MODES = ['chat', 'agentic'];
+  const MODES = ['chat', 'agentic', 'build'];
+  const LABEL = { chat: 'Chat', agentic: 'Agentic', build: 'Build' };
+  const VIEW = { chat: 'home', agentic: 'work', build: 'build' };   // 모드 → 뷰 이름 / mode → view name
   let mode = 'chat';
   function segHtml() {
-    return '<div class="ai365-ca" data-i18n-skip role="tablist" aria-label="Chat / Agentic">' + MODES.map(function (m) {
+    return '<div class="ai365-ca" data-i18n-skip role="tablist" aria-label="Chat / Agentic / Build">' + MODES.map(function (m) {
       const on = mode === m;
-      return '<button type="button" class="ai365-ca-btn' + (on ? ' on' : '') + '" data-ca="' + m + '" role="tab" aria-selected="' + on + '">' + (m === 'chat' ? 'Chat' : 'Agentic') + '</button>';
+      return '<button type="button" class="ai365-ca-btn' + (on ? ' on' : '') + '" data-ca="' + m + '" role="tab" aria-selected="' + on + '">' + LABEL[m] + '</button>';
     }).join('') + '</div>';
   }
   function paint() { Array.prototype.slice.call(document.querySelectorAll('.ai365-ca')).forEach(function (el) { el.outerHTML = segHtml(); }); gate(); }
@@ -14791,12 +14926,19 @@ function ai365DangerConfirm(opts) {
       const chat = document.getElementById('viewChat'), main = document.querySelector('main.main');
       if (chat && chat.parentNode) chat.parentNode.insertBefore(work, chat); else if (main) main.appendChild(work);
     }
+    if (!document.getElementById('viewBuild')) {   // Build 빈 화면(2026-12-01): 머리줄(알약만) + 빈 본문 / the empty Build view: a sub-header with the pill only
+      const build = document.createElement('div');
+      build.className = 'view'; build.id = 'viewBuild';
+      build.innerHTML = '<div class="sub-header">' + segHtml() + '</div><div class="ai365-ca-blank"></div>';
+      const chat = document.getElementById('viewChat'), main = document.querySelector('main.main');
+      if (chat && chat.parentNode) chat.parentNode.insertBefore(build, chat); else if (main) main.appendChild(build);
+    }
   }
   // 메뉴 권한 m_agentic(2026-10-19): 없으면 알약을 숨기고 Agentic 화면으로 가지 않는다(슈퍼는 항상 됨) / without the m_agentic menu permission the pill is hidden and the view refused (super always may)
   function allowed() { return (typeof window.AI365_canMenu === 'function') ? window.AI365_canMenu('m_agentic') : true; }
   function gate() {
     const ok = allowed();
-    Array.prototype.slice.call(document.querySelectorAll('.ai365-ca')).forEach(function (el) { el.style.display = ok ? '' : 'none'; });
+    Array.prototype.slice.call(document.querySelectorAll('.ai365-ca [data-ca="agentic"]')).forEach(function (el) { el.style.display = ok ? '' : 'none'; });
     if (!ok && mode === 'agentic' && typeof window.showView === 'function') window.showView('home');
   }
   const prevEff = window.AI365_applyEffective;
@@ -14804,7 +14946,7 @@ function ai365DangerConfirm(opts) {
   function setMode(next) {
     if (MODES.indexOf(next) < 0 || typeof window.showView !== 'function') return;
     if (next === 'agentic' && !allowed()) return;
-    window.showView(next === 'agentic' ? 'work' : 'home');   // 래퍼가 mode 와 화면을 맞춘다 / the wrapper syncs the mode and the views
+    window.showView(VIEW[next]);   // 래퍼가 mode 와 화면을 맞춘다 / the wrapper syncs the mode and the views
   }
   if (typeof window.showView === 'function') {   // 'work' = 빈 화면, 다른 뷰로 가면 숨김; 홈 = Chat / 'work' shows the empty view, any other view hides it; home means Chat
     const prev = window.showView;
@@ -14814,11 +14956,14 @@ function ai365DangerConfirm(opts) {
       ensure();
       const work = document.getElementById('viewWork');
       if (work) work.classList.toggle('active', name === 'work');
-      const want = name === 'work' ? 'agentic' : 'chat';
+      const build = document.getElementById('viewBuild');
+      if (build) build.classList.toggle('active', name === 'build');
+      const want = name === 'work' ? 'agentic' : name === 'build' ? 'build' : 'chat';
       if (mode !== want) {
+        const wasAgentic = mode === 'agentic';
         mode = want; paint();
         // Agentic 셸(static/agentic.js)이 이 신호로 마운트 · 해제한다(2026-10-19) / static/agentic.js mounts and unmounts the shell on this signal
-        document.dispatchEvent(new CustomEvent('ai365:agentic', { detail: { on: mode === 'agentic' } }));
+        if (wasAgentic || mode === 'agentic') document.dispatchEvent(new CustomEvent('ai365:agentic', { detail: { on: mode === 'agentic' } }));
       }
       return r;
     };
@@ -14836,7 +14981,7 @@ function ai365DangerConfirm(opts) {
     '.ai365-ca-btn:hover{background:var(--ds-bg-1-hover);border-color:var(--ds-stroke-1-hover);color:var(--ds-fg-2-hover);}',
     '.ai365-ca-btn.on,.ai365-ca-btn.on:hover{background:var(--ds-brand-bg-2);border-color:var(--ds-compound-brand);color:var(--ds-fg-brand-2);font-weight:600;box-shadow:none;}',
     '.ai365-ca-btn:focus-visible{outline:none;box-shadow:var(--ds-focus-ring);}',
-    '#viewWork .ai365-ca-blank{flex:1;min-height:0;}',
+    '#viewWork .ai365-ca-blank,#viewBuild .ai365-ca-blank{flex:1;min-height:0;}',
   ].join('\n');
   document.head.appendChild(st);
   function boot() { ensure(); gate(); }

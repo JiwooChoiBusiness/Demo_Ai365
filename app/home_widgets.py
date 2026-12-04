@@ -1,7 +1,7 @@
 """홈 대시보드 배치 · 사용자가 만든 위젯 저장소(2026-11-13 1단계, 2026-11-16 위젯 에이전트 — 계약 = docs/widget-agent.md).
 
 홈(/home) 그룹웨어 대시보드의 배치(레이아웃 3종 · 세 열)와 사람마다 만든 위젯(정의 spec + 표시 모델 model)을 SQLite 에
-둔다(db._conn 을 호출 시점에 쓴다: 테스트가 임시 DB 로 바꿔 끼운다). 기본 위젯 9개는 저장하지 않는 상수이고 지울 수 없다.
+둔다(db._conn 을 호출 시점에 쓴다: 테스트가 임시 DB 로 바꿔 끼운다). 기본 위젯 10개는 저장하지 않는 상수이고 지울 수 없다.
 만든 위젯은 만든 사람(owner = acting_user_id, 빈 문자열 = 데모 기본 사용자)만 쓴다.
 만든 위젯의 정의는 리포트 에이전트 대시보드의 작은 판이다(데이터 0~1 · 차트 0~1 · KPI 카드 0~4 · 테마 · 인사이트 틀). 숫자는
 리포트 에이전트의 계산(report_dash.compute · kpi_value)이 정하고 화면은 그리기만 한다(AI 가 숫자를 지어 넣지 않는다).
@@ -13,7 +13,7 @@ ConfigError, 값이 범위를 넘으면 조용히 맞춘다.
 Home dashboard layout and user-made widgets store (phase 1 on 2026-11-13, the widget agent on 2026-11-16; contract =
 docs/widget-agent.md). Keeps the layout of the home (/home) groupware dashboard (three layouts, three columns) and each
 person's made widgets (definition spec plus display model) in SQLite, using db._conn at call time (tests swap it for a
-temp DB). The nine built-in widgets are constants, never stored and never deletable. A made widget belongs to its maker
+temp DB). The ten built-in widgets are constants, never stored and never deletable. A made widget belongs to its maker
 only (owner = acting_user_id; the empty string is the demo default user).
 A made widget's definition is a small board of the report agent's dashboard (0..1 data, 0..1 chart, 0..4 KPI cards, a
 theme and an insight template). The report agent's math (report_dash.compute / kpi_value) settles the numbers and the
@@ -38,8 +38,8 @@ from app import db, kst, report_dash as rd
 # 상수 / constants
 # ────────────────────────────────────────────────────────
 
-# 기본 위젯 9개(지금 홈 파일의 위젯, 문서 3절 순서). wx 는 실제 제품의 LOCKED_WIDGETS 처럼 ✕ 가 없다(locked).
-# The nine built-in widgets (the home file's widgets today, in the order of section 3). wx has no ✕, like the real
+# 기본 위젯 10개(지금 홈 파일의 위젯, 문서 3절 순서 + 2026-12-01 전자결재). wx 는 실제 제품의 LOCKED_WIDGETS 처럼 ✕ 가 없다(locked).
+# The ten built-in widgets (the home file's widgets today, in the order of section 3). wx has no ✕, like the real
 # product's LOCKED_WIDGETS (locked).
 BUILTIN: list[dict] = [
     {"key": "wx", "name": "오늘의 날씨", "locked": True},
@@ -51,8 +51,16 @@ BUILTIN: list[dict] = [
     {"key": "att", "name": "근태관리", "locked": False},
     {"key": "org", "name": "조직도", "locked": False},
     {"key": "gwb", "name": "그룹웨어 게시판", "locked": False},
+    # 전자결재(2026-12-01 사용자 지시 "전자결재 탭과는 상관없이 그룹웨어 에이전트에 전자결재 위젯이 기본형으로"): 건수 4칸 + 결재할 문서 5건
+    # e-Approval (2026-12-01 user request: a built-in e-Approval widget, apart from the e-Approval tab): four counts and five documents to approve
+    {"key": "eap", "name": "전자결재", "locked": False},
 ]
 BUILTIN_KEYS: tuple[str, ...] = tuple(w["key"] for w in BUILTIN)
+# 처음 9개(2026-11-17 격자 저장본이 알던 기본 위젯). 저장본에 'known' 이 없으면 이 목록만 안다고 본다 — 그 뒤에 생긴 기본 위젯은
+# 한 번 빈 자리에 놓인다(새로 저장하면 known 이 지금 목록이 되어, 서랍으로 치운 위젯이 다시 나오지 않는다)
+# The first nine (what layouts saved since 2026-11-17 knew). A saved layout without 'known' is taken to know only these, so a built-in
+# added later is placed once on a free spot (the next save records the current list, so a widget moved to the drawer stays there)
+BUILTIN_V1: tuple[str, ...] = ("wx", "cal", "tok", "ask", "sc", "coll", "att", "org", "gwb")
 
 # 레이아웃 = 세 열의 너비 비율(실제 제품과 같다) / layouts = width ratios of the three columns (same as the real product)
 LAYOUT_OPTIONS: list[dict] = [
@@ -82,13 +90,14 @@ SIZES: dict[str, tuple[int, int, int, int, int, int]] = {
     "att": (1, 1, 1, 2, 1, 1),
     "org": (1, 2, 1, 3, 2, 3),
     "gwb": (1, 2, 1, 3, 1, 3),
+    "eap": (1, 2, 1, 2, 1, 3),    # 전자결재: 건수 4칸 + 5건(세로 1칸이면 위 몇 건만) / counts and five documents (one row shows the first few)
 }
 CUSTOM_LIMITS = (1, 3, 1, 3)   # 만든 위젯: 가로 1~3 · 세로 1~3 / made widgets
 # 처음 배치 = 지금 홈과 같은 순서, 세 열 모두 4칸에서 끝난다 / the default grid: today's order, every column ends at row 4
 DEFAULT_ITEMS: tuple[tuple[str, int, int, int, int], ...] = (
     ("wx", 0, 0, 1, 1), ("cal", 0, 1, 1, 2), ("tok", 0, 3, 1, 1),
     ("ask", 1, 0, 1, 1), ("sc", 1, 1, 1, 1), ("coll", 1, 2, 1, 1), ("att", 1, 3, 1, 1),
-    ("org", 2, 0, 1, 2), ("gwb", 2, 2, 1, 2))
+    ("org", 2, 0, 1, 2), ("gwb", 2, 2, 1, 2), ("eap", 2, 4, 1, 2))
 
 MAX_WIDGETS = 30                     # 한 사람이 만들 수 있는 위젯 수 / made widgets per owner
 SPEC_VERSION = 2                     # 2026-11-16 리포트 에이전트 모양(1단계의 보기 6종은 없어졌다) / the report agent's shape (phase 1's six views are gone)
@@ -107,9 +116,12 @@ MAX_KPI_LABEL = 40
 MAX_INSIGHT = 300
 _CHART_DROP = ("drill", "notes", "compare")   # 위젯에서 쓰지 않는 리포트 차트 항목 / report chart fields widgets do not use
 # 3단계(2026-11-16) 데이터 파이프라인: 내용의 출처(origin)와 숫자가 아닌 내용(blocks: 글 · 목록) / phase 3: where content came from and non-numeric content
-ORIGIN_KINDS = ("data", "docs", "web")
-ORIGIN_LABEL = {"data": "사내 데이터", "docs": "사내 문서", "web": "웹 검색"}
-REF_KINDS = ("data", "doc", "web")
+# 2026-12-02(16절): 하위 에이전트 local(로컬 지식) · api(업무 시스템 API)가 더해졌다 / sub-agents local and api added (section 16)
+ORIGIN_KINDS = ("data", "docs", "web", "local", "api")
+ORIGIN_LABEL = {"data": "사내 데이터", "docs": "사내 문서", "web": "웹 검색", "local": "로컬 지식", "api": "업무 시스템 API"}
+REF_KINDS = ("data", "doc", "web", "api")
+NEED_KINDS = ("connect", "permission")
+_API_REF = re.compile(r"^(?:pc_[0-9a-f]{12}|cn_[A-Za-z0-9_]{1,40})$")   # 내 연결 · 관리자 등록 API / my connection or an admin API
 VIEWS = ("kpi", "chart", "list", "text")
 # 출처는 위젯의 부분마다 따로(2026-11-16 3단계 검토: 출처 하나를 덮어써 사내 데이터 차트가 웹 출처로 바뀌고 다시 가져오지 못했다)
 # one origin per part of the widget (phase-3 review: a single origin was overwritten, so a company-data chart turned 'web' and stopped refreshing)
@@ -394,11 +406,40 @@ def _read_saved(saved) -> dict:
 
 
 def _store_value(config: dict) -> str:
-    return _dumps({"grid": 1, "items": config["items"]})
+    # known = 저장할 때 있던 기본 위젯 목록(2026-12-01) — 그 뒤에 생기는 기본 위젯만 한 번 자동으로 놓는다
+    # known = the built-ins that existed at save time (2026-12-01); only built-ins added after it are placed once automatically
+    return _dumps({"grid": 1, "items": config["items"], "known": list(BUILTIN_KEYS)})
+
+
+def _known_builtins(saved) -> set[str]:
+    stored = _loads(saved["columns"], None)
+    if isinstance(stored, dict) and isinstance(stored.get("known"), list):
+        return {k for k in stored["known"] if isinstance(k, str)}
+    return set(BUILTIN_V1)
+
+
+def place_new_builtins(items: list[dict], known: set[str], sizes: dict) -> list[dict]:
+    """저장본이 모르던 기본 위젯(배치에도 없는 것)을 가장 낮은 열 아래에 처음 크기로 놓는다 → 정리된 배치
+    Built-ins the saved layout did not know (and that are not placed) go under the shortest column at their default size → a settled layout"""
+    have = {it["widget_key"] for it in items}
+    new = [b["key"] for b in BUILTIN if b["key"] not in known and b["key"] not in have and b["key"] in sizes]
+    if not new:
+        return items
+    out = [dict(it) for it in items]
+    for key in new:
+        size = sizes[key]
+        w = min(size["w"], GRID_COLS)
+        best = None
+        for x in range(GRID_COLS - w + 1):
+            bottom = max([it["y"] + it["h"] for it in out if it["x"] < x + w and x < it["x"] + it["w"]] or [0])
+            if best is None or bottom < best[1]:
+                best = (x, bottom)
+        out.append({"widget_key": key, "x": best[0], "y": best[1], "w": w, "h": size["h"], "_pos": len(out)})
+    return [{k: it[k] for k in ("widget_key", "x", "y", "w", "h")} for it in settle(out)]
 
 
 def _sizes(conn, owner: str) -> dict:
-    """아는 위젯의 크기 = 기본 9개 + 내 위젯(모델로 처음 크기) / sizes of the known widgets: the built-ins plus mine"""
+    """아는 위젯의 크기 = 기본 10개 + 내 위젯(모델로 처음 크기) / sizes of the known widgets: the built-ins plus mine"""
     out = {k: size_of(k) for k in BUILTIN_KEYS}
     for r in conn.execute("SELECT id, model FROM home_widgets WHERE owner = ?", (owner,)):
         out[r["id"]] = size_of(r["id"], _loads(r["model"], {}))
@@ -407,10 +448,10 @@ def _sizes(conn, owner: str) -> dict:
 
 def get_dashboard(owner: str) -> dict:
     """{layout_options, config, widgets}. config = 저장된 배치(읽기 정규화, 옛 세 열 형식도 격자로) + saved, 저장본이 없으면 처음 배치 +
-    saved False. widgets = 기본 9개(BUILTIN 순서) + 내 위젯(created_at 오름차순, 정의 spec 은 빼고 모델만) — 위젯마다 size(처음 크기 ·
+    saved False. widgets = 기본 10개(BUILTIN 순서) + 내 위젯(created_at 오름차순, 정의 spec 은 빼고 모델만) — 위젯마다 size(처음 크기 ·
     최소 · 최대)를 싣는다. 배치에 없는 위젯이 안 쓰는 위젯(서랍)이다.
     {layout_options, config, widgets}. config = the saved layout (lenient; the older columns shape becomes a grid) plus saved,
-    or the default plus saved False. widgets = the nine built-ins plus my widgets (the model without the spec), each with its
+    or the default plus saved False. widgets = the ten built-ins plus my widgets (the model without the spec), each with its
     size (default, minimum, maximum). A widget not placed is unused (in the drawer)."""
     owner = _own(owner)
     with db._conn() as conn:  # noqa: SLF001
@@ -425,6 +466,7 @@ def get_dashboard(owner: str) -> dict:
         config = {**normalize_config(default_config(), sizes), "saved": False}
     else:
         config = {**normalize_config(_read_saved(saved), sizes), "saved": True}
+        config["items"] = place_new_builtins(config["items"], _known_builtins(saved), sizes)
     return {"layout_options": [{"value": o["value"], "ratios": list(o["ratios"])} for o in LAYOUT_OPTIONS],
             "config": config,
             "widgets": [{"key": b["key"], "kind": "builtin", "name": b["name"], "locked": b["locked"], "size": size_of(b["key"])} for b in BUILTIN]
@@ -639,9 +681,42 @@ def _norm_one_origin(raw) -> dict:
     sql = sql.strip() if len(sql.strip()) <= MAX_SQL else ""
     sig = _txt(raw.get("sig"), 64) if sql else ""
     tables = raw.get("tables") if sql and isinstance(raw.get("tables"), list) else []
-    return {"part": part, "kind": kind, "query": _txt(raw.get("query"), 300), "view": view, "sql": sql, "sig": sig,
-            "tables": [_txt(t, 80) for t in tables if _txt(t, 80)][:12], "refs": refs, "fetched_at": _txt(raw.get("fetched_at"), 40),
-            "cards": _norm_card_keys(raw.get("cards")) if part == "cards" else []}
+    out = {"part": part, "kind": kind, "query": _txt(raw.get("query"), 300), "view": view, "sql": sql, "sig": sig,
+           "tables": [_txt(t, 80) for t in tables if _txt(t, 80)][:12], "refs": refs, "fetched_at": _txt(raw.get("fetched_at"), 40),
+           "cards": _norm_card_keys(raw.get("cards")) if part == "cards" else []}
+    api = _norm_api(raw.get("api")) if kind == "api" else None
+    if api:
+        out["api"] = api
+    need = _norm_need(raw.get("need"))
+    if need:
+        out["need"] = need
+    return out
+
+
+def _norm_api(raw) -> dict | None:
+    """업무 시스템 API 출처의 고른 것 {ref, inputs}(다시 가져오기는 모델 없이 이것으로). ref 꼴이 틀리면 None. 권한 · 주인은 부를 때 다시 본다.
+    The pick of a business-system API origin {ref, inputs} (refreshes reuse it without the model); None on a malformed ref. Permission
+    and ownership are checked again at call time."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("ref"), str) or not _API_REF.fullmatch(raw["ref"]):
+        return None
+    inputs = {}
+    for k, v in (raw.get("inputs").items() if isinstance(raw.get("inputs"), dict) else []):
+        if len(inputs) >= 10:
+            break
+        if isinstance(k, str) and re.fullmatch(r"[A-Za-z0-9_.\-]{1,60}", k) and isinstance(v, (str, int, float)) and not isinstance(v, bool):
+            val = _txt(str(v), 100)
+            if val:
+                inputs[k] = val
+    return {"ref": raw["ref"], "inputs": inputs}
+
+
+def _norm_need(raw) -> dict | None:
+    """출처의 '연결 필요' 표시(다시 가져오기가 적는다) {kind, why, ref, name, at} / an origin's 'connection needed' mark (set by refreshes)"""
+    if not isinstance(raw, dict) or raw.get("kind") not in NEED_KINDS:
+        return None
+    ref = _txt(raw.get("ref"), 40)
+    return {"kind": raw["kind"], "why": _txt(raw.get("why"), 200), "ref": ref if _API_REF.fullmatch(ref) or ref.startswith("p_") else "",
+            "name": _txt(raw.get("name"), 60), "at": _txt(raw.get("at"), 40)}
 
 
 def _norm_origins(raw) -> list[dict]:
@@ -670,7 +745,8 @@ def _norm_origins(raw) -> list[dict]:
 
 def refreshable(o: dict) -> bool:
     """다시 가져올 수 있는 출처인가: 질의가 있고, 사내 데이터면 서명된 SQL 이 있다 / can this origin be fetched again"""
-    return bool(o.get("kind") in ORIGIN_KINDS and o.get("query") and (o.get("kind") != "data" or o.get("sql")))
+    return bool(o.get("kind") in ORIGIN_KINDS and o.get("query") and (o.get("kind") != "data" or o.get("sql"))
+                and (o.get("kind") != "api" or (o.get("api") or {}).get("ref")))
 
 
 def _norm_blocks(raw) -> list[dict]:
@@ -1048,8 +1124,11 @@ def model_of(clean: dict) -> dict:
     comp = rd.compute(chart, state["sources"][0]) if chart is not None else None
     insight, waiting = render_insight(clean["insight"], insight_values(state, comp)) if clean["insight"] else ("", False)
     kpis = [_kpi_model(k, state) for k in state["kpis"]]
-    origins, refs = [], []
-    for o in clean["origins"]:   # 출처 종류별 하나(가장 늦게 가져온 시각), 근거는 겹치지 않게 / one entry per kind (latest time), unique references
+    origins, refs, alerts = [], [], []
+    for o in clean["origins"]:
+        need = o.get("need")
+        if need and not any(a["ref"] == need["ref"] and a["kind"] == need["kind"] for a in alerts):   # 연결 필요(16절) / connection needed
+            alerts.append({"kind": need["kind"], "ref": need["ref"], "name": need["name"], "why": need["why"]})   # 출처 종류별 하나(가장 늦게 가져온 시각), 근거는 겹치지 않게 / one entry per kind (latest time), unique references
         hit = next((x for x in origins if x["kind"] == o["kind"]), None)
         if hit is None:
             origins.append({"kind": o["kind"], "label": ORIGIN_LABEL[o["kind"]], "fetched_at": o["fetched_at"]})
@@ -1064,6 +1143,8 @@ def model_of(clean: dict) -> dict:
              "blocks": [dict(b) for b in clean["blocks"]], "refs": refs, "origins": origins,
              "refresh": any(refreshable(o) for o in clean["origins"]),
              "needs_data": any(k["pending"] for k in kpis), "empty": chart is None and not kpis and not clean["blocks"]}
+    if alerts:
+        model["alerts"] = alerts[:3]
     if clean.get("size"):   # 홈의 처음 크기(size_of 가 읽는다) / the first size on the home (read by size_of)
         model["size"] = dict(clean["size"])
     return model
@@ -1250,7 +1331,8 @@ def normalize_chat(raw) -> dict:
 def get_chat(owner: str, key: str) -> dict | None:
     """{key, chat(저장본 | None), updated_at}. 없거나 남의 위젯이면 None / the saved conversation; None for a missing or foreign widget"""
     owner = _own(owner)
-    if get_widget(owner, key) is None:
+    # 기본 위젯도 질문 대화를 저장한다(2026-12-01, 15절) / built-in widgets keep their question conversation too
+    if key not in BUILTIN_KEYS and get_widget(owner, key) is None:
         return None
     with db._conn() as conn:  # noqa: SLF001
         r = conn.execute("SELECT chat, updated_at FROM home_widget_chats WHERE owner = ? AND widget = ?", (owner, key)).fetchone()
@@ -1265,7 +1347,7 @@ def save_chat(owner: str, key: str, raw) -> dict | None:
     now = kst.now_iso()
     with db._conn() as conn:  # noqa: SLF001
         conn.execute("BEGIN IMMEDIATE")   # 위젯 확인과 저장을 한 번에(그 사이 지워진 위젯에 남지 않게) / check and write at once
-        if conn.execute("SELECT 1 FROM home_widgets WHERE id = ? AND owner = ?", (key, owner)).fetchone() is None:
+        if key not in BUILTIN_KEYS and conn.execute("SELECT 1 FROM home_widgets WHERE id = ? AND owner = ?", (key, owner)).fetchone() is None:
             return None
         conn.execute("INSERT OR REPLACE INTO home_widget_chats(owner, widget, chat, updated_at) VALUES(?, ?, ?, ?)",
                      (owner, key, _chat_text(chat), now))

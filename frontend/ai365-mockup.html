@@ -5418,7 +5418,7 @@ const state = {
   dAgents: [
     { id: 401, kind: 'AI', name: '예실대비 현황 에이전트', desc: '예산 대비 실적 현황 질의', groupId: 301, datasetId: 201, prompt: '예산(BUDGET)과 실적(ACTUALS)을 비교하여 차이와 원인을 요약해 응답하세요.', tables: ['BUDGET','ACTUALS'], suggestions: ['이번 달 예실대비 현황 알려줘', '부서별 예산 집행률 보여줘'], enabled: true },
     { id: 402, kind: 'AI', name: '부서별 이익현황 에이전트', desc: '부서 손익 분석', groupId: 301, datasetId: 201, prompt: 'DEPT_PL 기준으로 부서별 이익을 집계해 응답하세요.', tables: ['DEPT_PL'], suggestions: ['부서별 영업이익 상위 5개는?'], enabled: true },
-    { id: 403, kind: 'BI', name: '비용분석 에이전트 (BI)', desc: 'Power BI 비용분석 리포트 연동', groupId: 301, tenantId: '00000000-0000-0000-0000-000000000000', clientId: 'a1b2c3d4-e5f6-7890', clientSecret: '********', workspaceId: 'ws-fin-001', reportId: 'rpt-cost-2026', pageId: 'ReportSection1', suggestions: ['월별 비용 추이 리포트 열어줘'], enabled: true },
+    { id: 403, kind: 'BI', name: '비용분석 에이전트 (BI)', desc: 'Power BI 비용분석 리포트 연동', groupId: 301, tenantId: '72f988bf-86f1-41af-91ab-2d7cd011db47', clientId: 'a1b2c3d4-e5f6-7890', clientSecret: '********', workspaceId: 'ws-fin-001', reportId: 'rpt-cost-2026', pageId: 'ReportSection1', suggestions: ['월별 비용 추이 리포트 열어줘'], enabled: true },
     { id: 404, kind: 'AI', name: '수금·지급 현황 에이전트', desc: 'AR/AP 현황 질의', groupId: 301, datasetId: 201, prompt: 'AP_AR 원장에서 수금·지급 현황을 조회해 응답하세요.', tables: ['AP_AR'], suggestions: ['이번 주 수금 예정 내역 보여줘', '미지급 잔액 알려줘'], enabled: true },
     { id: 405, kind: 'AI', name: '판매실적 분석 에이전트', desc: 'CSV 기반 판매 분석', groupId: 302, datasetId: 202, prompt: '업로드된 판매실적 데이터에서 추세와 특이점을 분석해 응답하세요.', tables: ['CSV_통합_뷰'], suggestions: ['최근 분기 매출 추이 보여줘'], enabled: true },
   ],
@@ -16072,7 +16072,7 @@ renderAll();
       h+='</div>';
     } else if(bi){
       h+='<div class="rm-fcard"><div class="rm-fcard-t">Power BI 연결 정보 '+rmDaTip('Power BI 임베드 연동에 필요한 인증 정보')+'</div><div class="rm-fgrid">'
-        +'<div class="rm-field"><label class="rm-flabel" for="rmDsTenant">Tenant ID <span class="rm-req">*</span></label><input class="rm-finput" id="rmDsTenant" type="text" placeholder="00000000-0000-0000-0000-000000000000" value="'+esc(f.tenantId)+'"></div>'
+        +'<div class="rm-field"><label class="rm-flabel" for="rmDsTenant">Tenant ID <span class="rm-req">*</span></label><input class="rm-finput" id="rmDsTenant" type="text" placeholder="72f988bf-86f1-41af-91ab-2d7cd011db47" value="'+esc(f.tenantId)+'"></div>'
         +'<div class="rm-field"><label class="rm-flabel" for="rmDsClient">Client ID <span class="rm-req">*</span></label><input class="rm-finput" id="rmDsClient" type="text" placeholder="a1b2c3d4-e5f6-7890" value="'+esc(f.clientId)+'"></div>'
         +'<div class="rm-field full"><label class="rm-flabel" for="rmDsSecret">Client Secret <span class="rm-req">*</span></label><input class="rm-finput" id="rmDsSecret" type="password" placeholder="••••••••" value="'+esc(f.secret)+'"></div>'
         +'</div>';
@@ -16117,7 +16117,7 @@ renderAll();
     h+='</div></div>';
     if(bi){
       h+='<div class="rm-fcard"><div class="rm-fcard-t">Power BI 연결 정보 '+rmDaTip('Power BI 임베드 연동에 필요한 인증·리포트 정보')+'</div><div class="rm-fgrid">'
-        +'<div class="rm-field"><label class="rm-flabel" for="rmDaTenant">Tenant ID <span class="rm-req">*</span></label><input class="rm-finput" id="rmDaTenant" type="text" placeholder="00000000-0000-0000-0000-000000000000" value="'+esc(f.tenantId)+'"></div>'
+        +'<div class="rm-field"><label class="rm-flabel" for="rmDaTenant">Tenant ID <span class="rm-req">*</span></label><input class="rm-finput" id="rmDaTenant" type="text" placeholder="72f988bf-86f1-41af-91ab-2d7cd011db47" value="'+esc(f.tenantId)+'"></div>'
         +'<div class="rm-field"><label class="rm-flabel" for="rmDaClient">Client ID <span class="rm-req">*</span></label><input class="rm-finput" id="rmDaClient" type="text" placeholder="a1b2c3d4-e5f6-7890" value="'+esc(f.clientId)+'"></div>'
         +'<div class="rm-field full"><label class="rm-flabel" for="rmDaSecret">Client Secret <span class="rm-req">*</span></label><input class="rm-finput" id="rmDaSecret" type="password" placeholder="••••••••" value="'+esc(f.secret)+'"></div>'
         +'<div class="rm-field"><label class="rm-flabel" for="rmDaWorkspace">Workspace ID <span class="rm-req">*</span></label><input class="rm-finput" id="rmDaWorkspace" type="text" placeholder="ws-fin-001" value="'+esc(f.workspaceId)+'"></div>'

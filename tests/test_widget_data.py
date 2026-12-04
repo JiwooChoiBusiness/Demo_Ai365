@@ -257,7 +257,7 @@ class FetchTests(unittest.TestCase):
     def run_fetch(self, plan, results, **kw):
         calls, events = [], []
 
-        def branch(src, p, eff):
+        def branch(src, p, eff, owner=""):
             calls.append(src)
             r = results[src]
             if isinstance(r, Exception):
@@ -289,7 +289,7 @@ class FetchTests(unittest.TestCase):
     def test_several_branches_run_at_the_same_time(self):
         started, gate = [], threading.Event()
 
-        def slow(src, p, eff):
+        def slow(src, p, eff, owner=""):
             started.append(src)
             if len(started) == 2:
                 gate.set()
@@ -307,7 +307,7 @@ class FetchTests(unittest.TestCase):
         release = threading.Event()
         self.addCleanup(release.set)
 
-        def branch(src, p, eff):
+        def branch(src, p, eff, owner=""):
             if src == "web":
                 return {"ok": True, "kind": "text", "text": "t", "refs": []}
             release.wait(5)
@@ -318,7 +318,7 @@ class FetchTests(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 1.0)
         self.assertEqual(out["origin"], "web")
         with patch.object(wd, "BRANCH_TIMEOUT", 0.3), patch.object(wd, "plan_request", return_value=plan_of("data", "docs")), \
-                patch.object(wd, "_branch", side_effect=lambda src, p, eff: release.wait(5) and {"ok": False, "why": "늦음"}), \
+                patch.object(wd, "_branch", side_effect=lambda src, p, eff, owner="": release.wait(5) and {"ok": False, "why": "늦음"}), \
                 patch.object(wd, "run_web", return_value={"ok": False, "why": "웹 없음"}):
             t0 = time.monotonic()
             out = wd.fetch("요청", None)
@@ -435,7 +435,7 @@ class FetchEventsTests(unittest.TestCase):
     chat round 2 (2026-11-19): branch per branch as it ends, picked, the chosen place, stopping, refreshing now (force)"""
 
     def test_branches_are_announced_as_they_finish_and_the_used_one_is_named(self):
-        def branch(src, plan, eff):
+        def branch(src, plan, eff, owner=""):
             if src == "data":
                 return {"ok": False, "why": "사내 데이터에서 찾지 못했습니다"}
             return {"ok": True, "kind": "text", "text": "연차 15일", "refs": [{"kind": "doc", "label": "취업규칙.pdf", "url": "", "page": 5},
@@ -467,7 +467,7 @@ class FetchEventsTests(unittest.TestCase):
     def test_a_chosen_place_is_the_only_place_and_never_falls_back_to_the_web(self):
         calls, events = [], []
 
-        def branch(src, plan, eff):
+        def branch(src, plan, eff, owner=""):
             calls.append(src)
             return {"ok": False, "why": "사내 데이터에서 찾지 못했습니다"}
         with patch.object(wd, "_branch", side_effect=branch), patch.object(wd, "run_web") as web:
@@ -488,7 +488,7 @@ class FetchEventsTests(unittest.TestCase):
         gate = threading.Event()
         self.addCleanup(gate.set)
 
-        def branch(src, plan, eff):
+        def branch(src, plan, eff, owner=""):
             if src == "web":
                 gate.wait(5)
                 return {"ok": False, "why": "늦음"}
@@ -509,7 +509,7 @@ class FetchEventsTests(unittest.TestCase):
             checks.append(1)
             return len(checks) > 2   # 처음 두 번은 아니고 그 뒤로 멈춤 / not at first, then stopped
 
-        def slow(src, plan, eff):
+        def slow(src, plan, eff, owner=""):
             gate.wait(5)
             return {"ok": False, "why": "x"}
         t0 = time.monotonic()
