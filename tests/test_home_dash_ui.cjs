@@ -27,7 +27,7 @@ const MIME = { '.js': 'application/javascript', '.css': 'text/css', '.woff2': 'f
 const sz = a => ({ w: a[0], h: a[1], min_w: a[2], max_w: a[3], min_h: a[4], max_h: a[5] });
 // 2026-12-04 근태관리(att) · 그룹웨어 게시판(gwb)을 없앴다 — 기본 위젯 8개 = 서버의 BUILTIN / attendance and the groupware board went on 2026-12-04; the eight = the server's BUILTIN
 const SIZE = { wx: sz([1, 1, 1, 2, 1, 1]), cal: sz([1, 2, 1, 2, 2, 3]), tok: sz([1, 1, 1, 2, 1, 1]), ask: sz([1, 1, 1, 3, 1, 1]), sc: sz([1, 1, 1, 3, 1, 2]),
-  coll: sz([1, 1, 1, 2, 1, 3]), org: sz([1, 2, 1, 3, 2, 3]), eap: sz([1, 2, 1, 2, 1, 3]) };
+  coll: sz([1, 2, 1, 2, 1, 3]), org: sz([1, 2, 1, 3, 2, 3]), eap: sz([1, 2, 1, 2, 1, 3]) };
 const CHART_SIZE = sz([1, 2, 1, 3, 1, 3]), CARD_SIZE = sz([1, 1, 1, 3, 1, 3]);   // 만든 위젯: 차트가 있으면 1 × 2, 아니면 1 × 1 / made widgets
 const BUILTIN = [['wx', '오늘의 날씨', true], ['cal', '일정'], ['tok', '토큰 사용량'], ['ask', 'AI 질문'], ['sc', '바로가기'], ['coll', '컬렉션'], ['org', '조직도'],
   ['eap', '전자결재']].map(b => ({ key: b[0], kind: 'builtin', name: b[1], locked: !!b[2], size: SIZE[b[0]] }));
@@ -53,9 +53,9 @@ const INJECT = '<script src="/static/report_dash.js"></script><script src="/stat
 // 격자 배치(서버 모양) — 항목마다 '키 x y 가로 세로' / a grid layout in the server's shape, one 'key x y w h' per entry
 const grid = (layout, ...rows) => ({ layout_type: layout, items: rows.map(r => { const p = r.split(' '); return { widget_key: p[0], x: +p[1], y: +p[2], w: +p[3], h: +p[4] }; }) });
 // = app/home_widgets.DEFAULT_ITEMS / the server's default items
-const DEFAULT = () => grid('1:1:1', 'wx 0 0 1 1', 'cal 0 1 1 2', 'tok 0 3 1 1', 'ask 1 0 1 1', 'sc 1 1 1 1', 'coll 1 2 1 1', 'org 2 0 1 2', 'eap 2 2 1 2');
+const DEFAULT = () => grid('1:1:1', 'wx 0 0 1 1', 'cal 0 1 1 2', 'tok 0 3 1 1', 'ask 1 0 1 1', 'sc 1 1 1 1', 'coll 1 2 1 2', 'org 2 0 1 2', 'eap 2 2 1 2');
 // 지금 홈과 같은 기본 배치를 격자 차례(y · x)로 / the default layout in grid order (y, x)
-const DEFAULT_ROWS = ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'sc 1 1 1 1', 'coll 1 2 1 1', 'eap 2 2 1 2', 'tok 0 3 1 1'];
+const DEFAULT_ROWS = ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'sc 1 1 1 1', 'coll 1 2 1 2', 'eap 2 2 1 2', 'tok 0 3 1 1'];
 // 2026-12-04 전의 기본 배치(근태 1 3 · 게시판 2 2 · 전자결재 2 4) / the default before 2026-12-04
 const OLD_DEFAULT = () => grid('1:1:1', 'wx 0 0 1 1', 'cal 0 1 1 2', 'tok 0 3 1 1', 'ask 1 0 1 1', 'sc 1 1 1 1', 'coll 1 2 1 1', 'att 1 3 1 1', 'org 2 0 1 2', 'gwb 2 2 1 2',
   'eap 2 4 1 2');
@@ -108,10 +108,10 @@ test('옮기기 · 크기 · 넣기 · 빼기: 그 위젯은 자리를 지키고
   const st = PURE.hdState(DEFAULT(), W);
   // 바로가기를 오른쪽 열 맨 위로: 조직도 · 전자결재가 밀리고, 가운데 열은 위로 당겨진다 / shortcuts to the top right: org and e-Approval move down, the middle column closes up
   assert.deepEqual(rowsOf(PURE.hdPlace(st, 'sc', 2, 0, 1, 1, SIZE.sc).items),
-    ['wx 0 0 1 1', 'ask 1 0 1 1', 'sc 2 0 1 1', 'cal 0 1 1 2', 'coll 1 1 1 1', 'org 2 1 1 2', 'tok 0 3 1 1', 'eap 2 3 1 2']);
+    ['wx 0 0 1 1', 'ask 1 0 1 1', 'sc 2 0 1 1', 'cal 0 1 1 2', 'coll 1 1 1 2', 'org 2 1 1 2', 'tok 0 3 1 1', 'eap 2 3 1 2']);
   // AI 질문을 가로 2칸으로: 오른쪽의 조직도 · 전자결재가 한 칸씩 내려간다 / AI ask two wide: org and e-Approval on the right move down a row
   assert.deepEqual(rowsOf(PURE.hdPlace(st, 'ask', 1, 0, 2, 1, SIZE.ask).items),
-    ['wx 0 0 1 1', 'ask 1 0 2 1', 'cal 0 1 1 2', 'sc 1 1 1 1', 'org 2 1 1 2', 'coll 1 2 1 1', 'tok 0 3 1 1', 'eap 2 3 1 2']);
+    ['wx 0 0 1 1', 'ask 1 0 2 1', 'cal 0 1 1 2', 'sc 1 1 1 1', 'org 2 1 1 2', 'coll 1 2 1 2', 'tok 0 3 1 1', 'eap 2 3 1 2']);
   // 바로 아래 위젯 위에 놓으면 둘이 자리를 바꾼다 — 나머지를 먼저 정리한 뒤 놓는다(4단계 검토) / dropping onto the widget right below swaps them (phase-4 review)
   const pick = (s, re) => rowsOf(s.items).filter(r => re.test(r));
   assert.deepEqual(pick(PURE.hdPlace(st, 'org', 2, 2, 1, 2, SIZE.org), /^(org|eap) /), ['eap 2 0 1 2', 'org 2 2 1 2']);
@@ -125,15 +125,15 @@ test('옮기기 · 크기 · 넣기 · 빼기: 그 위젯은 자리를 지키고
   assert.equal(PURE.hdPlace(st, 'ghost', 0, 0, 1, 1, SIZE.wx), st);
   // 빼기 → 서랍, 아래가 당겨진다(잠근 날씨는 빠지지 않는다) / remove → drawer, the column below closes up (locked weather stays)
   const out = PURE.hdRemove(st, 'sc', false);
-  assert.deepEqual(rowsOf(out.items), ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'coll 1 1 1 1', 'eap 2 2 1 2', 'tok 0 3 1 1']);
+  assert.deepEqual(rowsOf(out.items), ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'coll 1 1 1 2', 'eap 2 2 1 2', 'tok 0 3 1 1']);
   assert.deepEqual(out.unused, ['cw_11111111', 'cw_22222222', 'sc']);       // 뺀 위젯은 서랍 끝에 / the removed widget joins the drawer's end
   assert.equal(PURE.hdRemove(st, 'wx', true), st);
   assert.equal(PURE.hdRemove(out, 'sc', false), out);
   // 넣기: 자리를 안 주면 빈 첫 자리, 주면 그 자리(나머지가 비킨다), 처음 크기로 / add: the first free spot, or the given one (the rest make room), at the default size
-  // 빈 첫 자리 = 컬렉션이 당겨 올라가 비운 가운데 열 셋째 줄 / the first free spot = the middle column's third row, left by the collections moving up
-  assert.deepEqual(rowsOf(PURE.hdAdd(out, 'sc', SIZE.sc).items).filter(r => /^sc /.test(r)), ['sc 1 2 1 1']);
+  // 빈 첫 자리 = 컬렉션이 당겨 올라가 비운 가운데 열 넷째 줄 / the first free spot = the middle column's fourth row, left by the collections moving up
+  assert.deepEqual(rowsOf(PURE.hdAdd(out, 'sc', SIZE.sc).items).filter(r => /^sc /.test(r)), ['sc 1 3 1 1']);
   assert.deepEqual(rowsOf(PURE.hdAdd(out, 'sc', SIZE.sc, 1, 0).items),
-    ['wx 0 0 1 1', 'sc 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'ask 1 1 1 1', 'coll 1 2 1 1', 'eap 2 2 1 2', 'tok 0 3 1 1']);
+    ['wx 0 0 1 1', 'sc 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'ask 1 1 1 1', 'coll 1 2 1 2', 'eap 2 2 1 2', 'tok 0 3 1 1']);
   assert.deepEqual(PURE.hdAdd(out, 'sc', SIZE.sc).unused, ['cw_11111111', 'cw_22222222']);
   assert.equal(PURE.hdAdd(out, 'cal', SIZE.cal), out);                     // 서랍에 없는 위젯 / not in the drawer
   assert.deepEqual(PURE.hdFree([{ x: 0, y: 0, w: 2, h: 1 }], 1, 1, 2), { x: 0, y: 1 });   // 열 수를 준다 / with a column count
@@ -155,8 +155,8 @@ test('끌기 계산: 열 너비(기본 비율) · 가장 가까운 칸 · 크기
   // 좁은 화면: 격자 차례대로 빈 첫 자리 — 2열 · 1열 / narrow screens fill in grid order — two columns and one
   const st = PURE.hdState(DEFAULT(), W);
   const two = PURE.hdFlow(st.items, 2);
-  assert.deepEqual(rowsOf(two), ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 0 1 1 2', 'cal 1 1 1 2', 'sc 0 3 1 1', 'coll 1 3 1 1', 'eap 0 4 1 2', 'tok 1 4 1 1']);
-  assert.deepEqual(rowsOf(PURE.hdFlow(st.items, 1)), ['wx 0 0 1 1', 'ask 0 1 1 1', 'org 0 2 1 2', 'cal 0 4 1 2', 'sc 0 6 1 1', 'coll 0 7 1 1', 'eap 0 8 1 2', 'tok 0 10 1 1']);
+  assert.deepEqual(rowsOf(two), ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 0 1 1 2', 'cal 1 1 1 2', 'sc 0 3 1 1', 'coll 1 3 1 2', 'eap 0 4 1 2', 'tok 1 5 1 1']);
+  assert.deepEqual(rowsOf(PURE.hdFlow(st.items, 1)), ['wx 0 0 1 1', 'ask 0 1 1 1', 'org 0 2 1 2', 'cal 0 4 1 2', 'sc 0 6 1 1', 'coll 0 7 1 2', 'eap 0 9 1 2', 'tok 0 11 1 1']);
   assert.deepEqual(rowsOf(PURE.hdFlow([{ key: 'a', x: 0, y: 0, w: 3, h: 1 }], 2)), ['a 0 0 2 1']);   // 넓은 위젯은 열 수까지 / wide widgets shrink to the column count
 });
 
@@ -458,7 +458,7 @@ test('배치 편집: 톱니를 누르면 홈이 그 자리에서 편집 상태�
   assert.equal(await page.locator('#editBtn').isVisible(), false);
   assert.equal(await page.locator('#agentSeg').isVisible(), false);
   // 놓인 위젯마다 덮개: 칸 수 · 크기 손잡이, ✕ 는 날씨에만 없다 / a cover per placed widget: cells and a handle; ✕ on all but weather
-  assert.deepEqual(await page.evaluate(() => [].map.call(document.querySelectorAll('#dash > .wg > .hd-cover .sz'), s => s.textContent)), ['1×1', '1×1', '1×2', '1×2', '1×1', '1×1', '1×2', '1×1']);
+  assert.deepEqual(await page.evaluate(() => [].map.call(document.querySelectorAll('#dash > .wg > .hd-cover .sz'), s => s.textContent)), ['1×1', '1×1', '1×2', '1×2', '1×1', '1×2', '1×2', '1×1']);
   assert.equal(await page.locator('#dash .hd-cover .rz').count(), 8);
   assert.equal(await page.locator('#dash [data-hd-rm]').count(), 7);
   assert.equal(await page.locator('#dash [data-hd-rm="wx"]').count(), 0);
@@ -484,7 +484,7 @@ test('끌어 옮기기: 손을 따라오고 점선이 놓을 자리를 보이며
   assert.deepEqual(await draftRows(page), DEFAULT_ROWS);                              // 놓기 전에는 그대로 / nothing changes before the drop
   await g.drop();
   assert.equal(await page.locator('#dash > .hd-cell').count(), 0);
-  const moved = ['wx 0 0 1 1', 'ask 1 0 1 1', 'sc 2 0 1 1', 'cal 0 1 1 2', 'coll 1 1 1 1', 'org 2 1 1 2', 'tok 0 3 1 1', 'eap 2 3 1 2'];
+  const moved = ['wx 0 0 1 1', 'ask 1 0 1 1', 'sc 2 0 1 1', 'cal 0 1 1 2', 'coll 1 1 1 2', 'org 2 1 1 2', 'tok 0 3 1 1', 'eap 2 3 1 2'];
   assert.deepEqual(await draftRows(page), moved);
   assert.deepEqual(await placed(page), moved);                                       // 화면 차례도 격자 차례 / the DOM follows grid order
   assert.equal(await page.evaluate(() => document.querySelector('#dash > .wg[data-wg="sc"]').style.transform), '');
@@ -508,7 +508,7 @@ test('크기 조절: 오른쪽 아래 손잡이를 끌면 손을 따라 커지�
   assert.equal(await page.locator('#dash > .wg[data-wg="ask"].hd-sizing').count(), 1);
   assert.deepEqual(await cellLabel(page), { col: '2 / span 2', row: '1 / span 1', text: '놓으면 가로 2 × 세로 1' });
   await ask.drop();
-  assert.deepEqual(await draftRows(page), ['wx 0 0 1 1', 'ask 1 0 2 1', 'cal 0 1 1 2', 'sc 1 1 1 1', 'org 2 1 1 2', 'coll 1 2 1 1', 'tok 0 3 1 1', 'eap 2 3 1 2']);
+  assert.deepEqual(await draftRows(page), ['wx 0 0 1 1', 'ask 1 0 2 1', 'cal 0 1 1 2', 'sc 1 1 1 1', 'org 2 1 1 2', 'coll 1 2 1 2', 'tok 0 3 1 1', 'eap 2 3 1 2']);
   assert.equal(await page.evaluate(() => document.querySelector('#dash > .wg[data-wg="ask"] .hd-cover .sz').textContent), '2×1');
   assert.equal(await page.evaluate(() => document.querySelector('#dash > .wg[data-wg="ask"]').style.width), '');   // 놓으면 칸에 붙는다 / snaps on release
   // 최대: 날씨는 세로 1칸까지 — 아래로 크게 끌어도 1칸, 위젯은 조금(40px)만 더 따라오고 멈춘다 / weather is at most 1 tall; the widget stops 40px past it
@@ -533,7 +533,7 @@ test('✕ = 서랍으로, [위젯 추가] = 서랍(이름 · 처음 크기 · �
   const { page } = await fixture(t, { custom: [SALES, APPROVAL] });
   await openEdit(page);
   await page.click('#dash [data-hd-rm="sc"]');
-  assert.deepEqual(await draftRows(page), ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'coll 1 1 1 1', 'eap 2 2 1 2', 'tok 0 3 1 1']);
+  assert.deepEqual(await draftRows(page), ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'coll 1 1 1 2', 'eap 2 2 1 2', 'tok 0 3 1 1']);
   assert.equal(await page.locator('#dash .wg[data-wg="sc"]').count(), 0);
   assert.equal(await page.locator('[data-hd-act="add"] .n').innerText(), '3');
   await page.click('[data-hd-act="add"]');
@@ -553,7 +553,7 @@ test('✕ = 서랍으로, [위젯 추가] = 서랍(이름 · 처음 크기 · �
   assert.deepEqual(await page.evaluate(() => { const seen = {}, dup = []; document.querySelectorAll('[id]').forEach(n => { if (seen[n.id]) dup.push(n.id); seen[n.id] = 1; }); return dup; }), []);
   // [넣기] = 빈 첫 자리에 처음 크기로, 서랍은 열린 채 / [Place] = the first free spot at the default size; the drawer stays open
   await page.click('#hdDrawer [data-hd-put="sc"]');
-  assert.deepEqual((await draftRows(page)).filter(r => /^sc /.test(r)), ['sc 1 2 1 1']);   // 컬렉션이 올라가 비운 칸 / the cell the collections left
+  assert.deepEqual((await draftRows(page)).filter(r => /^sc /.test(r)), ['sc 1 3 1 1']);   // 컬렉션이 올라가 비운 칸 / the cell the collections left
   assert.equal(await page.locator('#hdDrawer').isVisible(), true);
   // 끌어 넣기: 카드를 칸에 놓으면 그 자리(나머지가 비킨다) / drag in: dropping a card on a cell places it there and the rest make room
   const card = await page.locator('#hdDrawer [data-hd-add="cw_11111111"] .hd-pv').boundingBox(), c0 = await cellAt(page, 0, 0);
@@ -593,7 +593,7 @@ test('기본 비율을 바꾸고 저장하면 격자 모양으로 보내고, 홈
   await confirm(page);
   await page.waitForFunction(() => !document.body.classList.contains('hd-edit'));
   // 만든 위젯(1 × 2)은 빈 첫 자리 = 토큰이 비운 왼쪽 열 넷째 줄 / the made widget (1 × 2) takes the first free spot, the left column's fourth row the tokens left
-  const rows = ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'sc 1 1 1 1', 'coll 1 2 1 1', 'eap 2 2 1 2', 'cw_11111111 0 3 1 2'];
+  const rows = ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'sc 1 1 1 1', 'coll 1 2 1 2', 'eap 2 2 1 2', 'cw_11111111 0 3 1 2'];
   assert.deepEqual(db.puts, [Object.assign({ acting_user_id: '' }, grid('2:3:3', ...rows))]);
   assert.equal(await page.locator('#toast.show').innerText(), '배치를 저장했습니다');
   assert.deepEqual(await placed(page), rows);
@@ -703,7 +703,7 @@ test('옛 브라우저 저장본은 서버에 저장본이 없을 때 한 번 �
   await page.waitForFunction(() => localStorage.getItem('ai365_home_widgets_v2') === null);
   assert.deepEqual(db.puts, [Object.assign({ acting_user_id: '' }, cols('1:1:1', ['tok', 'wx', 'cal'], ['ask', 'coll', 'sc'], ['org', 'eap']))]);
   await page.waitForFunction(() => document.querySelector('#dash > .wg[data-wg="tok"]').style.gridRow === '1 / span 1');
-  assert.deepEqual(await placed(page), ['tok 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'wx 0 1 1 1', 'coll 1 1 1 1', 'cal 0 2 1 2', 'sc 1 2 1 1', 'eap 2 2 1 2']);
+  assert.deepEqual(await placed(page), ['tok 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'wx 0 1 1 1', 'coll 1 1 1 2', 'cal 0 2 1 2', 'eap 2 2 1 2', 'sc 1 3 1 1']);
   await page.reload();
   await page.waitForFunction(() => window.AI365_homeDash && window.AI365_homeDash.state());
   assert.equal(db.puts.length, 1);
@@ -731,7 +731,7 @@ test('옛 브라우저 저장본은 기본 사용자에게만 옮기고, 한 열
   await page.waitForFunction(() => localStorage.getItem('ai365_home_widgets_v2') === null);
   assert.deepEqual(db.puts, [Object.assign({ acting_user_id: '' }, cols('1:1:1', ['wx', 'cal'], ['ask', 'sc', 'coll'], ['org']))]);
   await page.waitForFunction(() => !document.querySelector('#dash > .wg[data-wg="tok"]'));
-  assert.deepEqual(await placed(page), ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'sc 1 1 1 1', 'coll 1 2 1 1']);
+  assert.deepEqual(await placed(page), ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'sc 1 1 1 1', 'coll 1 2 1 2']);
   assert.equal(others[12].saved, false);
 });
 
@@ -955,12 +955,14 @@ test('그룹웨어 게시판 · 근태관리는 홈에 없고, 그 둘을 아직
   // 홈 파일에 마크업 · 스냅숏이 없다 / no markup or snapshot in the home file
   assert.equal(await page.locator('.wg[data-wg="att"], .wg[data-wg="gwb"], #attGrid, #gbList, #gbTabs').count(), 0);
   assert.deepEqual(await page.evaluate(() => [window.AI365_homeSnap('att'), window.AI365_homeSnap('gwb'), !!window.AI365_homeSnap('eap')]), [null, null, true]);
-  // 캐시로 먼저 그린 모습(서버 답 전): 두 위젯 자리가 당겨져 지금 기본 배치와 같다 / the cached first paint closes their cells into today's default
-  assert.deepEqual(await placed(page), DEFAULT_ROWS);
+  // 캐시로 먼저 그린 모습(서버 답 전): 두 위젯 자리가 당겨져 빈 칸이 없고, 컬렉션은 옛 배치의 세로 1칸 그대로다(2026-12-04 부터 기본은 세로 2칸)
+  // the cached first paint closes their cells; the collections keep the old layout's single row (two rows by default since 2026-12-04)
+  const closed = ['wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cal 0 1 1 2', 'sc 1 1 1 1', 'coll 1 2 1 1', 'eap 2 2 1 2', 'tok 0 3 1 1'];
+  assert.deepEqual(await placed(page), closed);
   // 옛 서버의 답(두 위젯이 놓여 있다)을 적용한 뒤에도 같고, 새 캐시에는 두 위젯이 없다 / the same after the older server's answer, and the new cache drops them
   await page.waitForFunction(() => !JSON.parse(localStorage.getItem('ai365_home_dash_v5')).widgets.some(w => w.key === 'att' || w.key === 'gwb'), null, { timeout: 8000 });
   assert.ok(db.gets >= 1);
-  assert.deepEqual(await placed(page), DEFAULT_ROWS);
+  assert.deepEqual(await placed(page), closed);
   // 배치 편집 · 위젯 추가 서랍에도 없고, 저장하면 지금 위젯만 보낸다 / not in layout editing or the drawer; a save sends today's widgets only
   await openEdit(page);
   assert.equal(await page.locator('#dash [data-hd-rm="att"], #dash [data-hd-rm="gwb"]').count(), 0);
@@ -970,7 +972,7 @@ test('그룹웨어 게시판 · 근태관리는 홈에 없고, 그 둘을 아직
   await page.click('[data-hd-act="save"]');
   await confirm(page);
   await page.waitForFunction(() => !document.body.classList.contains('hd-edit'));
-  assert.deepEqual(rowsOf(db.puts[0].items), DEFAULT_ROWS.filter(r => r.indexOf('tok ') !== 0));
+  assert.deepEqual(rowsOf(db.puts[0].items), closed.filter(r => r.indexOf('tok ') !== 0));
 });
 
 /* ── 2026-11-15 적대 검토 반영(4단계 격자로 옮김) / fixes from the adversarial review, moved onto the phase-4 grid ── */
@@ -1336,7 +1338,7 @@ test('옛 저장본을 옮기는 중에 톱니를 누르면 옮긴 뒤에 열린
   db.holdPut = false;
   db.heldPuts.splice(0).forEach(send => send());
   await page.waitForSelector('body.hd-edit #hdEbar');
-  assert.deepEqual(await draftRows(page), ['tok 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'wx 0 1 1 1', 'coll 1 1 1 1', 'cal 0 2 1 2', 'sc 1 2 1 1', 'eap 2 2 1 2']);
+  assert.deepEqual(await draftRows(page), ['tok 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'wx 0 1 1 1', 'coll 1 1 1 2', 'cal 0 2 1 2', 'eap 2 2 1 2', 'sc 1 3 1 1']);
   assert.equal(await page.locator('#toast.show').count(), 0);
 });
 
@@ -1464,9 +1466,9 @@ test('새 위젯 홈에 놓기(place): 다시 읽고 빈 첫 자리에 처음 �
   assert.equal(await place('cw_11111111'), true);
   assert.equal(db.gets, gets + 2);                                                      // 놓기 전 · 후로 읽는다 / read before and after
   assert.equal(db.puts.length, 1);
-  // 나머지는 그대로, 빈 첫 자리(가운데 열 넷째 줄) · 처음 크기(차트 = 1 × 2) / the rest stay; the first free spot (the middle column's fourth row) at the first size
-  assert.deepEqual(rowsOf(db.puts[0].items), DEFAULT_ROWS.concat(['cw_11111111 1 3 1 2']));
-  assert.deepEqual((await placed(page)).slice(-1), ['cw_11111111 1 3 1 2']);
+  // 나머지는 그대로, 빈 첫 자리(왼쪽 열 다섯째 줄) · 처음 크기(차트 = 1 × 2) / the rest stay; the first free spot (the left column's fifth row) at the first size
+  assert.deepEqual(rowsOf(db.puts[0].items), DEFAULT_ROWS.concat(['cw_11111111 0 4 1 2']));
+  assert.deepEqual((await placed(page)).slice(-1), ['cw_11111111 0 4 1 2']);
   assert.deepEqual([await place('cw_11111111'), await place('nope'), db.puts.length], [false, false, 1]);   // 이미 놓였다 · 모른다 / already placed, unknown
   // 배치 편집 중에는 놓지 않는다(서랍에 남는다) / never while editing (it stays in the drawer)
   await openEdit(page);
@@ -1477,8 +1479,8 @@ test('새 위젯 홈에 놓기(place): 다시 읽고 빈 첫 자리에 처음 �
   await page.click('[data-hd-act="cancel"]');
   assert.equal(await page.evaluate(() => window.AI365_homeDash.editing()), false);
   assert.equal(await place('cw_22222222'), true);
-  assert.deepEqual(rowsOf(db.puts[1].items).slice(-1), ['cw_22222222 0 4 1 1']);
-  assert.deepEqual((await placed(page)).slice(-2), ['cw_11111111 1 3 1 2', 'cw_22222222 0 4 1 1']);
+  assert.deepEqual(rowsOf(db.puts[1].items).slice(-1), ['cw_22222222 1 4 1 1']);
+  assert.deepEqual((await placed(page)).slice(-2), ['cw_11111111 0 4 1 2', 'cw_22222222 1 4 1 1']);
 });
 
 test('고치는 위젯 강조(focus): 다시 읽어도 · 위젯이 새로 그려져도 남고, 기본 위젯도 강조하며(2026-12-01 질문 모드), 놓이지 않은 위젯은 놓이면 그때, 빈 키면 풀린다 / marking the widget being edited: it survives a re-read and a rebuilt widget, built-ins are marked too (2026-12-01 ask mode), an unplaced one is marked once placed, an empty key clears it', async t => {

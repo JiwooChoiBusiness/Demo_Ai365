@@ -89,19 +89,19 @@ SIZES: dict[str, tuple[int, int, int, int, int, int]] = {
     "tok": (1, 1, 1, 2, 1, 1),
     "ask": (1, 1, 1, 3, 1, 1),
     "sc": (1, 1, 1, 3, 1, 2),
-    "coll": (1, 1, 1, 2, 1, 3),
+    "coll": (1, 2, 1, 2, 1, 3),   # 2026-12-04 처음 세로 2칸: 기본 배치의 가운데 열도 넷째 줄에서 끝난다 / two rows by default so the middle column ends at row 4 too
     "org": (1, 2, 1, 3, 2, 3),
     "eap": (1, 2, 1, 2, 1, 3),    # 전자결재: 건수 4칸 + 5건(세로 1칸이면 위 몇 건만) / counts and five documents (one row shows the first few)
 }
 CUSTOM_LIMITS = (1, 3, 1, 3)   # 만든 위젯: 가로 1~3 · 세로 1~3 / made widgets
 # 처음 배치 = 지금 홈과 같은 순서, 위젯마다 처음 크기로 열마다 빈칸 없이 쌓는다. 2026-12-04 근태 · 게시판을 빼고 전자결재를 조직도 바로 아래로
-# 당겼다: 왼쪽 = 날씨 · 일정 · 토큰(4칸), 가운데 = AI 질문 · 바로가기 · 컬렉션(3칸), 오른쪽 = 조직도 · 전자결재(4칸)
+# 당겼다: 왼쪽 = 날씨 · 일정 · 토큰(4칸), 가운데 = AI 질문 · 바로가기 · 컬렉션(4칸, 컬렉션 세로 2칸), 오른쪽 = 조직도 · 전자결재(4칸)
 # the default grid: today's order, each widget at its default size, stacked with no gaps per column. On 2026-12-04 attendance and the
 # board went and e-Approval moved up under the org chart: left = weather, schedule, tokens (4 rows), middle = AI ask, shortcuts,
-# collections (3 rows), right = org chart, e-Approval (4 rows)
+# collections (4 rows, the collections two tall), right = org chart, e-Approval (4 rows)
 DEFAULT_ITEMS: tuple[tuple[str, int, int, int, int], ...] = (
     ("wx", 0, 0, 1, 1), ("cal", 0, 1, 1, 2), ("tok", 0, 3, 1, 1),
-    ("ask", 1, 0, 1, 1), ("sc", 1, 1, 1, 1), ("coll", 1, 2, 1, 1),
+    ("ask", 1, 0, 1, 1), ("sc", 1, 1, 1, 1), ("coll", 1, 2, 1, 2),
     ("org", 2, 0, 1, 2), ("eap", 2, 2, 1, 2))
 
 MAX_WIDGETS = 30                     # 한 사람이 만들 수 있는 위젯 수 / made widgets per owner
@@ -445,6 +445,23 @@ def place_new_builtins(items: list[dict], known: set[str], sizes: dict) -> list[
     return [{k: it[k] for k in ("widget_key", "x", "y", "w", "h")} for it in settle(out)]
 
 
+# 2026-12-04 전 기본 배치에서 근태 · 게시판만 빠진 모양(컬렉션 세로 1칸, 가운데 열이 한 칸 짧다) / the pre-2026-12-04 default minus attendance and the board
+_OLD_DEFAULT_ROWS = frozenset({("wx", 0, 0, 1, 1), ("ask", 1, 0, 1, 1), ("org", 2, 0, 1, 2), ("cal", 0, 1, 1, 2), ("sc", 1, 1, 1, 1),
+                               ("coll", 1, 2, 1, 1), ("eap", 2, 2, 1, 2), ("tok", 0, 3, 1, 1)})
+
+
+def _upgrade_old_default(items: list[dict], known: set[str]) -> list[dict]:
+    """2026-12-04 전에 저장한 배치(known 에 att · gwb 가 있다)가 옛 기본 배치 그대로면 지금 기본 배치(컬렉션 세로 2칸)로 읽는다.
+    그 뒤에 저장한 배치는 사용자가 고른 크기라 건드리지 않는다.
+    A layout saved before 2026-12-04 (its known lists att or gwb) that is still the old default reads as today's default (the
+    collections two rows tall); layouts saved later are the user's own choice and stay as they are."""
+    if not {"att", "gwb"} & known or len(items) != len(_OLD_DEFAULT_ROWS):
+        return items
+    if {(it["widget_key"], it["x"], it["y"], it["w"], it["h"]) for it in items} != _OLD_DEFAULT_ROWS:
+        return items
+    return [{"widget_key": k, "x": x, "y": y, "w": w, "h": h} for k, x, y, w, h in sorted(DEFAULT_ITEMS, key=lambda t: (t[2], t[1]))]
+
+
 def _sizes(conn, owner: str) -> dict:
     """아는 위젯의 크기 = 기본 8개 + 내 위젯(모델로 처음 크기) / sizes of the known widgets: the built-ins plus mine"""
     out = {k: size_of(k) for k in BUILTIN_KEYS}
@@ -473,7 +490,8 @@ def get_dashboard(owner: str) -> dict:
         config = {**normalize_config(default_config(), sizes), "saved": False}
     else:
         config = {**normalize_config(_read_saved(saved), sizes), "saved": True}
-        config["items"] = place_new_builtins(config["items"], _known_builtins(saved), sizes)
+        known = _known_builtins(saved)
+        config["items"] = _upgrade_old_default(place_new_builtins(config["items"], known, sizes), known)
     return {"layout_options": [{"value": o["value"], "ratios": list(o["ratios"])} for o in LAYOUT_OPTIONS],
             "config": config,
             "widgets": [{"key": b["key"], "kind": "builtin", "name": b["name"], "locked": b["locked"], "size": size_of(b["key"])} for b in BUILTIN]

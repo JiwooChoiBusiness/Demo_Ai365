@@ -32,8 +32,8 @@ const INJECT = '<script src="/static/report_dash.js"></script><script src="/stat
 // 기본 위젯 8개(2026-12-04 근태관리 · 그룹웨어 게시판 없앰) = 서버의 BUILTIN / the eight built-ins (attendance and the board went on 2026-12-04) = the server's BUILTIN
 const BUILTIN = [['wx', '오늘의 날씨', true], ['cal', '일정'], ['tok', '토큰 사용량'], ['ask', 'AI 질문'], ['sc', '바로가기'], ['coll', '컬렉션'], ['org', '조직도'],
   ['eap', '전자결재']].map(b => ({ key: b[0], kind: 'builtin', name: b[1], locked: !!b[2] }));
-// 홈 격자 배치 = 서버의 기본 배치(app/home_widgets.DEFAULT_ITEMS)에서 컬렉션만 세로 2칸으로 늘려 세 열이 모두 넷째 줄에서 끝나게 했다: 빈 첫 자리 =
-// 왼쪽 열 다섯째 줄(x 0 · y 4) / the home grid = the server's default items with the collections two rows tall, so every column ends at row 4 and
+// 홈 격자 배치 = 서버의 기본 배치(app/home_widgets.DEFAULT_ITEMS, 2026-12-04 부터 컬렉션 세로 2칸): 세 열이 모두 넷째 줄에서 끝나 빈 첫 자리 =
+// 왼쪽 열 다섯째 줄(x 0 · y 4) / the home grid = the server's default items (collections two tall since 2026-12-04), so every column ends at row 4 and
 // the first free spot is x 0, y 4
 const ROWS = ['wx 0 0 1 1', 'cal 0 1 1 2', 'tok 0 3 1 1', 'ask 1 0 1 1', 'sc 1 1 1 1', 'coll 1 2 1 2', 'org 2 0 1 2', 'eap 2 2 1 2'];
 const layoutOf = rows => ({ layout_type: '1:1:1', items: rows.map(r => { const p = r.split(' '); return { widget_key: p[0], x: +p[1], y: +p[2], w: +p[3], h: +p[4] }; }) });

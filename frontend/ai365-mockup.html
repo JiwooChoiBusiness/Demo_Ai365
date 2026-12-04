@@ -2773,6 +2773,8 @@
         .pv-menu{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:#0F6E56;background:#E1F5EE;border:1px solid #9FE1CB;border-radius:9px;padding:7px 12px;}
         .pv-menu.off{color:var(--muted-2);background:var(--sidebar-bg);border-color:var(--border-2);text-decoration:line-through;}
         .pv-menu svg{flex-shrink:0;}
+        /* AI Agent 플랫폼 단계(2026-12-04): 메뉴 칩 안의 사용자 · 개발자 · 관리자 / the AI Agent platform level inside its menu chip */
+        .pv-menu-stage{font-size:12px;font-weight:700;color:#185FA5;background:#fff;border-radius:6px;padding:1px 7px;margin-left:2px;}
         .pv-mgmts{display:flex;flex-wrap:wrap;gap:8px;}
         .pv-mgmt{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted-2);background:var(--sidebar-bg);border:1px solid var(--border-2);border-radius:9px;padding:7px 12px;}
         .pv-mgmt.on{color:#185FA5;background:#E6F1FB;border-color:#B5D4F4;}
@@ -2882,6 +2884,13 @@
         function pvEff(no){ return (pvData && pvData.eff && pvData.eff[String(no)]) || {menus:{}, nodes:{}, mgmt:{}, read:{}}; }
         function nodePath(id){ var parts=[], cur=id; while(cur && PV_NODES[cur]){ parts.unshift(PV_NODES[cur].label); cur=PV_PARENT[cur]; } return parts.join(' › '); }
         function kindLabel(k, id){ if(/^kl_/.test(String(id||''))) return '에이전트'; return k==='menu'?'메뉴':k==='page'?'페이지':k==='folder'?'폴더':'파일'; }   // 지식 관리 · Local 잎 = 에이전트(2026-09-29) / Knowledge · Local leaves are agents
+        /* AI Agent 플랫폼 단계(2026-12-04), 서버 access.platform_role 과 같은 규칙: 메뉴 m_aplat 없음 = 차단, 있으면 p_aplat 레벨 2 관리자 · 1 개발자 · 그 밖 사용자.
+           AI Agent platform level, the same rule as the server's access.platform_role: no m_aplat menu = blocked, else p_aplat 2 admin, 1 developer, otherwise user. */
+        function pvAplatStage(eff){
+          var e=eff||{}; if(!(e.menus||{})['m_aplat']) return '차단';
+          var info=(e.nodes||{})['p_aplat'], l=info?(typeof info==='object'?(info.lvl||0):(+info||0)):0;
+          return l>=2?'관리자':l>=1?'개발자':'사용자';
+        }
 
         /* ── 서버 조회: 실효 권한 스냅샷 — 실패 시 오류 패널(+재시도) ── */
         /* ── Server fetch: effective-permission snapshot — error panel (+retry) on failure ── */
@@ -2935,7 +2944,10 @@
         function pvMainBody(eff, teamNote){
           // 메뉴 축: 서버 트리 루트의 menu 노드 순서 그대로, on/off 는 서버 menus
           // Menu axis: root menu nodes in server-tree order; on/off comes from server menus
-          var menuHtml=((pvData&&pvData.tree)||[]).filter(function(n){ return n.kind==='menu'; }).map(function(n){ var on=!!eff.menus[n.id]; return '<span class="pv-menu'+(on?'':' off')+'">'+(on?EYE:LOCK)+pvEsc(n.label)+'</span>'; }).join('');
+          // AI Agent 플랫폼(m_aplat, 2026-12-04): 켜져 있으면 칩 안에 단계(사용자 · 개발자 · 관리자) / when on, the AI Agent platform chip carries its level
+          var menuHtml=((pvData&&pvData.tree)||[]).filter(function(n){ return n.kind==='menu'; }).map(function(n){ var on=!!eff.menus[n.id];
+            var stage=(n.id==='m_aplat' && on) ? '<span class="pv-menu-stage">'+pvAplatStage(eff)+'</span>' : '';
+            return '<span class="pv-menu'+(on?'':' off')+'"'+(n.id==='m_aplat'?' data-pvaplat':'')+'>'+(on?EYE:LOCK)+pvEsc(n.label)+stage+'</span>'; }).join('');
           // 관리 축(축 C): 서버 mgmt(도메인 하위 관리(2) 보유 여부) — RM 콘솔 노출 판정과 동일 값
           // Management axis (C): server mgmt (any manage(2) under the domain) — the same value that gates the RM console
           var MGMT=['p_know','p_klocal','p_data','p_gw','p_auto'].filter(function(id){ return (id!=='p_klocal' && id!=='p_gw') || !!PV_NODES[id]; }).map(function(id){ return {id:id, label:(PV_NODES[id]&&PV_NODES[id].label)||id}; });   // 지식 관리 · Local(2026-09-29) · 그룹웨어 에이전트(2026-12-04)도 리소스 관리 진입 축 / Knowledge · Local and the groupware agent also open Resource management
@@ -2985,10 +2997,28 @@
             html+='<div class="pv-resrow'+(n.id===pvNodeSel?' sel':'')+'" style="padding-left:'+(depth*18)+'px">'+caret+'<button type="button" class="pv-rescell" data-pvnode="'+pvEsc(n.id)+'"><span class="pv-nname">'+pvEsc(n.label)+'</span><span class="pv-kind">'+kindLabel(n.kind, n.id)+'</span></button></div>';
             if(hasKids && open) n.children.forEach(function(c2){ rec(c2, depth+1); });
           })(c,0); });
+          // AI Agent 플랫폼(2026-12-04): 리소스 센터 밖 최상위 메뉴라 한 줄로 덧붙인다(고르면 사람별 단계) / a top-level menu outside the Resource Center, added as one row (selecting it lists each person's level)
+          if(PV_NODES['m_aplat'] && PV_NODES['p_aplat']){
+            html+='<div class="pv-resrow'+(pvNodeSel==='p_aplat'?' sel':'')+'" style="padding-left:0px"><span class="pv-caret ph"></span><button type="button" class="pv-rescell" data-pvnode="p_aplat"><span class="pv-nname">'+pvEsc(PV_NODES['m_aplat'].label)+'</span><span class="pv-kind">'+kindLabel('menu','m_aplat')+'</span></button></div>';
+          }
           return html;
+        }
+        /* AI Agent 플랫폼 접근자(2026-12-04): 메뉴 m_aplat 이 있는 사람만, 알약 = 단계(사용자 · 개발자 · 관리자), 출처 = p_aplat 을 준 그룹(개발자 · 관리자)
+           AI Agent platform accessors (2026-12-04): people with the m_aplat menu only; the pill is the level and the source is the group giving p_aplat */
+        function renderAplatRight(){
+          var head='<div class="pv-resnode"><span class="pv-resnode-path">'+pvEsc((PV_NODES['m_aplat']||{}).label||'')+'</span></div>';
+          var acc=pvPeopleList().map(function(p){ var e=pvEff(p.no); if(!(e.menus||{})['m_aplat']) return null; var info=(e.nodes||{})['p_aplat']||{}; return {p:p, stage:pvAplatStage(e), lvl:info.lvl||0, src:info.src||[]}; }).filter(Boolean);
+          if(!acc.length) return '<div class="pv-main-body" style="padding-top:0">'+head+'<div class="pv-empty" style="padding:34px 12px">AI Agent 플랫폼에 들어갈 수 있는 사용자가 없습니다.<br>(정하지 않은 사람은 들어가지 못합니다)</div></div>';
+          var rows=acc.map(function(a){
+            var pill='<span class="pv-pill '+(a.lvl>=2?'manage':'view')+'">'+a.stage+'</span>';
+            var via=a.src.length?'<span class="pv-acc-via">'+a.src.map(pvEsc).join(', ')+'</span>':'<span style="margin-left:auto"></span>';
+            return '<div class="pv-acc" data-pvaplatacc="'+pvEsc(String(a.p.no))+'"><span class="pv-acc-nm">'+pvEsc(a.p.name)+'</span><span class="pv-acc-dept">'+pvEsc(a.p.dept)+'</span>'+via+pill+'</div>';
+          }).join('');
+          return '<div style="padding-top:4px">'+head+'<div class="pv-acclist">'+rows+'</div></div>';
         }
         function renderResourceRight(){
           if(!pvNodeSel || !PV_NODES[pvNodeSel]) return '<div class="pv-empty">왼쪽에서 리소스를 선택하면<br>접근 가능한 사용자와 부여 경로를 보여줍니다.</div>';
+          if(pvNodeSel==='p_aplat') return renderAplatRight();   // AI Agent 플랫폼(2026-12-04) / AI Agent platform
           var node=PV_NODES[pvNodeSel];
           var acc=pvPeopleList().map(function(p){ var info=(pvEff(p.no).nodes||{})[node.id]; if(!info || !info.lvl) return null; return {p:p, lvl:info.lvl, src:info.src||[]}; }).filter(Boolean);
           var head='<div class="pv-resnode"><span class="pv-resnode-path">'+pvEsc(nodePath(node.id))+'</span></div>';
@@ -9412,6 +9442,17 @@ renderAll();
             {lv:2,name:'전체 테이블 보기',checks:[0,0,0,0]},
           ]
         },
+        /* AI Agent 플랫폼(2026-12-04): 메뉴 m_aplat + 축 p_aplat 한 줄, 4단: 차단(메뉴 없음, 기본. 정하지 않은 사람은 못 들어감) / 사용자(메뉴만:
+           허용된 에이전트 실행 · 내 실행 이력) / 개발자(+ p_aplat 열람: 에이전트 개발 · 화면 코딩 에이전트 · API 요청) / 관리자(+ p_aplat 관리: API 등록 ·
+           권한 · 게시 승인 · 운영 · 보안). 슈퍼관리자는 늘 플랫폼 운영자. 행은 고정이라 다시 짓지 않는다. */
+        /* AI Agent platform (2026-12-04): one row on the m_aplat menu and the p_aplat axis with four levels: blocked (no menu, the default;
+           nobody gets in unless set), user (the menu only: run allowed agents, own run history), developer (+ p_aplat view: build agents, the
+           screen coding agent, API requests) and admin (+ p_aplat manage: API registration, permissions, publish approval, operations,
+           security). The super admin is always the platform operator. The row is fixed. */
+        { key:'aplat', icon:'aplat', shape:'square', bg:'#ECEEFD', title:'AI Agent 플랫폼', count:'0',
+          desc:'정하지 않은 사람은 들어가지 못합니다. 사용자는 허용된 에이전트를 실행하고, 개발자는 에이전트를 만들고, 관리자는 API와 권한을 관리합니다.', type:'tree',
+          rows:[ {lv:0,name:'AI Agent 플랫폼',node:'p_aplat',open:false,level:0} ]
+        },
         /* API(구 커넥터, 2026-09-11 개명) — 등록된 API 1개 = 행 1개(부트스트랩 pvtree p_conn 하위, rebuildConnectorsCard), 차단/허용 2단 */
         /* API (formerly connectors, renamed 2026-09-11) — one row per registered API (bootstrap pvtree p_conn children, rebuildConnectorsCard), block/allow */
         { key:'connectors', icon:'plug', shape:'square', bg:'#EEF0FF', title:'API', count:'0',
@@ -9448,11 +9489,12 @@ renderAll();
   /* Per-node permission level options — vary by domain/depth:
      knowledge=block/view/upload/manage · data LV1=block/view/manage·children=block/view ·
      automation=block/view/manage (manage(2) feeds mgmt.p_auto — RM console/widget-save rights) */
-  const LV_CLS = {'차단':'lv-none','열람':'lv-view','업로드':'lv-upload','관리':'lv-manage','허용':'lv-view','요청자':'lv-view','관리자':'lv-manage'};
+  const LV_CLS = {'차단':'lv-none','열람':'lv-view','업로드':'lv-upload','관리':'lv-manage','허용':'lv-view','요청자':'lv-view','관리자':'lv-manage','사용자':'lv-view','개발자':'lv-upload'};
   function levelsFor(card, row){
     if(!card) return ['차단','열람','관리'];
     if(card.key==='connectors') return ['차단','허용'];   // API(2026-09-11): 허용=워크플로우 API 작업에서 선택·호출 가능 / API: allow = selectable and callable by workflow API tasks
     if(card.key==='groupware') return ['요청자','관리자'];   // 그룹웨어 에이전트(2026-12-04): 화면 0 = 부여 없음, 1 = 서버 관리(2) / groupware agent: screen 0 = no grant, 1 = server manage (2)
+    if(card.key==='aplat') return ['차단','사용자','개발자','관리자'];   // AI Agent 플랫폼(2026-12-04): 0 = 메뉴 없음, 1 = 메뉴만, 2 = + p_aplat 열람, 3 = + 관리 / AI Agent platform: 0 no menu, 1 menu only, 2 + view, 3 + manage
     if(card.key==='knlocal') return ['차단','열람','관리'];   // 지식 관리 · Local(2026-09-29): 에이전트 단위 서버 0/1/2 / Knowledge · Local: per agent, server 0/1/2
     if(card.key==='knowledge') return ['차단','열람','업로드','관리'];
     if(card.key==='data') return (row && row.lv===1) ? ['차단','열람','관리'] : (row && row.board) ? ['차단','열람','관리'] : ['차단','열람'];   // 게시판(bd_*)은 관리(삭제 어포던스)까지 / boards allow manage (delete affordance)
@@ -9644,6 +9686,10 @@ renderAll();
     // Groupware agent row (p_gw) ← group grants/exceptions (2026-12-04): server level 2 = admin (screen 1), anything else = requester (screen 0)
     const gc=PG_FLAT.find(c=>c.key==='groupware');
     if(gc) gc.rows.forEach(r=>{ if(r.node==='p_gw') r.level=gwChainLevel(group&&group.grants, group&&group.exceptions)>=2?1:0; });
+    // AI Agent 플랫폼 행(p_aplat) ← 그룹 menus/grants/exceptions(2026-12-04): 메뉴 m_aplat 없음 = 차단(0), 있으면 1 + p_aplat 서버 레벨(사용자 1 · 개발자 2 · 관리자 3)
+    // AI Agent platform row (p_aplat) ← group menus/grants/exceptions (2026-12-04): no m_aplat menu = blocked (0), else 1 + the server p_aplat level (user 1, developer 2, admin 3)
+    const apc=PG_FLAT.find(c=>c.key==='aplat');
+    if(apc) apc.rows.forEach(r=>{ if(r.node==='p_aplat') r.level=aplatStage(group&&group.menus, group&&group.grants, group&&group.exceptions); });
     loadLocalPerms(group);   // 지식 관리 · Local 행(kl_*) — 2026-09-29 / Knowledge · Local rows
     // 로드 스냅숏 — 저장 시 "실제로 편집한 도메인만 재파생"의 기준선(적대적 리뷰 반영)
     // Load snapshot — the baseline for "re-derive only actually edited domains" on save (review fix)
@@ -9831,6 +9877,39 @@ renderAll();
     return {grants:grants, exceptions:exceptions};
   }
   const isGwNode = n => String(n||'')==='p_gw';
+  /* AI Agent 플랫폼(2026-12-04): 서버 access.group_map 을 체인 [m_aplat, p_aplat] 에 재생: grant 최대치(열람 1 · 관리 2) → 예외를 목록 순서대로
+     (exclude = 체인 어디든 0, manage = p_aplat 만 2, 그 밖 = p_aplat 이 1 미만이면 1). 단계 = 그룹 menus 에 m_aplat 이 없으면 0(차단. 메뉴 게이트로 부여도
+     무효), 있으면 1 + 그 레벨(사용자 1 · 개발자 2 · 관리자 3)로 그 그룹 혼자일 때의 access.platform_role 과 같다.
+     AI Agent platform (2026-12-04): replays the server's access.group_map on [m_aplat, p_aplat]: the max grant (view 1, manage 2), then the
+     exceptions in order (exclude anywhere = 0, manage on p_aplat = 2, any other type on p_aplat = 1 when below 1). The stage is 0 (blocked; the
+     menu gate voids any grant) without m_aplat in the group's menus, else 1 + that level (user 1, developer 2, admin 3), the same as
+     access.platform_role for that group alone. */
+  function aplatChainLevel(grants, exceptions){
+    const chain=['m_aplat','p_aplat']; let lvl=0;
+    (grants||[]).forEach(g=>{ if(g && chain.indexOf(g.node)>=0){ const v=g.action==='manage'?2:1; if(v>lvl) lvl=v; } });
+    (exceptions||[]).forEach(e=>{ if(!e) return;
+      if(e.type==='exclude'){ if(chain.indexOf(e.node)>=0) lvl=0; }
+      else if(e.type==='manage'){ if(e.node==='p_aplat') lvl=2; }
+      else if(e.node==='p_aplat' && lvl<1) lvl=1; });
+    return lvl;
+  }
+  function aplatStage(menus, grants, exceptions){ return (menus||[]).indexOf('m_aplat')<0 ? 0 : 1+aplatChainLevel(grants, exceptions); }
+  /* 카드의 지금 단계(0 차단 · 1 사용자 · 2 개발자 · 3 관리자) / the card's current stage */
+  function aplatCardStage(){ const c=PG_FLAT.find(x=>x.key==='aplat'), r=c&&c.rows.find(x=>x.node==='p_aplat'); return r?(r.level||0):0; }
+  /* AI Agent 플랫폼 카드 → grants(더티일 때만 쓴다. 저장 필터가 옛 m_aplat · p_aplat grant · 예외를 걷어 내고 여기 결과를 붙인다). 메뉴 m_aplat 은
+     pgMenusFromToggles 가 단계 ≥ 1 일 때 넣는다. 걷어 낸 뒤에는 다른 노드의 grant · 예외가 p_aplat 에 닿지 않으므로(m_aplat 은 최상위 메뉴)
+     개발자 = p_aplat 열람 grant, 관리자 = p_aplat 관리 grant 하나로 정확하고, 차단 · 사용자는 아무것도 내지 않는다(차단 그룹에 남은 부여가
+     다른 그룹이 준 메뉴와 합쳐져 단계를 올리지 않게. 엔진은 메뉴 게이트를 합친 뒤에 건다).
+     AI Agent platform card → grants (used only when dirty; the save filter strips old m_aplat and p_aplat grants and exceptions and appends
+     this). pgMenusFromToggles adds the m_aplat menu for stage 1 and up. Once stripped, nothing else reaches p_aplat (m_aplat is a top-level
+     menu), so developer = one p_aplat view grant and admin = one p_aplat manage grant, while blocked and user emit nothing (a leftover grant
+     in a blocked group could otherwise combine with another group's menu, since the engine gates menus after the union). */
+  function deriveAplatPerms(){
+    const c=PG_FLAT.find(x=>x.key==='aplat'); if(!c) return null;
+    const s=aplatCardStage();
+    return {grants: s>=3 ? [{node:'p_aplat', action:'manage'}] : s===2 ? [{node:'p_aplat', action:'view'}] : [], exceptions:[]};
+  }
+  const isAplatNode = n => { n=String(n||''); return n==='m_aplat'||n==='p_aplat'; };
   /* 도메인별 로드 스냅숏(레벨 시그니처) — 저장 시 "건드린 도메인만 재파생"의 판정 기준(적대적 리뷰 반영).
      무언(no-op) 저장이 도메인 앵커(p_know/p_data/p_auto)·슬롯 manage 등 UI가 표현 못 하는 grants를
      소비·강등하던 결함의 근본 수정 — 트리를 실제로 편집한 도메인만 grants를 재파생 교체한다. */
@@ -9843,7 +9922,7 @@ renderAll();
     return c ? c.rows.map(r=>(r.node||r.name||'')+':'+(r.level||0)).join('|') : '';
   }
   function pgSnapLoaded(){
-    PG_LOADED = { kn: pgCardSig('knowledge'), data: pgCardSig('data'), auto: pgCardSig('automation'), conn: pgCardSig('connectors'), kl: pgCardSig('knlocal'), gw: pgCardSig('groupware') };
+    PG_LOADED = { kn: pgCardSig('knowledge'), data: pgCardSig('data'), auto: pgCardSig('automation'), conn: pgCardSig('connectors'), kl: pgCardSig('knlocal'), gw: pgCardSig('groupware'), ap: pgCardSig('aplat') };   // ap = AI Agent 플랫폼(2026-12-04) / the AI Agent platform
   }
 
   /* ── Step3 사용자 데이터 (데모 mock) ── */
@@ -9901,6 +9980,8 @@ renderAll();
     const out=['m_home','m_chat','m_res']; const prev=prevMenus||[];
     if(prev.indexOf('m_coll')>=0) out.push('m_coll');
     PG_MENUS.forEach(m=>{ if(m.on) out.push(m.node); });
+    // AI Agent 플랫폼(2026-12-04): 카드 단계가 사용자 이상이면 메뉴 m_aplat(불러온 단계 그대로면 종전 메뉴 그대로) / the AI Agent platform card adds m_aplat from the user stage up
+    if(aplatCardStage()>=1) out.push('m_aplat');
     return out;
   }
 
@@ -9926,7 +10007,7 @@ renderAll();
   /* ── Detail screen data/state (demo: representative data common to all groups, only name/description per group) ── */
   const DETAIL_TABS = [
     {label:'전체', key:'all'},{label:'지식 관리', key:'knowledge'},{label:'데이터 분석', key:'data'},{label:'그룹웨어 에이전트', key:'groupware'},   // 그룹웨어 에이전트(2026-12-04) / groupware agent
-    {label:'업무 자동화', key:'automation'},{label:'API', key:'connectors'},{label:'콘텐츠 정책', key:'banned'},
+    {label:'업무 자동화', key:'automation'},{label:'AI Agent 플랫폼', key:'aplat'},{label:'API', key:'connectors'},{label:'콘텐츠 정책', key:'banned'},   // AI Agent 플랫폼(2026-12-04) / AI Agent platform
   ];
   const DETAIL_EXCLUDE = new Set(); // 2026-08-24 실배선 — 업무 자동화도 실제 grants를 표시(종전 캡처 기준 제외 해제)
   // Wired 2026-08-24 — automation now shows real grants too (the capture-era exclusion is lifted)
@@ -9938,6 +10019,7 @@ renderAll();
     pie:'<svg width="22" height="22" viewBox="0 0 24 24" fill="#8B43E6"><path d="M11 3.05A9 9 0 1 0 20.95 13H11z"/><path d="M13 2.05V11h8.95A9.01 9.01 0 0 0 13 2.05z" opacity=".55"/></svg>',
     plug:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4"/><path d="M17 12h4"/><rect x="7" y="7" width="10" height="10" rx="2.5"/></svg>',   /* 커넥터(2026-09-09) / connectors */
     gw:'<svg width="22" height="22" viewBox="0 0 24 24" fill="#16A37A"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2" opacity=".55"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2" opacity=".55"/><rect x="13" y="13" width="7.5" height="7.5" rx="2"/></svg>',   /* 그룹웨어 에이전트(2026-12-04) / groupware agent */
+    aplat:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4450CE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4"/><circle cx="12" cy="3.2" r="1"/><circle cx="9" cy="12.5" r="1.1" fill="#4450CE" stroke="none"/><circle cx="15" cy="12.5" r="1.1" fill="#4450CE" stroke="none"/><path d="M9.5 16h5"/><path d="M2 12v3M22 12v3"/></svg>',   /* AI Agent 플랫폼(2026-12-04, 홈 [AI Agent] 아이콘과 같은 모양) / AI Agent platform (same shape as the home icon) */
     robot:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="8" width="16" height="11" rx="3.4" fill="#E8920B"/><circle cx="9.2" cy="13.4" r="1.7" fill="#fff"/><circle cx="14.8" cy="13.4" r="1.7" fill="#fff"/><path d="M12 4.4v3.4" stroke="#E8920B" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="3.4" r="1.5" fill="#E8920B"/><path d="M2.9 12.6v2.4M21.1 12.6v2.4" stroke="#E8920B" stroke-width="1.8" stroke-linecap="round"/></svg>',
     shield:'<svg width="21" height="21" viewBox="0 0 24 24" fill="#16A34A"><path d="M12 2.2l7.5 2.8v5.6c0 4.6-3.2 7.9-7.5 10.2-4.3-2.3-7.5-5.6-7.5-10.2V5z"/><circle cx="12" cy="10.4" r="1.9" fill="#fff"/><rect x="11.1" y="11.1" width="1.8" height="4" rx=".9" fill="#fff"/></svg>',
     ban:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2.1"><circle cx="12" cy="12" r="8.4"/><line x1="6.1" y1="6.1" x2="17.9" y2="17.9" stroke-linecap="round"/></svg>'
@@ -10196,6 +10278,7 @@ renderAll();
     const klPerms = deriveLocalPerms(editingGroup?editingGroup.grants:null, editingGroup?editingGroup.exceptions:null);   // 지식 관리 · Local 탭 → p_klocal · kl_* grants/예외 (2026-09-29)
     // Knowledge · Local tab → p_klocal and kl_* grants/exceptions (2026-09-29)
     const gwPerms = deriveGwPerms(editingGroup?editingGroup.grants:null, editingGroup?editingGroup.exceptions:null);   // 그룹웨어 에이전트 카드 → p_gw (2026-12-04) / groupware agent card → p_gw
+    const apPerms = deriveAplatPerms();   // AI Agent 플랫폼 카드 → p_aplat(메뉴 m_aplat 은 pgMenusFromToggles, 2026-12-04) / AI Agent platform card → p_aplat (the m_aplat menu comes from pgMenusFromToggles)
     if(editingGroup){
       editingGroup.name = ($id('pgName').value.trim()) || editingGroup.name;
       editingGroup.desc = $id('pgDesc').value.trim() || editingGroup.desc;
@@ -10221,22 +10304,26 @@ renderAll();
       // Knowledge · Local (2026-09-29) has its own dirty check — a Local-only edit must not set dirtyKn, or the Public derivation replaces the p_know anchor.
       const dirtyKl = (!PG_LOADED || pgCardSig('knlocal') !== PG_LOADED.kl) && !!klPerms;
       const dirtyGw = (!PG_LOADED || pgCardSig('groupware') !== PG_LOADED.gw) && !!gwPerms;   // 그룹웨어 에이전트(2026-12-04) / groupware agent
+      // AI Agent 플랫폼(2026-12-04): 단계를 바꿨을 때만 옛 m_aplat · p_aplat grant · 예외를 걷고 새로 낸다(바꾸지 않은 저장은 그대로) / only a changed stage rewrites the platform grants and exceptions
+      const dirtyAp = (!PG_LOADED || pgCardSig('aplat') !== PG_LOADED.ap) && !!apPerms;
       editingGroup.grants = (editingGroup.grants||[]).filter(g=>
           (!dirtyKn || !isKnNode(g.node))
           && (!dirtyData || !isDataNode(g.node))
           && (!dirtyAuto || !isAutoNode(g.node))
           && (!dirtyConn || !isConnNode(g.node))
           && (!dirtyKl || !isKlNode(g.node))
-          && (!dirtyGw || !isGwNode(g.node)))
-        .concat(dirtyKn?knGrants:[]).concat(dirtyData?dataPerms.grants:[]).concat(dirtyAuto?autoGrants:[]).concat(dirtyConn?connPerms.grants:[]).concat(dirtyKl?klPerms.grants:[]).concat(dirtyGw?gwPerms.grants:[]);
+          && (!dirtyGw || !isGwNode(g.node))
+          && (!dirtyAp || !isAplatNode(g.node)))
+        .concat(dirtyKn?knGrants:[]).concat(dirtyData?dataPerms.grants:[]).concat(dirtyAuto?autoGrants:[]).concat(dirtyConn?connPerms.grants:[]).concat(dirtyKl?klPerms.grants:[]).concat(dirtyGw?gwPerms.grants:[]).concat(dirtyAp?apPerms.grants:[]);
       editingGroup.exceptions = (editingGroup.exceptions||[]).filter(e=>
           (!dirtyKn || !isKnNode(e.node))
           && (!dirtyData || !isDataNode(e.node))
           && (!dirtyAuto || !isAutoNode(e.node))
           && (!dirtyConn || !isConnNode(e.node))
           && (!dirtyKl || !isKlNode(e.node))
-          && (!dirtyGw || !isGwNode(e.node)))
-        .concat(dirtyKn?knPerms.exceptions:[]).concat(dirtyData?dataPerms.exceptions:[]).concat(dirtyConn?connPerms.exceptions:[]).concat(dirtyKl?klPerms.exceptions:[]).concat(dirtyGw?gwPerms.exceptions:[]);
+          && (!dirtyGw || !isGwNode(e.node))
+          && (!dirtyAp || !isAplatNode(e.node)))
+        .concat(dirtyKn?knPerms.exceptions:[]).concat(dirtyData?dataPerms.exceptions:[]).concat(dirtyConn?connPerms.exceptions:[]).concat(dirtyKl?klPerms.exceptions:[]).concat(dirtyGw?gwPerms.exceptions:[]).concat(dirtyAp?apPerms.exceptions:[]);
       editingGroup.menus = pgMenusFromToggles(editingGroup.menus);   // 메뉴 접근 토글 → group.menus(실제 마스킹 반영)
       // Menu-access toggles → group.menus (actually drives masking)
       closeModal(); renderGroups();
@@ -10245,7 +10332,7 @@ renderAll();
     } else {
       const name = ($id('pgName').value.trim()) || '새 권한 그룹';
       const desc = ($id('pgDesc').value.trim()) || '권한 그룹';
-      pgGroups().unshift({ id:'g'+(gidSeq++), name, desc, memberIds:selIds, teams:selTeams, menus:pgMenusFromToggles([]), grants:knGrants.concat(dataPerms?dataPerms.grants:[]).concat(autoGrants).concat(connPerms?connPerms.grants:[]).concat(klPerms?klPerms.grants:[]).concat(gwPerms?gwPerms.grants:[]), exceptions:knPerms.exceptions.concat(dataPerms?dataPerms.exceptions:[]).concat(connPerms?connPerms.exceptions:[]).concat(klPerms?klPerms.exceptions:[]).concat(gwPerms?gwPerms.exceptions:[]) });   // 커넥터 grants 포함(2026-09-09), 지식 폴더 예외 포함(2026-09-21), 지식 관리 · Local grants 포함(2026-09-29, 앵커 없음 A=0), 그룹웨어 에이전트 관리자(2026-12-04) / connector grants, knowledge folder exceptions, Knowledge · Local grants (no anchor, A=0) and the groupware agent admin included
+      pgGroups().unshift({ id:'g'+(gidSeq++), name, desc, memberIds:selIds, teams:selTeams, menus:pgMenusFromToggles([]), grants:knGrants.concat(dataPerms?dataPerms.grants:[]).concat(autoGrants).concat(connPerms?connPerms.grants:[]).concat(klPerms?klPerms.grants:[]).concat(gwPerms?gwPerms.grants:[]).concat(apPerms?apPerms.grants:[]), exceptions:knPerms.exceptions.concat(dataPerms?dataPerms.exceptions:[]).concat(connPerms?connPerms.exceptions:[]).concat(klPerms?klPerms.exceptions:[]).concat(gwPerms?gwPerms.exceptions:[]).concat(apPerms?apPerms.exceptions:[]) });   // 커넥터 grants 포함(2026-09-09), 지식 폴더 예외 포함(2026-09-21), 지식 관리 · Local grants 포함(2026-09-29, 앵커 없음 A=0), 그룹웨어 에이전트 관리자(2026-12-04), AI Agent 플랫폼 단계(2026-12-04, 메뉴는 pgMenusFromToggles) / connector grants, knowledge folder exceptions, Knowledge · Local grants (no anchor, A=0), the groupware agent admin and the AI Agent platform stage (the menu via pgMenusFromToggles) included
       pgGroupQ=''; pgPage=1; const gs=document.getElementById('pgGroupSearch'); if(gs) gs.value='';
       renderGroups();
       closeModal();

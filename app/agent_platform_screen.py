@@ -1,7 +1,7 @@
 """AI Agent 플랫폼 데모 · 화면 코딩 에이전트(2026-12-03 사용자 지시: "프롬프트로 화면 수정 부분과 화면 미리보기를 코딩 에이전트로 대체").
 
 /agent-platform 목업(참고 플랫폼을 우리 디자인으로 다시 그린 데모)의 '4 화면' 칸에서 쓴다. 우리 앱의 다른 기능과 섞지 않는다:
-DB · 권한 · 채팅 저장소를 건드리지 않고, 화면 파일은 브라우저가 들고 있다가 요청마다 보낸다(서버는 상태가 없다).
+DB · 채팅 저장소에 쓰지 않고(권한은 역할 확인에 읽기만, 2026-12-04), 화면 파일은 브라우저가 들고 있다가 요청마다 보낸다(서버는 상태가 없다).
 
 흐름(Codex · Claude Code 와 같은 도구 반복):
   모델이 read_file 로 파일을 읽고 → edit_file(찾아 바꾸기) · write_file 로 screen.html 을 고치고 → finish 로 끝낸다.
@@ -9,13 +9,24 @@ DB · 권한 · 채팅 저장소를 건드리지 않고, 화면 파일은 브라
   (격리된 iframe 에서 돌려 오류가 나면 그 오류를 붙여 한 번 더 부른다).
 고칠 수 있는 파일은 screen.html 하나이고, agent.json(에이전트 정의 · 예시 결과) · guide.md(실행 규약 · 디자인 부품)는 읽기만 한다.
 
+접근 역할(2026-12-04 사용자 결정): 플랫폼 안의 [보기 역할] 전환을 없애고 우리 앱 관리 센터 › 접근 권한 설정의 'AI Agent 플랫폼' 카드
+(차단 / 사용자 / 개발자 / 관리자 = 메뉴 m_aplat · 축 p_aplat)가 역할을 정한다. GET /api/agent-platform/role 이 보기 사용자 번호를
+역할(none · runner · developer · admin · operator, access.platform_role)로 바꿔 주고, 화면 코딩 에이전트는 개발자 이상만 부를 수 있다
+(acting_user_id 가 빈 값 · 숫자 아님 = 슈퍼관리자 = 플랫폼 운영자, 종전 호출 그대로).
+
 The AI Agent platform demo's screen coding agent (user request 2026-12-03: replace the prompt-based screen edit and preview with a
-coding agent). Used by section 4 of the /agent-platform mock-up and kept apart from the rest of the app: no DB, permissions or chat
-store; the browser holds the screen file and sends it with each request, so the server is stateless.
+coding agent). Used by section 4 of the /agent-platform mock-up and kept apart from the rest of the app: it writes no DB or chat store
+(permissions are only read for the role check, 2026-12-04); the browser holds the screen file and sends it with each request, so the
+server is stateless.
 Flow (the Codex / Claude Code tool loop): the model reads files, edits screen.html (find-and-replace or a full write) and calls
 finish. Each tool emits a step event and the end emits done (the new screen.html and a summary). Running the preview and feeding
 errors back is the screen's job (it runs the file in an isolated iframe and calls again once with the errors).
 Only screen.html is writable; agent.json (agent definition, sample result) and guide.md (runtime contract, design parts) are read-only.
+Access roles (user decision 2026-12-04): the platform's own view-as switch is gone; the 'AI Agent platform' card in our Admin Center ›
+access settings (blocked / user / developer / admin = the m_aplat menu and the p_aplat axis) sets the role. GET /api/agent-platform/role
+turns the view-as user number into a role (none, runner, developer, admin, operator; access.platform_role), and only developers and up
+may call the screen coding agent (an empty or non-numeric acting_user_id = the super admin = the platform operator, so earlier calls
+keep working).
 """
 
 from __future__ import annotations
@@ -32,10 +43,42 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app import llm
+from app import access, llm
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# 접근 역할(2026-12-04): 화면 코딩 에이전트를 부를 수 있는 역할 / the roles that may call the screen coding agent
+BUILD_ROLES = ("developer", "admin", "operator")
+NO_SCREEN_AGENT = "화면 코딩 에이전트는 AI Agent 플랫폼의 개발자와 관리자만 쓸 수 있습니다. 관리 센터 › 접근 권한 설정에서 받을 수 있습니다."
+BAD_ACTOR = "acting_user_id 는 글이나 숫자여야 합니다."
+
+
+def _actor(value: Any) -> str | None:
+    """요청에 실린 보기 사용자 번호를 글로(None · 빈 값 = 슈퍼관리자). 글 · 정수가 아니면 None(잘못된 요청)
+    the view-as user number from a request as text (None or empty = the super admin); None when it is neither text nor an integer"""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, str):
+        return value.strip()
+    return None
+
+
+def role_of(acting_user_id: str) -> str:
+    """보기 사용자 번호 → AI Agent 플랫폼 역할. 빈 값 · 숫자 아님 = 슈퍼관리자 = operator, 조회 실패 = none(access.resolve_eff 의 대체 표)
+    the view-as user number → the platform role; empty or non-numeric = the super admin = operator, a failed lookup = none"""
+    return access.platform_role(access.resolve_eff(acting_user_id or ""))
+
+
+@router.get("/api/agent-platform/role")
+def platform_role(acting_user_id: str = "") -> dict:
+    """플랫폼이 시작할 때 부른다: {"role": none | runner | developer | admin | operator}. none 이면 플랫폼은 안내 하나만 보인다.
+    Called when the platform starts: {"role": ...}; with none the platform shows a single notice."""
+    return {"role": role_of(acting_user_id)}
 
 SCREEN = "screen.html"
 AGENT_FILE = "agent.json"
@@ -279,6 +322,7 @@ class TurnIn(BaseModel):
     agent: Any = None
     history: Any = None
     errors: Any = None
+    acting_user_id: Any = ""   # 보기 사용자 번호(2026-12-04, 빈 값 = 슈퍼관리자) / the view-as user number (empty = the super admin)
 
 
 def _clean(body: TurnIn) -> tuple[str, str, str, list[dict], list[str]]:
@@ -306,7 +350,14 @@ def _clean(body: TurnIn) -> tuple[str, str, str, list[dict], list[str]]:
 def screen_agent(body: TurnIn, request: Request) -> StreamingResponse:
     """한 턴을 이벤트 스트림으로: thinking(라운드) · say(모델 설명) · step(도구 결과) · done 또는 error.
     화면이 끊으면 다음 라운드 · 도구 앞에서 멈춘다(이미 시작한 모델 호출은 끝까지 간다).
-    One turn as an event stream: thinking, say, step, done or error. A dropped stream stops the turn before its next round or tool."""
+    One turn as an event stream: thinking, say, step, done or error. A dropped stream stops the turn before its next round or tool.
+    개발자 이상만(2026-12-04): 실행 사용자 · 정하지 않은 사람은 403, 모델을 부르기 전에 막는다 / developers and up only: runners and
+    people without a level get 403 before any model call."""
+    actor = _actor(body.acting_user_id)
+    if actor is None:
+        raise HTTPException(422, BAD_ACTOR)
+    if role_of(actor) not in BUILD_ROLES:
+        raise HTTPException(403, NO_SCREEN_AGENT)
     message, screen, agent_json, history, errors = _clean(body)
     events: queue.Queue = queue.Queue()
     stop = threading.Event()

@@ -44,6 +44,8 @@ async function open(t, url, opts) {
     if (p === '/static/adapter.js') return route.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', body: read('static/adapter.js') });
     if (p === '/agent-platform') return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: read('frontend/ai365-agent-platform.html') });
     if (p === '/api/access/bootstrap') return json({ pvtree: [], groups: [], members: [], teams: [] });
+    // 역할(2026-12-04): 보기 사용자 번호 없음 = 슈퍼관리자 = 플랫폼 운영자 / the role: no view-as number = the super admin = the platform operator
+    if (p === '/api/agent-platform/role') return json({ role: (opts.roles || {})[u.searchParams.get('acting_user_id') || ''] || 'operator' });
     if (p === '/api/boards/notifications') return json({ unread: 0, notifications: [] });
     return p.startsWith('/api/') ? json({ detail: 'stub' }, 404) : route.abort();
   });
@@ -86,8 +88,8 @@ const active = page => page.$$eval('main.main > .view.active', vs => vs.map(v =>
 test('홈에서 보내면 #chat/<id> 대화 화면(머리줄 · 스레드 · 아래 고정 입력창), 홈엔 스레드가 없고, 두 번째 메시지는 같은 대화에 이어진다 / sending from the home opens the chat screen at #chat/<id>; the home keeps no thread and a second message continues the same conversation', async t => {
   const page = await open(t, '/agent-platform');
   await page.waitForSelector('.home #q');
-  // 단독으로 열면 자체 머리줄(경로 · 보기 역할)이 그대로 / standalone keeps its own top bar
-  assert.deepEqual(await page.evaluate(() => [document.documentElement.classList.contains('embed'), getComputedStyle(document.querySelector('.top')).display, document.getElementById('crumbs').textContent, !!document.getElementById('viewAsNav')]),
+  // 단독으로 열면 자체 머리줄(경로)이 그대로, 보기 역할 칸은 없다(2026-12-04 역할은 Ai365 가 정한다) / standalone keeps its own top bar; no role select (Ai365 sets the role)
+  assert.deepEqual(await page.evaluate(() => [document.documentElement.classList.contains('embed'), getComputedStyle(document.querySelector('.top')).display, document.getElementById('crumbs').textContent, !!document.querySelector('#viewAs,#viewAsNav,[data-chg="viewas"]')]),
     [false, 'flex', '홈', false]);
   assert.equal(await page.$('.thread'), null);                                                         // 홈엔 스레드 없음 / no thread on the home
   await page.fill('#q', '현시점 재고 보여 주세요');
@@ -190,7 +192,7 @@ test('에이전트로 넘기면 실행 화면(from=<대화>)에 [대화로 돌�
   assert.equal(await page.$('.back-chat'), null);
 });
 
-test('앱 안: ?embed=1 · 사이드바 접기 · 자체 머리줄 숨김 · 보기 역할은 메뉴 맨 아래 · 플랫폼 경로가 앱 머리줄 하나로 합쳐지고 누르면 그 화면으로 / embedded: ?embed=1, sidebar collapsed, own top bar hidden, role select at the nav bottom, and the platform trail drawn in the app header (a click navigates the frame)', async t => {
+test('앱 안: ?embed=1 · 사이드바 접기 · 자체 머리줄 숨김 · 메뉴 맨 아래는 내 역할(읽기 전용) · 플랫폼 경로가 앱 머리줄 하나로 합쳐지고 누르면 그 화면으로 / embedded: ?embed=1, sidebar collapsed, own top bar hidden, my role (read-only) at the nav bottom, and the platform trail drawn in the app header (a click navigates the frame)', async t => {
   const page = await open(t, '/');
   await page.waitForSelector('#viewHome.active .quick-action[data-qa="agentplat"]');
   assert.equal(await collapsed(page), false);
@@ -199,8 +201,9 @@ test('앱 안: ?embed=1 · 사이드바 접기 · 자체 머리줄 숨김 · 보
   const fr = await fh.contentFrame();
   await fr.waitForSelector('#q');
   assert.deepEqual([await active(page), await collapsed(page), await fh.getAttribute('src')], [['viewAgentPlat'], true, '/agent-platform?embed=1']);
-  assert.deepEqual(await fr.evaluate(() => [document.documentElement.classList.contains('embed'), getComputedStyle(document.querySelector('.top')).display, !!document.querySelector('#inav #viewAsNav'), getComputedStyle(document.getElementById('inav')).display]),
-    [true, 'none', true, 'flex']);
+  assert.deepEqual(await fr.evaluate(() => [document.documentElement.classList.contains('embed'), getComputedStyle(document.querySelector('.top')).display, !!document.querySelector('#viewAs,#viewAsNav,[data-chg="viewas"]'), getComputedStyle(document.getElementById('inav')).display,
+    document.querySelector('#inav .inav-foot').textContent]),
+    [true, 'none', false, 'flex', '내 역할 · 플랫폼 운영자역할은 Ai365 관리 센터 › 접근 권한 설정에서 정합니다.']);   // 슈퍼관리자 = 플랫폼 운영자(숨긴 메뉴 없음) / the super admin is the platform operator (nothing hidden)
   await until(async () => JSON.stringify(await crumbs(page)) === JSON.stringify([['cur', 'AI Agent', '']]), 'home trail');
   // 머리줄 모양 = 앱 Breadcrumb(60 · 14/20 · #3E424B · 첫 ‹ 20) / the header looks like the app Breadcrumb
   assert.deepEqual(await page.evaluate(() => {
@@ -229,11 +232,11 @@ test('앱 안: ?embed=1 · 사이드바 접기 · 자체 머리줄 숨김 · 보
   await fr.evaluate(() => { location.hash = '#dev/ship-check?sec=publish'; });
   await fr.waitForSelector('#sec-publish');
   assert.deepEqual([await page.evaluate(() => document.scrollingElement.scrollTop), (await fr.$eval('#scroll', e => e.scrollTop)) > 0], [0, true]);
-  // 보기 역할(메뉴 맨 아래) 바꾸기 → 메뉴가 줄고 안내 문구는 메뉴 아래를 가리킨다 / switching the role at the nav bottom trims the nav; the notice points at it
-  await fr.selectOption('#viewAsNav', 'u1');
-  await until(async () => (await fr.$eval('#viewAsNav', s => s.value)) === 'u1' && !(await fr.$('#inav [data-to="#users"]')), 'role u1');
+  // 역할 전환은 플랫폼에 없다: 수준은 관리 센터가 정하고(→ test_agent_platform_access_ui.cjs) 슈퍼관리자는 관리 화면까지 본다
+  // no role switch inside the platform: the Admin Center sets the level (see test_agent_platform_access_ui.cjs) and the super admin sees the admin pages
   await fr.evaluate(() => { location.hash = '#users'; });
-  await until(async () => /오른쪽 메뉴 맨 아래 \[보기 역할\]에서 바꿔 보세요\./.test(await fr.$eval('#page', e => e.textContent)), 'no-access notice');
+  await until(async () => (await fr.$eval('#page h1', e => e.textContent)) === '사용자 및 권한 관리', 'users page');
+  assert.doesNotMatch(await fr.$eval('#page', e => e.textContent), /보기 역할/);
 });
 
 test('머리줄은 그 iframe 이 보낸 경로만 듣고(이름표는 글로), 플랫폼은 부모가 보낸 \'#\' 주소만 따른다 / the header only listens to its own frame (labels as text) and the platform only follows # hashes from its parent', async t => {

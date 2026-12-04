@@ -521,6 +521,43 @@ def resolve_eff(acting_user_id: str) -> dict | None:
                 "read": {"p_know": False, "p_data": False, "p_auto": False, "p_gw": False}}
 
 
+# AI Agent 플랫폼 접근 수준(2026-12-04): 메뉴 m_aplat + 그 아래 잎 없는 축 p_aplat(catalog.build_pv_tree).
+# The AI Agent platform access level (2026-12-04): the m_aplat menu plus the leafless p_aplat axis under it (catalog.build_pv_tree).
+PLATFORM_MENU = "m_aplat"
+PLATFORM_NODE = "p_aplat"
+
+
+def platform_role(eff: dict | None) -> str:
+    """실효 권한 → AI Agent 플랫폼 역할(2026-12-04 사용자 결정, 관리 센터 › 접근 권한 설정의 'AI Agent 플랫폼' 카드).
+
+    eff None(슈퍼관리자: acting_user_id 가 빈 값 · 숫자 아님) = "operator"(플랫폼 운영자, 전체). 메뉴 m_aplat 이 없으면 "none"
+    (못 들어감: 정하지 않은 사람, resolve_eff 조회 실패의 대체 표도 여기). 메뉴가 있으면 p_aplat 실효 레벨로 2 = "admin"(고객사 관리자),
+    1 = "developer"(에이전트 개발자), 그 밖 = "runner"(실행 사용자). 여러 그룹은 엔진이 이미 합쳤다(메뉴 · 레벨 모두 합집합 최대, 메뉴
+    게이트로 m_aplat 이 없으면 p_aplat 부여도 무효). nodes 는 effective 의 {id: lvl} 과 effective_full 의 {id: {lvl, src}} 를 모두 받는다.
+    """
+    # Effective permissions → the AI Agent platform role (user decision 2026-12-04; the 'AI Agent platform' card in Admin Center ›
+    # access settings). eff None (the super admin: an empty or non-numeric acting_user_id) = "operator" (everything). No m_aplat menu =
+    # "none" (no entry: nobody set, and resolve_eff's failure map lands here too). With the menu, the p_aplat level decides: 2 = "admin",
+    # 1 = "developer", otherwise "runner". The engine already merged the groups (menus and levels are unions; the menu gate voids p_aplat
+    # grants without m_aplat). nodes may be effective's {id: lvl} or effective_full's {id: {lvl, src}}.
+    if eff is None:
+        return "operator"
+    if not (eff.get("menus") or {}).get(PLATFORM_MENU):
+        return "none"
+    raw = (eff.get("nodes") or {}).get(PLATFORM_NODE, 0)
+    if isinstance(raw, dict):
+        raw = raw.get("lvl", 0)
+    try:
+        lvl = int(raw or 0)
+    except (TypeError, ValueError):
+        lvl = 0
+    if lvl >= 2:
+        return "admin"
+    if lvl >= 1:
+        return "developer"
+    return "runner"
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # DB — data/ai365.db 공유. 엔티티별 1행 + JSON payload.
 # DB — shares data/ai365.db. 1 row per entity + JSON payload.

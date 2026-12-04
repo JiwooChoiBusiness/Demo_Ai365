@@ -51,7 +51,7 @@ def with_source(**source):
 
 SIZES = {k: hw.size_of(k) for k in hw.BUILTIN_KEYS}
 # 지금 홈과 같은 기본 배치를 격자 차례(y · x)로(2026-12-04 근태 · 게시판을 빼고 전자결재를 조직도 아래로) / the default layout in grid order (y, x)
-DEFAULT_ROWS = ["wx 0 0 1 1", "ask 1 0 1 1", "org 2 0 1 2", "cal 0 1 1 2", "sc 1 1 1 1", "coll 1 2 1 1", "eap 2 2 1 2", "tok 0 3 1 1"]
+DEFAULT_ROWS = ["wx 0 0 1 1", "ask 1 0 1 1", "org 2 0 1 2", "cal 0 1 1 2", "sc 1 1 1 1", "coll 1 2 1 2", "eap 2 2 1 2", "tok 0 3 1 1"]
 # 2026-12-04 까지의 기본 배치(위젯 10개 — 근태관리 att · 그룹웨어 게시판 gwb 포함) / the default layout up to 2026-12-04 (ten widgets with att and gwb)
 OLD_ITEMS = ["wx 0 0 1 1", "cal 0 1 1 2", "tok 0 3 1 1", "ask 1 0 1 1", "sc 1 1 1 1", "coll 1 2 1 1", "att 1 3 1 1", "org 2 0 1 2", "gwb 2 2 1 2",
              "eap 2 4 1 2"]
@@ -145,7 +145,7 @@ class LayoutTests(unittest.TestCase):
         # 위젯 크기 = (처음 가로, 처음 세로, 최소 가로, 최대 가로, 최소 세로, 최대 세로) — 사용자 결정 표 / the agreed size table
         self.assertEqual({k: tuple(hw.size_of(k).values()) for k in hw.BUILTIN_KEYS}, {
             "wx": (1, 1, 1, 2, 1, 1), "cal": (1, 2, 1, 2, 2, 3), "tok": (1, 1, 1, 2, 1, 1), "ask": (1, 1, 1, 3, 1, 1), "sc": (1, 1, 1, 3, 1, 2),
-            "coll": (1, 1, 1, 2, 1, 3), "org": (1, 2, 1, 3, 2, 3), "eap": (1, 2, 1, 2, 1, 3)})
+            "coll": (1, 2, 1, 2, 1, 3), "org": (1, 2, 1, 3, 2, 3), "eap": (1, 2, 1, 2, 1, 3)})
         self.assertEqual(list(hw.size_of("wx")), ["w", "h", "min_w", "max_w", "min_h", "max_h"])
         # 만든 위젯: 가로 1~3 · 세로 1~3, 차트가 있으면 1 × 2 로 시작 / made widgets: 1..3 by 1..3, starting 1 × 2 with a chart
         for model, h in (({"chart": {"type": "bar"}}, 2), ({"chart": {"type": "kpi"}}, 1), ({"chart": None}, 1), (None, 1), ("x", 1)):
@@ -155,11 +155,11 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(rows_of(d), DEFAULT_ROWS)
         for i in d["items"]:   # 처음 배치는 위젯마다 처음 크기 / every default item has its default size
             self.assertEqual((i["w"], i["h"]), (hw.size_of(i["widget_key"])["w"], hw.size_of(i["widget_key"])["h"]))
-        # 열마다 빈칸 없이 위에서부터 쌓인다: 왼쪽 4칸 · 가운데 3칸 · 오른쪽 4칸(2026-12-04) / every column stacks from the top with no gaps: rows 4, 3 and 4
+        # 열마다 빈칸 없이 위에서부터 쌓인다: 왼쪽 · 가운데 · 오른쪽 모두 4칸(2026-12-04 컬렉션 세로 2칸) / every column stacks from the top with no gaps and ends at row 4
         for x in range(3):
             spans = sorted((i["y"], i["y"] + i["h"]) for i in d["items"] if i["x"] == x)
             self.assertEqual([a for a, _ in spans], [0] + [b for _, b in spans[:-1]], x)
-        self.assertEqual({x: max(i["y"] + i["h"] for i in d["items"] if i["x"] == x) for x in range(3)}, {0: 4, 1: 3, 2: 4})
+        self.assertEqual({x: max(i["y"] + i["h"] for i in d["items"] if i["x"] == x) for x in range(3)}, {0: 4, 1: 4, 2: 4})
         self.assertEqual(hw.DEFAULT_COLUMNS, tuple(tuple(i["widget_key"] for i in d["items"] if i["x"] == x) for x in range(3)))
         self.assertEqual(hw.normalize_config(d, SIZES, strict=True), d)   # 기본 배치는 저장 검사도 통과하고 그대로 / passes the save check unchanged
 
@@ -191,8 +191,8 @@ class LayoutTests(unittest.TestCase):
         # 1~3단계에 저장된 세 열(열 i → x = i, 가로는 최소, 세로는 처음 크기로 쌓는다) / phase 1-3 columns: column i stacks at x = i
         out = hw.normalize_config(cfg(["tok", "wx", "cal"], ["ask", "coll", "sc"], ["eap", "org"], layout="1:2:1"), SIZES)
         self.assertEqual(out["layout_type"], "1:2:1")
-        self.assertEqual(rows_of(out), ["tok 0 0 1 1", "ask 1 0 1 1", "eap 2 0 1 2", "wx 0 1 1 1", "coll 1 1 1 1", "cal 0 2 1 2", "sc 1 2 1 1",
-                                        "org 2 2 1 2"])
+        self.assertEqual(rows_of(out), ["tok 0 0 1 1", "ask 1 0 1 1", "eap 2 0 1 2", "wx 0 1 1 1", "coll 1 1 1 2", "cal 0 2 1 2", "org 2 2 1 2",
+                                        "sc 1 3 1 1"])
         # 열 번호 · 순서 · 모르는 키 · 두 번째 키도 종전처럼 고친다 / indexes, order, unknown and repeated keys are repaired as before
         sizes = {**SIZES, "cw_aaaa0001": hw.size_of("cw_aaaa0001", {"chart": {"type": "bar"}})}
         raw = {"layout_type": "2:3:3", "columns": [
@@ -207,14 +207,14 @@ class LayoutTests(unittest.TestCase):
             "junk",
         ]}
         self.assertEqual(rows_of(hw.normalize_config(raw, sizes)),
-                         ["cal 0 0 1 2", "ask 1 0 1 1", "cw_aaaa0001 2 0 1 2", "sc 1 1 1 1", "wx 0 2 1 1", "coll 1 2 1 1"])
+                         ["cal 0 0 1 2", "ask 1 0 1 1", "cw_aaaa0001 2 0 1 2", "sc 1 1 1 1", "wx 0 2 1 1", "coll 1 2 1 2"])
         # sort_order 가 없거나 숫자가 아니면 맨 뒤(원래 순서) / a missing or non-numeric sort_order goes last in the original order
         odd = {"layout_type": "1:2:1", "columns": [{"column_index": 0, "widgets": [
             {"widget_key": "wx", "sort_order": None}, {"widget_key": "cal", "sort_order": "1"},
             {"widget_key": "tok", "sort_order": float("nan")}, {"widget_key": "ask", "sort_order": 1},
             {"widget_key": "sc", "sort_order": 0.5}, {"widget_key": "coll", "sort_order": True}, {"widget_key": "eap"}]}]}
         self.assertEqual(rows_of(hw.normalize_config(odd, SIZES)),
-                         ["sc 0 0 1 1", "ask 0 1 1 1", "wx 0 2 1 1", "cal 0 3 1 2", "tok 0 5 1 1", "coll 0 6 1 1", "eap 0 7 1 2"])
+                         ["sc 0 0 1 1", "ask 0 1 1 1", "wx 0 2 1 1", "cal 0 3 1 2", "tok 0 5 1 1", "coll 0 6 1 2", "eap 0 8 1 2"])
 
     def test_lenient_read_of_garbage_keeps_only_the_weather(self):
         for raw in (None, "1:1:1", {"layout_type": 3, "columns": "wx"}, {"columns": {"0": ["wx"]}}, {"items": "x"},
@@ -509,8 +509,12 @@ class StoreTests(unittest.TestCase):
             self.assertEqual([w["key"] for w in d["widgets"]], list(hw.BUILTIN_KEYS), owner)   # 위젯 목록에도 없다 / not listed either
         self.assertEqual(rows_of(hw.get_dashboard("10")["config"]), ["wx 0 0 1 1", "sc 1 0 1 1", "org 2 0 1 2", "cal 0 1 1 2", "tok 2 2 1 1"])
         # 저장할 때도 오류 없이 조용히 빠지고, known 은 지금 목록 / a save drops them quietly too, and known is today's list
+        # 2026-12-04 이후 저장은 보낸 크기 그대로(컬렉션 세로 1칸이 남고, 다시 읽어도 지금 기본 배치로 바뀌지 않는다)
+        # a save from 2026-12-04 on keeps the sizes as sent (the collections stay one row tall, and reading back does not turn it into today's default)
         saved = hw.save_dashboard("7", grid(*OLD_ITEMS))
-        self.assertEqual(rows_of(saved), DEFAULT_ROWS)
+        old_rows = [r.replace("coll 1 2 1 2", "coll 1 2 1 1") for r in DEFAULT_ROWS]
+        self.assertEqual(rows_of(saved), old_rows)
+        self.assertEqual(rows_of(hw.get_dashboard("7")["config"]), old_rows)
         with db._conn() as conn:
             row = conn.execute("SELECT columns FROM home_dash_config WHERE owner = '7'").fetchone()
         self.assertEqual(json.loads(row["columns"])["known"], list(hw.BUILTIN_KEYS))
@@ -740,7 +744,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((r.status_code, rows_of(r.json())), (200, ["wx 0 0 1 1", "ask 1 0 1 1", "org 2 0 1 2", "eap 0 1 1 2", "cal 1 1 1 2"]))
         # 없앤 기본 위젯(2026-12-04 att · gwb)이 든 저장 요청도 200, 그 위젯만 빠진다 / a save holding the removed built-ins is a 200 without them
         r = await self.req("PUT", "/api/home/dashboard", json={"acting_user_id": "7", **grid(*OLD_ITEMS)})
-        self.assertEqual((r.status_code, rows_of(r.json())), (200, DEFAULT_ROWS))
+        self.assertEqual((r.status_code, rows_of(r.json())), (200, [x.replace("coll 1 2 1 2", "coll 1 2 1 1") for x in DEFAULT_ROWS]))
         r = await self.req("GET", "/api/home/dashboard")   # 신원 없음 = 데모 기본 사용자, 따로 / no identity: separate default user
         self.assertFalse(r.json()["config"]["saved"])
 
