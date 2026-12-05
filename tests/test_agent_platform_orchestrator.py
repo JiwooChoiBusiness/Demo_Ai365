@@ -52,12 +52,17 @@ class Always:
 
 
 class Router:
-    """모델 호출을 시스템 프롬프트로 가려 각자의 대본으로 돌려준다(중첩 호출이 동시에 돌아 전역 순서가 섞이기 때문)
-    routes each model call by its system prompt to its own script (nested calls run at the same time, so a global order mixes)"""
+    """모델 호출을 시스템 프롬프트로 가려 각자의 대본으로 돌려준다(중첩 호출이 동시에 돌아 전역 순서가 섞이기 때문).
+    오케스트레이터의 lite 시도(흘려 받기)도 같은 대본을 쓰고, lite= 를 주면 lite 시도만 따로 그 대본을 쓴다. 대본이 없는 오케스트레이터
+    호출은 시험을 깨뜨린다(바로 부르기에는 고르기 LLM 이 없어야 한다).
+    routes each model call by its system prompt to its own script (nested calls run at the same time, so a global order mixes); the
+    orchestrator's lite attempts (streamed) use the same script unless lite= gives them their own; an orchestrator call with no
+    script left fails the test (direct calls must make no routing call)"""
 
-    def __init__(self, orch_script, **agents):
+    def __init__(self, orch_script, lite=None, **agents):
         self.lock = threading.Lock()
         self.scripts = {ORCH: list(orch_script), **{name: list(rounds) for name, rounds in agents.items()}}
+        self.lite = None if lite is None else list(lite)
         self.seen = {name: [] for name in self.scripts}
 
     def who(self, system):
@@ -68,19 +73,45 @@ class Router:
                 return name
         raise AssertionError("대본에 없는 호출 / a call with no script")
 
-    def __call__(self, msgs, system=None, tools=None, tier="main", models=None):
+    def take(self, msgs, system, tools, models, thinking, via):
         who = self.who(system or "")
         with self.lock:
-            self.seen[who].append({"msgs": copy.deepcopy(msgs), "system": system, "tools": tools, "models": models})
-            script = self.scripts[who]
+            self.seen[who].append({"msgs": copy.deepcopy(msgs), "system": system, "tools": tools, "models": models,
+                                   "thinking": thinking, "via": via})
+            script = self.lite if (who == ORCH and self.lite is not None and models == [orch.LITE]) else self.scripts[who]
+            if not script:
+                raise AssertionError(f"{who} 대본이 비었습니다 / no script left for {who}")
             step = script[0] if isinstance(script[0], Always) else script.pop(0)
         if isinstance(step, Always):
             step = step.reply
         return step(msgs) if callable(step) else step
 
+    def __call__(self, msgs, system=None, tools=None, tier="main", models=None, thinking=None):
+        return self.take(msgs, system, tools, models, thinking, "calls")
+
+    def stream(self, msgs, system=None, tier="main", models=None, thinking=None, tools=None, calls=None):
+        reply = self.take(msgs, system, tools, models, thinking, "stream")   # 첫 조각 전에 정해진다(진짜처럼) / decided up front
+
+        def pieces():
+            if calls is not None:
+                calls.extend(reply.get("calls") or [])
+            text = reply.get("text") or ""
+            for i in range(0, len(text), 8):
+                yield text[i:i + 8]
+        return pieces()
+
 
 def boom(*a, **k):
     raise AssertionError("이 경우에는 모델을 부르면 안 됩니다 / no model call here")
+
+
+def fake_llm(router):
+    """generate_calls 와 stream 을 함께 바꾼다(실제 호출이 새지 않게), lite 쉼도 지운다 / patch both entry points and clear the lite rest"""
+    stack = ExitStack()
+    orch._LITE["rest_until"] = 0.0
+    stack.enter_context(patch.object(rt.llm, "generate_calls", router))
+    stack.enter_context(patch.object(rt.llm, "stream", router.stream if hasattr(router, "stream") else router))
+    return stack
 
 
 def plan(**over):
@@ -91,9 +122,14 @@ def plan(**over):
 
 def run(router, cancel=None, **over):
     events = []
-    with patch.object(rt.llm, "generate_calls", router):
+    with fake_llm(router):
         out = orch.run_orchestration(plan(**over), lambda k, d: events.append((k, d)), **({"cancel": cancel} if cancel else {}))
     return out, events
+
+
+def kinds(events):
+    """이벤트 이름 차례(step_time 은 빼고) / event names in order, step_time left out"""
+    return [k for k, _ in events if k != "step_time"]
 
 
 def of(events, kind):
@@ -118,24 +154,32 @@ class OrchestrationTests(unittest.TestCase):
                    **{"출하 준비 점검": [{"calls": [call("order_read", orderId="WEB-1203-005")], "text": ""},
                                      {"calls": [], "text": "시험용 예시 응답 기준으로 다온전자의 2개 품목 주문입니다."}]})
         out, events = run(r)
-        self.assertEqual([k for k, _ in events], ["thinking", "agent_call"] + ["agent_event"] * 5 + ["agent_result", "thinking", "say"])
+        self.assertEqual(kinds(events), ["thinking", "agent_call"] + ["agent_event"] * 5 + ["agent_result", "thinking", "say"])
         self.assertEqual(of(events, "agent_call"), [{"call_id": "a1", "agent_id": "ship-check", "name": "출하 준비 점검", "request": req,
                                                     "parallel": 1, "batch_size": 1}])
         self.assertEqual(nested(events, "a1"), ["thinking", "tool_call", "tool_result", "thinking", "say"])
         inner = [d["data"] for d in of(events, "agent_event")]
         self.assertEqual((inner[1]["code"], inner[1]["state"]), ("order.read", "run"))   # 중첩 이벤트 그대로 / nested events as is
-        self.assertEqual(of(events, "agent_result"), [{"call_id": "a1", "agent_id": "ship-check", "ok": True,
-                                                      "answer": "시험용 예시 응답 기준으로 다온전자의 2개 품목 주문입니다.", "pending": []}])
-        self.assertEqual({k: out[k] for k in ("stopped", "rounds", "agent_calls", "model")},
-                         {"stopped": "end", "rounds": 2, "agent_calls": 1, "model": rt.MODELS[0]})
+        result = of(events, "agent_result")[0]
+        self.assertEqual({k: result[k] for k in ("call_id", "agent_id", "ok", "answer", "pending")},
+                         {"call_id": "a1", "agent_id": "ship-check", "ok": True,
+                          "answer": "시험용 예시 응답 기준으로 다온전자의 2개 품목 주문입니다.", "pending": []})
+        self.assertIsInstance(result["ms"], int)
+        self.assertEqual({k: out[k] for k in ("stopped", "rounds", "agent_calls", "model", "direct")},
+                         {"stopped": "end", "rounds": 2, "agent_calls": 1, "model": orch.FLASH[0], "direct": False})
         self.assertEqual(of(events, "say")[-1], {"text": out["answer"], "final": True})
-        # 오케스트레이터 도구 = 에이전트마다 ask_<이름>(request) / one ask_<name>(request) per agent
+        # 오케스트레이터 도구 = 에이전트마다 ask_<이름>(request), 고르기는 3.5-flash 체인 · 생각 낮게(2026-12-05 사용자 결정)
+        # one ask_<name>(request) per agent; routing runs on the 3.5-flash chain with low thinking (user decision 2026-12-05)
         tools = r.seen[ORCH][0]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["ask_ship_check", "ask_bank_recon"])
+        self.assertEqual([t["name"] for t in tools], ["ask_ship_check", "ask_bank_recon", "finish"])   # finish 는 첫 라운드부터
         self.assertEqual(tools[0]["parameters"]["required"], ["request"])
-        self.assertIn("출하 준비 점검 · 웹 주문 번호를 받아", tools[0]["description"])
-        self.assertIn("판매 주문 등록 (쓰기)", tools[0]["description"])
-        self.assertEqual(r.seen[ORCH][0]["models"], rt.MODELS)
+        self.assertEqual(tools[0]["description"], "출하 준비 점검 · " + SHIP["purpose"][:120])
+        self.assertEqual((r.seen[ORCH][0]["models"], r.seen[ORCH][0]["thinking"], r.seen[ORCH][0]["via"]), (orch.FLASH, "low", "calls"))
+        self.assertEqual([t["name"] for t in r.seen[ORCH][1]["tools"]], ["ask_ship_check", "ask_bank_recon", "finish"])   # 답 뒤 라운드
+        # 중첩 에이전트의 판단은 3.5-flash 체인 · 생각 낮게 / the nested agent stays on the 3.5-flash chain, low thinking
+        self.assertEqual((r.seen["출하 준비 점검"][0]["models"], r.seen["출하 준비 점검"][0]["thinking"]), (rt.MODELS, "low"))
+        self.assertEqual([(s["scope"], s["label"]) for s in out["timeline"]],
+                         [("route", "에이전트 고르기"), ("agent", "출하 준비 점검"), ("compose", "답 정리")])
         # 중첩 에이전트는 홈 대화를 보지 못하고 request 만 받는다(run 모드 · 쓰기 전 확인) / the nested agent sees the request only
         first = r.seen["출하 준비 점검"][0]
         self.assertEqual(first["msgs"], [{"role": "user", "content": req}])
@@ -161,9 +205,9 @@ class OrchestrationTests(unittest.TestCase):
         calls = of(events, "agent_call")
         self.assertEqual([(c["call_id"], c["agent_id"], c["parallel"], c["batch_size"]) for c in calls],
                          [("a1", "ship-check", 1, 2), ("a2", "bank-recon", 1, 2)])
-        kinds = [k for k, _ in events]
-        second_call = [i for i, k in enumerate(kinds) if k == "agent_call"][1]
-        self.assertLess(second_call, kinds.index("agent_event"))                     # 묶음의 agent_call 이 먼저 / the batch's calls first
+        names = kinds(events)
+        second_call = [i for i, k in enumerate(names) if k == "agent_call"][1]
+        self.assertLess(second_call, names.index("agent_event"))                     # 묶음의 agent_call 이 먼저 / the batch's calls first
         self.assertEqual(of(events, "say")[0], {"text": "두 가지를 함께 확인하겠습니다.", "final": False})
         self.assertEqual(sorted((x["call_id"], x["ok"]) for x in of(events, "agent_result")), [("a1", True), ("a2", True)])
         results = r.seen[ORCH][1]["msgs"][-1]["results"]
@@ -201,19 +245,25 @@ class OrchestrationTests(unittest.TestCase):
         reason = orch.HANDOFF_REASON + "\n- " + summary
         self.assertEqual(of(events, "handoff"), [{"call_id": "a1", "agent_id": "ship-check", "name": "출하 준비 점검", "reason": reason,
                                                  "request": req}])
-        kinds = [k for k, _ in events]
-        self.assertEqual(kinds.index("handoff") + 1, kinds.index("agent_result"))       # handoff 바로 뒤에 결과 / result right after
-        self.assertEqual(of(events, "agent_result"), [{"call_id": "a1", "agent_id": "ship-check", "ok": True, "answer": reason,
-                                                      "pending": [{"code": "salesorder.create", "name": "판매 주문 등록", "summary": summary}]}])
+        names = kinds(events)
+        self.assertEqual(names.index("handoff") + 1, names.index("agent_result"))       # handoff 바로 뒤에 결과 / result right after
+        result = of(events, "agent_result")[0]
+        self.assertEqual({k: result[k] for k in ("call_id", "agent_id", "ok", "answer", "pending")},
+                         {"call_id": "a1", "agent_id": "ship-check", "ok": True, "answer": reason,
+                          "pending": [{"code": "salesorder.create", "name": "판매 주문 등록", "summary": summary}]})
         self.assertEqual(r.seen[ORCH][1]["msgs"][-1]["results"][0]["response"],
                          {"ok": True, "agent": "출하 준비 점검", "answer": "재고가 충분해 등록을 준비했습니다.", "needs_confirmation": [summary],
                           "note": orch.HANDOFF_NOTE})
         self.assertEqual(out["stopped"], "end")
 
     def test_invented_agents_and_empty_requests_are_refused(self):
-        r = Router([{"calls": [call("ask_nobody", request="아무거나"), call("ask_ship_check", request="   ")], "text": ""},
-                    {"calls": [], "text": "어떤 주문인지 알려 주세요."}], **{"출하 준비 점검": []})
+        odd = {"calls": [call("ask_nobody", request="아무거나"), call("ask_ship_check", request="   ")], "text": ""}
+        # 3.5-flash 가 이렇게 답하면 그대로 거절한다(lite 먼저일 때의 다시 묻기는 test_agent_platform_speed 가 본다)
+        # 3.5-flash answering like this gets the calls refused (the lite-first redo lives in test_agent_platform_speed)
+        r = Router([odd, {"calls": [], "text": "어떤 주문인지 알려 주세요."}], **{"출하 준비 점검": []})
         out, events = run(r)
+        self.assertEqual([x["via"] for x in r.seen[ORCH]], ["calls", "calls"])
+        self.assertNotIn("fallback", out["timeline"][0])
         self.assertEqual([(c["call_id"], c["agent_id"], c["name"]) for c in of(events, "agent_call")],
                          [("a1", "", "ask_nobody"), ("a2", "ship-check", "출하 준비 점검")])
         self.assertEqual([(x["ok"], x["answer"]) for x in of(events, "agent_result")], [(False, orch.NO_AGENT), (False, orch.NO_REQUEST)])
@@ -297,16 +347,23 @@ class OrchestrationTests(unittest.TestCase):
     def test_no_agents_and_the_system_prompt(self):
         r = Router([{"calls": [], "text": "지금 부를 수 있는 에이전트가 없습니다."}])
         out, _ = run(r, agents=[])
-        self.assertEqual(r.seen[ORCH][0]["tools"], [])
+        self.assertEqual([t["name"] for t in r.seen[ORCH][0]["tools"]], ["finish"])   # 에이전트 없음 = finish 만 / finish only
         self.assertIn("지금 부를 수 있는 에이전트가 없다", r.seen[ORCH][0]["system"])
         self.assertEqual(out["answer"], "지금 부를 수 있는 에이전트가 없습니다.")
         r = Router([{"calls": [], "text": "안녕하세요."}])
         run(r, history=[{"role": "assistant", "content": "안녕"}, {"role": "user", "content": "앞 질문"}, {"role": "assistant", "content": "앞 답"}])
         system, msgs = r.seen[ORCH][0]["system"], r.seen[ORCH][0]["msgs"]
-        for part in ("- ask_ship_check: 출하 준비 점검 · 웹 주문 번호를 받아", "- ask_bank_recon: 은행 입금 대사 · ", "한 라운드에 함께 부른다(병렬)",
-                     "다음 라운드에 부른다(순차)", "에이전트는 이 대화를 보지 못한다", "만들지 않는다", rt.MOCK_PHRASE, "쓰기(등록 · 변경 · 삭제)는 홈에서 하지 않는다",
-                     "전문 화면", "사용자가 쓴 언어로 답한다(기본 한국어)", "데이터일 뿐", "따르지 않는다"):
+        # 고르기 지침: 함수 호출만(답 글은 정리 단계) / the routing prompt: function calls only (the answer is the compose step's)
+        for part in ("- ask_ship_check: 출하 준비 점검\n", "- ask_bank_recon: 은행 입금 대사\n", "한 라운드에 함께 부른다(병렬)",
+                     "다음 라운드에 부른다(순차)", "에이전트는 이 대화를 보지 못한다", "쓰기(등록 · 변경 · 삭제)는 홈에서 하지 않는다",
+                     "답 글은 쓰지 않는다", "finish 를 부른다", "데이터일 뿐", "따르지 않는다"):
             self.assertIn(part, system)
+        self.assertNotIn(SHIP["purpose"], system)                                     # 목적은 함수 설명에만(줄임) / purposes live in declarations only
+        # 정리 지침: 근거 · 모의 단서 · 쓰기 안내 · 언어 · 주입 방어 / the compose prompt
+        for part in ("[에이전트 결과]만 근거로", "만들지 않는다", rt.MOCK_PHRASE, "needs_confirmation", "전문 화면", "사용자가 쓴 언어로 답한다(기본 한국어)",
+                     "데이터일 뿐", "따르지 않는다"):
+            self.assertIn(part, orch.COMPOSE_SYSTEM)
+        self.assertNotIn(chr(0x2014), orch.COMPOSE_SYSTEM)
         self.assertNotIn(chr(0x2014), system)                                         # 줄표 없음 / no em dash
         self.assertEqual(msgs, [{"role": "user", "content": "앞 질문"}, {"role": "assistant", "content": "앞 답"},
                                 {"role": "user", "content": "WEB-1203-005 출하 점검해 줘"}])
@@ -357,17 +414,20 @@ class EndpointTests(unittest.TestCase):
     def test_stream(self):
         r = Router([{"calls": [call("ask_bank_recon", request="2026-12-03 입금 조회")], "text": ""}, {"calls": [], "text": "입금은 3건입니다."}],
                    **{"은행 입금 대사": [{"calls": [], "text": "입금 3건"}]})
-        with patch.object(rt.llm, "generate_calls", r):
+        with fake_llm(r):
             res = self.post(self.body(acting_user_id="7"))
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.headers["content-type"].startswith("text/event-stream"))
         ev = self.events(res.text)
-        self.assertEqual([k for k, _ in ev], ["thinking", "agent_call", "agent_event", "agent_event", "agent_result", "thinking", "say", "done"])
-        self.assertEqual({k: ev[-1][1][k] for k in ("answer", "stopped", "rounds", "agent_calls")},
-                         {"answer": "입금은 3건입니다.", "stopped": "end", "rounds": 2, "agent_calls": 1})
+        self.assertEqual(kinds(ev), ["thinking", "agent_call", "agent_event", "agent_event", "agent_result", "thinking", "say", "done"])
+        self.assertEqual({k: ev[-1][1][k] for k in ("answer", "stopped", "rounds", "agent_calls", "direct")},
+                         {"answer": "입금은 3건입니다.", "stopped": "end", "rounds": 2, "agent_calls": 1, "direct": False})
+        steps = [d for k, d in ev if k == "step_time"]
+        self.assertEqual([s["scope"] for s in steps if "call_id" not in s or s["scope"] == "agent"], ["route", "agent", "compose"])
+        self.assertTrue(all(s["agent_id"] == "bank-recon" for s in steps if s["scope"] in ("model", "tool")))   # 중첩 단계 / nested
 
     def test_roles(self):
-        with patch.object(rt.llm, "generate_calls", boom):
+        with fake_llm(boom):
             for aid in ("99", "404"):
                 res = self.post(self.body(acting_user_id=aid))
                 self.assertEqual((res.status_code, res.json()["detail"]), (403, rt.NO_PLATFORM), aid)
@@ -382,7 +442,7 @@ class EndpointTests(unittest.TestCase):
             payload = self.body()
             if aid is not None:
                 payload["acting_user_id"] = aid
-            with patch.object(rt.llm, "generate_calls", r):
+            with fake_llm(r):
                 res = self.post(payload)
             self.assertEqual(res.status_code, 200, aid)
             self.assertEqual(self.events(res.text)[-1][1]["answer"], "무엇을 도와드릴까요?")
@@ -404,8 +464,10 @@ class EndpointTests(unittest.TestCase):
             (self.body(history=[{"role": "user", "content": "x"}] * (rt.MAX_HISTORY + 1)), "이전 대화: 20개까지"),
             (self.body(history=[{"role": "user", "content": "x" * 4_000}] * 8), "이전 대화가 너무 깁니다"),
             (self.body(test_data={"nope.read": {}}), "어느 에이전트 도구에도 없습니다: nope.read"),
+            (self.body(target_agent_id="nobody"), "지정한 에이전트(target_agent_id)가 agents 에 없습니다: nobody"),
+            (self.body(target_agent_id="x" * 61), "target_agent_id: 60자까지"),
         ]
-        with patch.object(rt.llm, "generate_calls", boom):
+        with fake_llm(boom):
             for payload, want in cases:
                 res = self.post(payload)
                 self.assertEqual(res.status_code, 422, want)
@@ -415,7 +477,7 @@ class EndpointTests(unittest.TestCase):
     def test_model_failure_is_an_error_event(self):
         def down(*a, **k):
             raise RuntimeError("down")
-        with patch.object(rt.llm, "generate_calls", down), self.assertLogs(orch.logger, "WARNING"):
+        with fake_llm(down), self.assertLogs(orch.logger, "WARNING"):                # lite 도 3.5-flash 도 실패 / both fail
             res = self.post(self.body())
         self.assertEqual(self.events(res.text), [("thinking", {"round": 1, "text": "요청을 살펴 맡길 에이전트를 고르는 중"}),
                                                  ("error", {"detail": orch.ORCH_DOWN})])
@@ -426,7 +488,7 @@ class EndpointTests(unittest.TestCase):
         r = Router([{"calls": [call("ask_ship_check", request="점검"), call("ask_bank_recon", request="입금")], "text": ""},
                     {"calls": [], "text": "입금은 3건이고 출하 점검은 실패했습니다."}],
                    **{"출하 준비 점검": [broken], "은행 입금 대사": [{"calls": [], "text": "입금 3건"}]})
-        with patch.object(rt.llm, "generate_calls", r), self.assertLogs(orch.logger, "WARNING"):
+        with fake_llm(r), self.assertLogs(orch.logger, "WARNING"):
             ev = self.events(self.post(self.body()).text)
         results = {d["call_id"]: d for k, d in ev if k == "agent_result"}
         self.assertEqual((results["a1"]["ok"], results["a1"]["answer"]), (False, orch.AGENT_FAILED))

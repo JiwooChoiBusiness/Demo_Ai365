@@ -43,14 +43,37 @@ SO_ARGS = {"customer": "다온전자", "sku": "DRAM-KIT", "quantity": 5}
 
 
 def scripted(*rounds):
-    """라운드마다 돌려줄 답을 차례로(받은 대화는 복사해 둔다) / the replies returned round by round (the input is copied)"""
+    """라운드마다 돌려줄 답을 차례로(받은 대화는 복사해 둔다). fake.stream 은 같은 대본을 흘려 준다(글은 6자 조각, 호출은 calls 에)
+    the replies returned round by round (the input is copied); fake.stream serves the same script streamed (6-char text pieces,
+    calls appended to `calls`)"""
     seen = []
     it = iter(rounds)
 
-    def fake(msgs, system=None, tools=None, tier="main", models=None):
-        seen.append({"msgs": copy.deepcopy(msgs), "system": system, "tools": tools, "tier": tier, "models": models})
-        return next(it)
+    def take(msgs, system, tools, tier, models, thinking, via):
+        seen.append({"msgs": copy.deepcopy(msgs), "system": system, "tools": tools, "tier": tier, "models": models,
+                     "thinking": thinking, "via": via})
+        step = next(it)
+        return step(msgs) if callable(step) else step
+
+    def fake(msgs, system=None, tools=None, tier="main", models=None, thinking=None):
+        return take(msgs, system, tools, tier, models, thinking, "calls")
+
+    def stream(msgs, system=None, tier="main", models=None, thinking=None, tools=None, calls=None):
+        reply = take(msgs, system, tools, tier, models, thinking, "stream")
+
+        def pieces():
+            if calls is not None:
+                calls.extend(reply.get("calls") or [])
+            text = reply.get("text") or ""
+            for i in range(0, len(text), 6):
+                yield text[i:i + 6]
+        return pieces()
+    fake.stream = stream
     return fake, seen
+
+
+def no_stream(*a, **k):
+    raise AssertionError("시험에서 실제 흘려 받기를 부르면 안 됩니다 / no real streaming in tests")
 
 
 def boom(*a, **k):
@@ -79,13 +102,14 @@ def turn(actor="", **over):
 
 def run(fake, actor="", cancel=None, **over):
     events = []
-    with patch.object(rt.llm, "generate_calls", fake):
+    with patch.object(rt.llm, "generate_calls", fake), patch.object(rt.llm, "stream", getattr(fake, "stream", no_stream)):
         out = rt.run_turn(turn(actor, **over), lambda k, d: events.append((k, d)), **({"cancel": cancel} if cancel else {}))
     return out, events
 
 
 def kinds(events):
-    return [k for k, _ in events]
+    """이벤트 이름 차례(단계 시간 step_time 은 빼고 본다, 따로 시험한다) / event names in order, step_time left out (tested apart)"""
+    return [k for k, _ in events if k != "step_time"]
 
 
 def of(events, kind):
@@ -344,7 +368,7 @@ class TurnTests(unittest.TestCase):
     def test_time_budget_stops_between_rounds(self):
         clock = [0.0]
 
-        def slow(msgs, system=None, tools=None, tier="main", models=None):
+        def slow(msgs, system=None, tools=None, tier="main", models=None, thinking=None):
             clock[0] += rt.TURN_BUDGET + 1                                     # 첫 라운드가 예산을 다 쓴다 / round one eats the budget
             return {"calls": [call("order_read", orderId="WEB-1203-005")], "text": ""}
         with patch.object(rt, "_clock", lambda: clock[0]):
@@ -480,9 +504,13 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.headers["content-type"].startswith("text/event-stream"))
         ev = self.events(r.text)
-        self.assertEqual([k for k, _ in ev], ["thinking", "tool_call", "tool_result", "thinking", "say", "done"])
+        self.assertEqual(kinds(ev), ["thinking", "tool_call", "tool_result", "thinking", "say", "done"])
         self.assertEqual({k: ev[-1][1][k] for k in ("answer", "stopped", "calls", "executed")},
                          {"answer": "확인했습니다.", "stopped": "end", "calls": 1, "executed": 1})
+        # 단계 시간은 맨 위 step_time 으로, done.timeline 은 같은 목록 / step times arrive as step_time and done.timeline repeats them
+        steps = [d for k, d in ev if k == "step_time"]
+        self.assertEqual([(s["scope"], s["label"]) for s in steps], [("model", "도구 고르기"), ("tool", "웹 주문 조회"), ("model", "답 쓰기")])
+        self.assertEqual(ev[-1][1]["timeline"], steps)
 
     def test_roles(self):
         with patch.object(rt.llm, "generate_calls", boom):

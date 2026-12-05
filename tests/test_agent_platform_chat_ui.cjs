@@ -117,6 +117,9 @@ async function open(t, url, prep) {
   page.on('dialog', d => d.dismiss());
   t.after(async () => { await page.close(); assert.deepEqual(errors, []); });
   await page.goto(base + url);
+  // 아래 시험 칸은 접힌 막대로 시작한다(2026-12-05): 위 줄 [시험 실행] 으로 펼친다 / the test panel starts collapsed; the top-row [시험 실행] expands it
+  await page.waitForSelector('.cp-head [data-act="cp-test"]');
+  await page.click('.cp-head [data-act="cp-test"]');
   await page.waitForSelector('.cp #tcIn');
   return page;
 }
@@ -193,7 +196,7 @@ test('왕복: 병렬 묶음 · 응답 보기 · 확인 카드 · done 요약 · 
     narr: [...document.querySelectorAll('#tcLog .tc-row span')].some(s => s.textContent === '재고가 충분해 주문 승인을 요청합니다.'),
   }));
   assert.deepEqual(s1, { grp: ['묶음 1', '묶음 1'], pills: ['확인 대기'], btns: [['확인 후 실행', false], ['취소', false]],
-    done: '확인을 기다립니다 · gemini-3.5-flash · 판단 2번 · 도구 3번 · 4.2초', answer: ANSWER1, previews: 2, narr: true });
+    done: '확인을 기다립니다 · 판단 2번 · 도구 3번 · 4.2초', answer: ANSWER1, previews: 2, narr: true });   // 모델 이름은 숨긴다(2026-12-05) / no model name
   await page.click('#tcLog details.tc-pre summary');
   assert.match(await page.$eval('#tcLog details.tc-pre[open] pre', e => e.textContent), /"available": 42/);
   await shot(page, 'p4_fake_2_confirm.png');
@@ -223,7 +226,9 @@ test('왕복: 병렬 묶음 · 응답 보기 · 확인 카드 · done 요약 · 
     answers: [...document.querySelectorAll('#tcLog .tc-a')].map(a => a.textContent), done: [...document.querySelectorAll('#tcLog .tc-done')].map(d => d.textContent).pop(),
   }));
   assert.deepEqual(s2, { bubble: '확인 후 실행 · 주문 승인 · 주문 번호 O-100231', pills: ['확인 대기', '승인함', '승인 실행'], answers: [ANSWER1, '주문 O-100231 을 승인했습니다.'],
-    done: '끝 · gemini-3.5-flash · 판단 1번 · 도구 1번 · 2.1초' });
+    done: '끝 · 판단 1번 · 도구 1번 · 2.1초' });
+  // 화면 어디에도(글 · title) 모델 이름이 없다(2026-12-05 사용자 결정) / no model name anywhere on the page, titles included
+  assert.equal(await page.evaluate(() => { const b = document.body.cloneNode(true); b.querySelectorAll('script, template').forEach(x => x.remove()); return /gemini/i.test(b.innerHTML); }), false);
   await shot(page, 'p4_fake_3_approved.png');
   await page.click('#cpB-trace');
   assert.deepEqual((await traceRows(page)).map(r => [r[0], r[1], r[4]]), [['1', '1', '완료'], ['1', '1', '완료'], ['1', '2', '확인 대기'], ['2', '1', '완료']]);

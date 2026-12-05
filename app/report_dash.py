@@ -21,7 +21,12 @@ Visualize Agent 확장(2026-09-21) — 원칙은 같다: LLM 은 무엇을 할�
 - 추세선·간단한 예측(chart.trend → compute().trend) · 컬럼 종류별 필터(filter.range) · 테마(state.theme, 색 묶음 'theme')
 - 버전(2026-10-13): 답변마다 그 시점의 제목 · 차트 설정 · KPI 카드 · 테마를 V1, V2… 로 남긴다(데이터 제외, 최대 MAX_VERSIONS 개).
   미리보기는 지금 데이터(Source)로 그리고, [이 버전으로 이어가기]는 작업본을 그 버전으로 바꾼다(되돌리기 가능)
+- HTML 리포트(상태 v3, 2026-12-05, app/report_html.py): 새로 만드는 리포트는 HTML 한 장 + Source. 세션 저장소 · 버전 · 되돌리기 ·
+  저장은 여기 그대로 쓰고(normalize_any · _snap · version_state · save_to_library 가 v3 를 가린다), 옛 v2 는 종전 경로로 열린다
 """
+# HTML reports (state v3, 2026-12-05, app/report_html.py): new reports are one HTML page plus sources. The session store,
+# versions, undo and save here serve them too (normalize_any, _snap, version_state and save_to_library tell v3 apart); saved v2
+# dashboards keep the old path.
 # Visualize Agent extensions (2026-09-21) keep the principle: the LLM picks what to do, this module does the numbers and the
 # judging (same rules as the front end, tested on shared fixtures): period columns, calculated values, conditional highlights,
 # the drill path; clones that only point at their root's data, chart duplication with compare groups, notes, summary numbers;
@@ -1070,6 +1075,22 @@ def normalize_state(raw: dict) -> dict:
     return out
 
 
+def is_html(raw) -> bool:
+    """HTML 리포트(상태 v3, 2026-12-05, app/report_html.py)인가 / whether a state or saved data is an HTML report (state v3)"""
+    return isinstance(raw, dict) and raw.get("v") == 3
+
+
+def normalize_any(raw) -> dict:
+    """v2(구조형) · v3(HTML 한 장)를 가려 정규화한다 — 세션 저장소 · 버전 · 새로고침이 둘 다 다루게(2026-12-05).
+    v3 는 app/report_html.py 가 맡는다(지연 임포트: 그 모듈이 이 모듈을 쓴다).
+    Normalize either shape, v2 (structured) or v3 (one HTML page), so the session store, versions and refresh handle both;
+    v3 belongs to app/report_html.py (lazy import, since that module uses this one)."""
+    if is_html(raw):
+        from app import report_html
+        return report_html.normalize(raw)
+    return normalize_state(raw)
+
+
 # ────────────────────────────────────────────────────────
 # 집계 / aggregation (mirrors ai365RdCompute in static/adapter.js)
 # ────────────────────────────────────────────────────────
@@ -1509,6 +1530,8 @@ def state_of(data: dict) -> dict:
     # Saved data → state. v2 normalizes as is; the legacy shape (pictures only) is converted by building sources from
     # the chart values (no provenance).
     data = data if isinstance(data, dict) else {}
+    if is_html(data):   # HTML 리포트(v3, 2026-12-05)는 그 모양 그대로 / an HTML report (v3) keeps its own shape
+        return normalize_any(data)
     if data.get("v") == 2 and isinstance(data.get("charts"), list) and isinstance(data.get("sources"), list):
         return normalize_state(data)
     sources, charts = [], []
@@ -1612,7 +1635,7 @@ def _session(row) -> dict | None:
             delete_session(row["id"])
             return None
     raw = json.loads(row["state"] or "{}")
-    state = normalize_state(raw) if (raw or post is None) else _post_state(post)
+    state = normalize_any(raw) if (raw or post is None) else _post_state(post)
     keys = row.keys()
     return {"id": row["id"], "owner": row["owner"], "post_id": row["post_id"] or None,
             "saved": bool(row["post_id"]), "kind": (post or {}).get("kind") or "dashboard",
@@ -1671,7 +1694,7 @@ def save_state(sid: str, state: dict, touch: bool = True) -> dict | None:
     # Write the working copy to the session row only; the library post is untouched (explicit save since 2026-09-22:
     # save_to_library writes the post on [Save]). touch flags the session dirty (unsaved changes); the first automatic
     # charts are not the user's change, so they pass touch=False.
-    state = normalize_state(state)
+    state = normalize_any(state)   # v2 · v3(HTML, 2026-12-05) 모두 / both v2 and v3 (HTML)
     with db._conn() as conn:
         cur = conn.execute("UPDATE report_dash SET state=?, dirty=CASE WHEN ? THEN 1 ELSE dirty END, updated=? WHERE id=?",
                            (json.dumps(pack_state(state), ensure_ascii=False), 1 if touch else 0, _now(), sid))
@@ -1692,13 +1715,19 @@ def save_to_library(sid: str) -> dict | None:
     if s is None:
         return None
     state = s["state"]
-    if not state["charts"]:
-        raise ValueError("차트가 없는 대시보드는 저장할 수 없습니다")
     owner, post_id = s["owner"], s["post_id"]
     post = _own_post(owner, post_id)
-    kind = "report" if post is not None and post.get("kind") == "report" and len(state["charts"]) == 1 else "dashboard"
-    data = report_data(state, state["charts"][0]["id"], all_sources=True) if kind == "report" else dashboard_data(state)
-    patch = {"kind": kind, "title": state["title"], "summary": summary_of(state), "data": data}
+    if is_html(state):   # HTML 리포트(v3, 2026-12-05): 대시보드 글 하나(HTML + 데이터 + 옛 소비자용 타일) / an HTML report becomes one dashboard post
+        from app import report_html
+        if not state["html"]:
+            raise ValueError("아직 만든 화면이 없어 저장할 수 없습니다")
+        patch = {"kind": "dashboard", "title": state["title"], "summary": state.get("summary") or "", "data": report_html.post_data(state)}
+    else:
+        if not state["charts"]:
+            raise ValueError("차트가 없는 대시보드는 저장할 수 없습니다")
+        kind = "report" if post is not None and post.get("kind") == "report" and len(state["charts"]) == 1 else "dashboard"
+        data = report_data(state, state["charts"][0]["id"], all_sources=True) if kind == "report" else dashboard_data(state)
+        patch = {"kind": kind, "title": state["title"], "summary": summary_of(state), "data": data}
     if post is None:
         origin = s["origin"]
         saved = boards.add_post(_board(owner), {**patch, "author": {"id": owner, "name": ""},
@@ -1748,7 +1777,11 @@ def append_messages(sid: str, new: list[dict]) -> None:
 
 
 def _snap(state: dict) -> dict:
-    """되돌리기 · 버전이 남기는 모양: 제목 + 차트 설정 + KPI 카드 + 테마(데이터는 빼고) / what undo and versions keep (no row data)"""
+    """되돌리기 · 버전이 남기는 모양: 제목 + 차트 설정 + KPI 카드 + 테마(데이터는 빼고) / what undo and versions keep (no row data).
+    HTML 리포트(v3)는 제목 + HTML + 요약 / an HTML report (v3) keeps its title, page and summary."""
+    if is_html(state):
+        from app import report_html
+        return report_html.snap(state)
     return {"title": state["title"], "charts": state["charts"], "kpis": state.get("kpis") or [], "theme": state.get("theme") or {}}
 
 
@@ -1835,6 +1868,9 @@ def version_state(snap: dict, state: dict) -> dict:
     쓰던 데이터가 남아 있다(복제본은 원본을 다시 가리킨다)."""
     # A version snap (title, charts, KPI cards, theme) on top of the current sources of `state`. Sources only ever grow, so
     # the data the charts of that moment used is still there (clones are linked to their root again).
+    if is_html(state):   # HTML 리포트(v3): 그 시점의 HTML 을 지금 데이터로 / an HTML report: that moment's page on the current data
+        from app import report_html
+        return report_html.with_snap(snap, state)
     return normalize_state({**snap, "sources": pack_sources(state["sources"])})
 
 

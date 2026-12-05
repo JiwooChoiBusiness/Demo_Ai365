@@ -60,7 +60,7 @@
   const SEEN_MS = 1000, SEEN_MAX_MS = 5000, TASKS_KICK_MS = 250, SUB_ROWS = 20, LIST_CAP = 200;
   const BUSY = { running: true, waiting: true };
   const FALLBACK_MODELS = [
-    { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash' },
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
     { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
   ];

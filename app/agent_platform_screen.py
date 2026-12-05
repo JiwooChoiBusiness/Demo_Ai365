@@ -124,7 +124,8 @@ AGENT_DOWN = "코딩 에이전트가 지금 응답하지 않습니다. 잠시 �
 # 빠른 3.5-flash 부터 시작한다(메인 답변 모델 결정과는 별개, 이 데모 에이전트에만). 명시 체인이라 첫 응답 20초 제한은 걸리지 않는다.
 # Model chain (measured 2026-12-03: the same one-edit turn took 86 s from 3.7-flash and 8 s from 3.5-flash). A tool loop makes
 # several round trips, so this demo agent alone starts at 3.5-flash; an explicit chain skips the 20 s first-response limit.
-MODELS = ["gemini-3.5-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite"]
+# 2026-12-05: 메인 체인에서 3.7-flash 를 빼며 둘째 자리를 4-hydrogen 으로(3.5-flash 먼저는 그대로) / the second slot follows the main chain
+MODELS = ["gemini-3.5-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite"]
 
 GUIDE = """# 화면 실행 규약 (guide.md, 읽기 전용)
 

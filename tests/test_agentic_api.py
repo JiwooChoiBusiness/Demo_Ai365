@@ -179,10 +179,10 @@ class SessionApiTests(ApiCase):
         self.assertEqual(set(s), SESSION_KEYS)
         self.assertEqual((s["owner"], s["title"], s["folder"], s["model"], s["perm_mode"], s["status"], s["extra_folders"],
                           s["rules"], s["last_seq"]),
-                         ("", "proj", os.path.realpath(self.proj), "gemini-3.7-flash", "auto", "idle", [], [], 0))
+                         ("", "proj", os.path.realpath(self.proj), "gemini-4-hydrogen", "auto", "idle", [], [], 0))
         self.assertTrue(s["id"].startswith("ag_"))
-        named = await self.make(title="리팩터링", model="gemini-3.7-flash", perm_mode="ask")
-        self.assertEqual((named["title"], named["model"], named["perm_mode"]), ("리팩터링", "gemini-3.7-flash", "ask"))
+        named = await self.make(title="리팩터링", model="gemini-4-hydrogen", perm_mode="ask")
+        self.assertEqual((named["title"], named["model"], named["perm_mode"]), ("리팩터링", "gemini-4-hydrogen", "ask"))
         listed = (await self.req("GET", "/api/agentic/sessions?acting_user_id=")).json()["sessions"]
         self.assertEqual({tuple(sorted(x)) for x in listed}, {tuple(sorted(LIGHT_KEYS))})
         self.assertEqual({x["id"] for x in listed}, {s["id"], named["id"]})
@@ -237,7 +237,7 @@ class SessionApiTests(ApiCase):
         r = await self.req("PUT", "/api/agentic/settings", {"acting_user_id": "7", "settings": {"default_perm": "ask"}})
         self.assertEqual((r.status_code, r.json()), (403, {"detail": "슈퍼관리자 전용 기능입니다"}))
         models = (await self.req("GET", "/api/agentic/models")).json()["models"]
-        self.assertEqual(models, [{"id": "gemini-3.7-flash", "label": "Gemini 3.7 Flash"},
+        self.assertEqual(models, [{"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen"},
                                   {"id": "gemini-3.5-flash", "label": "Gemini 3.5 Flash"},
                                   {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite"}])
 
@@ -281,7 +281,7 @@ class SessionApiTests(ApiCase):
         self.assertEqual(set(st), {"allowed_folders", "default_perm", "default_model", "deny_commands", "budgets",
                                    "notify_default", "commands", "skills", "hooks"})   # 2차 설정 키 / phase-2 setting keys
         self.assertEqual((st["allowed_folders"], st["default_perm"], st["default_model"], st["deny_commands"]),
-                         ([self.root], "auto", "gemini-3.7-flash", [r"\bdanger_word\b"]))
+                         ([self.root], "auto", "gemini-4-hydrogen", [r"\bdanger_word\b"]))
         self.assertEqual(st["budgets"], agentic_store.DEFAULT_BUDGETS)
         r = await self.req("PUT", "/api/agentic/settings", {"acting_user_id": "", "settings": {"budgets": {"max_steps": 50},
                                                                                               "default_perm": "ask"}})

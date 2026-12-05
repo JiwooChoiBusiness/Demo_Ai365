@@ -12,7 +12,15 @@
 - 버전(2026-10-13): 답변마다 대시보드 시점을 V1, V2… 로 남긴다(첫 차트 · 상태를 바꾼 턴 · 이어가기만; 되돌리기 · 화면 조작 · 저장은 버전이 아니다).
   세션 모양에 versions [{n, label, at}], agent 메시지에 ver(그 시점의 최신 번호). GET /api/reports/dash/{id}/versions/{n} = 미리보기(지금 데이터로),
   POST …/versions/{n}/restore = 그 버전으로 이어가기(되돌리기 가능, 새 버전 'V{n}에서 이어가기').
+- HTML 리포트(상태 v3, 2026-12-05, app/report_html.py · docs/report-agent-html.md): POST /api/reports/dash 에 format='html' 이면 v3 세션.
+  POST …/stream = 한 턴을 SSE 로(phase · tool · html_start · html_delta · html_reset · done · error), 세션마다 한 번에 한 턴(409).
+  …/turn · …/auto 는 v3 도 같은 턴을 비스트림으로. 저장 · 버전 · 되돌리기 · 새로고침 · 스냅숏 · 메일 · 게시판 검증이 v3 를 가린다.
+  옛 v2 세션 · 저장분은 종전 경로 그대로다(format 을 비우면 v2 세션 — API 호환).
 """
+# HTML reports (state v3, 2026-12-05, app/report_html.py, docs/report-agent-html.md): POST /api/reports/dash with format='html'
+# makes a v3 session; POST …/stream runs one turn as SSE (phase, tool, html_start, html_delta, html_reset, done, error), one turn
+# per session at a time (409); …/turn and …/auto run the same turn without streaming. Save, versions, undo, refresh, snapshot,
+# mail and board validation tell v3 apart; v2 sessions and saved posts keep the old path (no format = a v2 session, API compat).
 # Report-agent API — the personal library plus dashboard sessions (tool-calling agent).
 # Permission contract (agreed):
 # - Personal library: scoped to the view-as identity (owner) — list/save/hard-delete own items only.
@@ -29,14 +37,20 @@
 #   messages carry ver (the latest number at that point). GET /api/reports/dash/{id}/versions/{n} previews one on the
 #   current data; POST …/versions/{n}/restore continues from it (undoable, a new version 'V{n}에서 이어가기').
 
+import asyncio
+import json
 import logging
+import queue
 import re
+import threading
+import time
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app import access, boards, llm, report_agent, report_dash, report_drill, reports
+from app import access, boards, llm, report_agent, report_dash, report_drill, report_html, reports
 
 logger = logging.getLogger("ai365.reports")
 
@@ -80,6 +94,24 @@ def _validate_report(r: dict) -> dict:
     # legacy single reports pass through unchanged (no regression).
     if not r.get("title"):
         raise HTTPException(status_code=422, detail="title·chart는 필수입니다")
+    if report_html.is_v3(r):
+        # HTML 리포트(v3, 2026-12-05): 서버가 다시 정규화(Source 상한 · HTML 안전 정리)하고 옛 소비자용 타일을 다시 계산한다
+        # An HTML report (v3): the server re-normalizes it (source caps, HTML sanitizing) and recomputes the legacy tiles
+        if len(str(r.get("html") or "")) > report_html.MAX_HTML:
+            raise HTTPException(status_code=422, detail=f"HTML 이 너무 깁니다(상한 {report_html.MAX_HTML:,}자)")
+        if not str(r.get("html") or "").strip():
+            raise HTTPException(status_code=422, detail="화면(HTML)이 없는 대시보드는 저장하거나 공유할 수 없습니다")
+        # 이 서버가 쓴 HTML(서명이 맞는 것)만 받는다 — 손으로 쓴 스크립트를 게시판 · 보관함에 올리지 못하게(적대 검토 M3). 서명은 받은 그대로의
+        # HTML 로 먼저 보고(정리가 바꾼 글로 맞추지 않게, 2차 검토), 정규화한 뒤에도 한 번 더 본다.
+        # Only pages this server wrote (a valid signature) are accepted, so no hand-written script reaches a board or a library
+        # (review M3). The signature is checked on the page exactly as received first (never on what cleaning made of it, round 2)
+        # and once more after normalizing.
+        if not report_html.verified_raw(r):
+            raise HTTPException(status_code=422, detail="리포트 에이전트가 만든 화면만 저장하거나 공유할 수 있습니다")
+        state = report_html.normalize(r)
+        if not state["html"] or not report_html.verified(state):
+            raise HTTPException(status_code=422, detail="리포트 에이전트가 만든 화면만 저장하거나 공유할 수 있습니다")
+        return report_html.post_data(state)
     if _is_v2(r):
         state = report_dash.normalize_state(r)
         if not state["charts"]:
@@ -121,10 +153,19 @@ def list_personal(acting_user_id: str = "") -> dict:
     return {"reports": reports.list_personal(acting_user_id or "")}
 
 
+def _keep_html_summary(owner: str, saved: dict | None, r: dict) -> dict | None:
+    """HTML 리포트(v3): 보관소 저장소는 요약을 타일 인사이트로 다시 짓는다 — v3 의 요약(summary)으로 되돌린다
+    For an HTML report (v3) the library store rebuilds the summary from tile insights; put the v3 summary back"""
+    if saved is None or not report_html.is_v3(r):
+        return saved
+    boards.update_post(saved["id"], {"summary": str(r.get("summary") or "")[:report_html.MAX_SUMMARY]})
+    return reports.get_personal(owner, saved["id"])
+
+
 @router.post("/personal")
 def save_personal(body: PersonalIn) -> dict:
     r = _validate_report(body.report or {})
-    saved = reports.add_personal(body.acting_user_id or "", r)
+    saved = _keep_html_summary(body.acting_user_id or "", reports.add_personal(body.acting_user_id or "", r), r)
     return {"ok": True, "report": saved}
 
 
@@ -146,6 +187,21 @@ def _legacy_edit_of_v2(cur: dict, raw: dict) -> dict:
     return report_dash.report_data(state, state["charts"][0]["id"], all_sources=True)
 
 
+def _legacy_edit_of_v3(cur: dict, raw: dict) -> dict:
+    """옛 화면(리소스 센터 보관소)이 HTML 리포트(v3)를 고칠 때 — 이름 변경만 받는다. 타일은 HTML 에서 계산한 미리보기라
+    순서를 바꾸거나 빼는 요청은 422(리포트 에이전트에서 고친다).
+    The legacy screen (Resource Center library) editing an HTML report (v3): only a rename is taken. Tiles are previews
+    computed from the data, so reordering or removing them is a 422 (edit in the report agent)."""
+    if not raw.get("title"):
+        raise HTTPException(status_code=422, detail="title·chart는 필수입니다")
+    names = lambda items: [str((it or {}).get("title") or "") for it in items or [] if isinstance(it, dict)]   # noqa: E731
+    if isinstance(raw.get("items"), list) and names(raw["items"]) != names(cur.get("items")):
+        raise HTTPException(status_code=422, detail="HTML 대시보드의 구성은 리포트 에이전트에서 고칩니다")
+    state = report_html.normalize(cur)
+    state["title"] = str(raw.get("title") or state["title"])[:report_dash.MAX_TITLE]
+    return report_html.post_data(state)
+
+
 @router.patch("/personal/{rid}")
 def update_personal(rid: str, body: PersonalPatch) -> dict:
     """개인 보관소 항목 갱신(전체 교체) — 대시보드 담기·이름 변경·타일 편집이 사용. owner 스코프."""
@@ -153,13 +209,19 @@ def update_personal(rid: str, body: PersonalPatch) -> dict:
     owner = body.acting_user_id or ""
     raw = body.report or {}
     cur = reports.get_personal(owner, rid)
-    if cur is not None and _is_v2(cur) and not _is_v2(raw):
+    # 형식을 바꾸는 갱신(v2 ↔ v3)은 받지 않는다 — 그 글에 묶인 세션의 되돌리기 · 버전 스냅이 다른 형식이 된다(적대 검토 L10)
+    # A format-changing update (v2 ↔ v3) is refused: the bound session's undo and version snapshots would be of the other shape
+    if cur is not None and (report_html.is_v3(raw) and not report_html.is_v3(cur) or report_html.is_v3(cur) and _is_v2(raw)):
+        raise HTTPException(status_code=422, detail="저장된 형식(차트 대시보드 · HTML 대시보드)은 바꿀 수 없습니다")
+    if cur is not None and report_html.is_v3(cur) and not report_html.is_v3(raw):
+        r = _legacy_edit_of_v3(cur, raw)
+    elif cur is not None and _is_v2(cur) and not _is_v2(raw):
         if not raw.get("title"):
             raise HTTPException(status_code=422, detail="title·chart는 필수입니다")
         r = _legacy_edit_of_v2(cur, raw)
     else:
         r = _validate_report(raw)
-    saved = reports.update_personal(owner, rid, r)
+    saved = _keep_html_summary(owner, reports.update_personal(owner, rid, r), r)
     if saved is None:
         raise HTTPException(status_code=404, detail="해당 리포트가 없거나 소유자가 아닙니다")
     return {"ok": True, "report": saved}
@@ -215,6 +277,9 @@ class DashCreateIn(BaseModel):
     chat_id: str = ""
     chat_title: str = ""
     blank: bool = False        # 데이터 없이 시작(에이전트가 조회) / start without data (the agent queries)
+    # 'html' = HTML 리포트(상태 v3, 2026-12-05 — 화면은 늘 이것으로 만든다). 비우면 옛 v2 세션(API 호환)
+    # 'html' = an HTML report (state v3, 2026-12-05; the screen always asks for it); empty = a legacy v2 session (API compatibility)
+    format: str = ""
 
 
 class DashOpenIn(BaseModel):
@@ -258,13 +323,18 @@ def _owned(sid: str, acting_user_id: str) -> dict:
 
 def _public(s: dict, **extra) -> dict:
     state = s["state"]
+    html = report_html.is_v3(state)
     # 복제본의 행은 싣지 않는다 — 화면이 원본의 행을 가리키게 다시 잇는다 / clone rows are not sent; the screen links them to the root's
     return {"session": {"id": s["id"], "post_id": s["post_id"], "saved": s["saved"], "kind": s["kind"],
                         "origin": s["origin"], "state": report_dash.pack_state(state), "messages": s["messages"], "updated": s["updated"],
                         "can_undo": bool(s.get("can_undo")),
                         "dirty": bool(s.get("dirty")), "saved_at": s.get("saved_at") or "",   # 명시 저장(2026-09-22) / explicit save
                         "versions": s.get("versions") or [],   # 버전 [{n, label, at}] 오래된 것부터, 스냅 없음(2026-10-13) / versions, oldest first, no snaps
-                        "pending_auto": bool(state["sources"]) and not state["charts"] and not s["messages"]},
+                        "pending_auto": not html and bool(state["sources"]) and not state["charts"] and not s["messages"],
+                        # HTML 리포트(v3): 데이터는 있고 화면 · 대화가 아직 없으면 화면이 첫 장을 쓰게 한다(…/stream auto) / v3: the screen writes the first page
+                        "pending_html": html and bool(state["sources"]) and not state["html"] and not s["messages"],
+                        # 남이 만든 화면(게시판에서 가져온 글 등): 새로고침 · 새 데이터는 내 화면으로 다시 쓴 뒤에만 / a page someone else wrote
+                        "html_foreign": html and report_html.foreign(state, s["owner"])},
             **extra}
 
 
@@ -311,10 +381,13 @@ def dash_create(body: DashCreateIn) -> dict:
     if found is not None:
         return _public(found, resumed=True)
     note = str(body.chat_title or "")[:200]
-    state = report_dash.normalize_state({"sources": [
-        {"columns": s.get("columns"), "rows": s.get("rows") or [], "sql": s.get("sql") or "", "label": s.get("label") or "",
-         "tables": report_agent.tables_in(str(s.get("sql") or "")),
-         "origin": {"kind": "chat", "note": note, "chat_id": body.chat_id}} for s in raws]})
+    sources = [{"columns": s.get("columns"), "rows": s.get("rows") or [], "sql": s.get("sql") or "", "label": s.get("label") or "",
+                "tables": report_agent.tables_in(str(s.get("sql") or "")),
+                "origin": {"kind": "chat", "note": note, "chat_id": body.chat_id}} for s in raws]
+    if str(body.format or "").strip().lower() == "html":   # HTML 리포트(v3, 2026-12-05) / an HTML report (v3)
+        state = report_html.normalize({"sources": sources})
+    else:
+        state = report_dash.normalize_state({"sources": sources})
     origin = {"chat_id": body.chat_id, "chat_title": note} if body.chat_id else {}
     return _public(report_dash.create_session(owner, state, key, origin), resumed=False)
 
@@ -328,9 +401,10 @@ def dash_library(acting_user_id: str = "") -> dict:
         d = p.get("data") if isinstance(p.get("data"), dict) else {}
         tiles = d.get("items") if d.get("type") == "dashboard" else [d]
         thumbs = [t["chart"] for t in (tiles or []) if isinstance(t, dict) and isinstance(t.get("chart"), dict)][:4]
+        html = report_html.is_v3(d)   # HTML 리포트(v3): 미리보기 타일은 데이터로 계산한 대체 값 / v3: the tiles are stand-ins computed from the data
         out.append({"id": p["id"], "kind": p["kind"], "title": p.get("title") or "", "summary": p.get("summary") or "",
-                    "created": p["created"], "updated": p["updated"], "v2": _is_v2(d),
-                    "charts": len(d.get("charts") or tiles or []), "sources": len(d.get("sources") or []),
+                    "created": p["created"], "updated": p["updated"], "v2": _is_v2(d), "html": html,
+                    "charts": 0 if html else len(d.get("charts") or tiles or []), "sources": len(d.get("sources") or []),
                     "thumbs": thumbs})
     out.sort(key=lambda x: x["updated"], reverse=True)
     return {"items": out}
@@ -368,6 +442,10 @@ def dash_auto(sid: str, body: DashActIn) -> dict:
     """첫 차트 — Source 마다 하나씩(LLM, 실패하면 규칙). 초안은 초안으로 남는다(보관함에 올리지 않는다)."""
     # First charts, one per source (LLM, rule-based on failure). A draft stays a draft — nothing reaches the library.
     s = _owned(sid, body.acting_user_id)
+    if report_html.is_v3(s["state"]):   # HTML 리포트: 첫 장을 비스트림으로(화면은 …/stream 을 쓴다) / v3: the first page without streaming
+        if (s["state"]["html"] and not report_html.foreign(s["state"], s["owner"])) or not s["state"]["sources"]:
+            return _public(s)
+        return _locked_html_turn(sid, body.acting_user_id or "", "", True)
     if s["state"]["charts"] or not s["state"]["sources"]:
         return _public(s)
     out = report_agent.auto_charts(s["state"], _eff(body.acting_user_id))
@@ -404,12 +482,178 @@ def dash_turn(sid: str, body: DashTurnIn) -> dict:
     message = (body.message or "").strip()[:MAX_MESSAGE]
     if not message:
         raise HTTPException(status_code=422, detail="요청 내용이 비어 있습니다")
+    if report_html.is_v3(_owned(sid, body.acting_user_id)["state"]):   # HTML 리포트: 같은 턴을 비스트림으로 / v3: the same turn, not streamed
+        return _locked_html_turn(sid, body.acting_user_id or "", message, False)
     return _turn(sid, body.acting_user_id, message, body.focus, view=body.view, drill=body.drill)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HTML 리포트 턴(상태 v3, 2026-12-05) / HTML report turns (state v3)
+# ─────────────────────────────────────────────────────────────────────────────
+
+_RUNNING: set[str] = set()       # 지금 턴이 도는 세션(한 세션에 한 턴만) / sessions with a turn in flight (one per session)
+_RUN_LOCK = threading.Lock()
+BUSY = "리포트 에이전트가 이 대시보드를 작업 중입니다. 끝난 뒤에 다시 요청해 주세요."
+STREAM_POLL = 0.5                 # 화면이 끊었는지 확인하는 간격(초) / how often a dropped stream is checked (s)
+
+
+def _idle(sid: str) -> None:
+    """턴이 도는 세션의 작업본은 바꾸지 않는다 — 턴 결과가 덮어써 사라지지 않게(적대 검토 L3) / no writes while a turn runs (review L3)"""
+    if sid in _RUNNING:
+        raise HTTPException(status_code=409, detail=BUSY)
+
+
+def _claim(sid: str) -> bool:
+    with _RUN_LOCK:
+        if sid in _RUNNING:
+            return False
+        _RUNNING.add(sid)
+        return True
+
+
+def _release(sid: str) -> None:
+    with _RUN_LOCK:
+        _RUNNING.discard(sid)
+
+
+def _html_turn(sid: str, owner: str, message: str, auto: bool, emit=None, cancel=None) -> dict:
+    """HTML 리포트 한 턴을 돌려 세션에 남긴다 — 바뀌었으면 되돌리기(auto 제외) · 버전, 대화(auto 는 답만), 작업본(auto 는 저장 안 된 변경이 아니다).
+    Run one HTML-report turn and record it: undo (not for auto) and a version when it changed, the conversation (auto keeps only
+    the answer) and the working copy (the first page is not the user's change)."""
+    s = _owned(sid, owner)
+    was_foreign = report_html.foreign(s["state"], s["owner"])   # 남이 만든 화면에서 시작한 턴 / a turn that starts on someone else's page
+    out = report_html.run_turn(s["state"], s["messages"], message, _eff(owner), emit=emit, auto=auto, cancel=cancel, owner=s["owner"])
+    if cancel is not None and cancel():   # 끝난 직후에 끊겼어도 저장하지 않는다(적대 검토 L4) / dropped right at the end: still nothing is saved
+        raise report_html.Cancelled()
+    if report_html.snap(out["state"]) != report_html.snap(s["state"]):
+        # 남이 만든 화면은 되돌리기 · 버전에 넣지 않는다 — 되돌리기 · 버전 미리보기 · 이어가기로 내 권한으로 새로 조회한 데이터 위에 되살아나지
+        # 않게(H1, 2차 검토 N1: 쓰지 않은 턴(이름 바꾸기 · 질문)도 남의 화면 그대로다)
+        # A foreign page never goes on the undo stack or into the versions, so neither undo nor a version preview or restore can
+        # revive it over data fetched with my permissions (H1; round-2 N1: a turn that writes nothing, such as a rename or a
+        # question, still holds the foreign page)
+        if not auto and not was_foreign:
+            report_dash.push_undo(sid, s["state"])
+        if not report_html.foreign(out["state"], s["owner"]):
+            first = auto or not s["state"]["html"]
+            report_dash.push_version(sid, out["state"], "대시보드 생성" if first else report_html.version_label(out["trace"]))
+    now = report_dash._now()
+    msgs = [] if auto else [{"role": "user", "text": message, "ts": now}]
+    msgs.append(_tag_ver(sid, {"role": "agent", "text": out["reply"], "trace": out["trace"], "ts": now}))
+    report_dash.append_messages(sid, msgs)
+    # 남의 화면을 내 화면으로 다시 만든 것은 내 변경이다(저장 안 된 변경으로) — 그래야 다시 열 때 글(남의 화면)로 덮이지 않는다(2차 검토 N2)
+    # Rebuilding someone else's page as mine is my change (unsaved), so reopening never reloads the post's foreign page over it (round-2 N2)
+    saved = report_dash.save_state(sid, out["state"], touch=not auto or was_foreign)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="대시보드를 찾을 수 없습니다")
+    return _public(saved, reply=out["reply"], trace=out["trace"], timing=out.get("timing") or {})
+
+
+def _locked_html_turn(sid: str, owner: str, message: str, auto: bool) -> dict:
+    """비스트림 턴(…/turn · …/auto) — 세션마다 한 턴만 / a non-streamed turn, one per session"""
+    if not _claim(sid):
+        raise HTTPException(status_code=409, detail=BUSY)
+    try:
+        return _html_turn(sid, owner, message, auto)
+    except HTTPException:
+        raise
+    except report_agent.AgentError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except Exception as e:  # noqa: BLE001 — 상태는 바뀌지 않았다 / the state is untouched
+        raise _llm_error(e) from e
+    finally:
+        _release(sid)
+
+
+def _sse(kind: str, data: dict) -> str:
+    return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+class DashStreamIn(BaseModel):
+    acting_user_id: str = ""
+    message: str = ""
+    auto: bool = False          # 채팅 답변의 데이터로 첫 장을 바로 쓴다(계획 없음) / write the first page from the chat answer's data
+
+
+@router.post("/dash/{sid}/stream")
+def dash_stream(sid: str, body: DashStreamIn, request: Request) -> StreamingResponse:
+    """HTML 리포트 한 턴을 이벤트 스트림으로(2026-12-05): phase(단계) · tool(끝난 도구 한 줄) · html_start(mode doc|edit) · html_delta(text) ·
+    html_reset(다시 쓰기 시작) · done(_public + reply · trace · timing) · error(status, detail). 세션마다 한 번에 한 턴(409).
+    화면이 스트림을 끊으면(멈추기 · 닫기) 턴은 다음 글 조각 · 단계 앞에서 멈추고 아무것도 저장하지 않는다.
+    One HTML-report turn as an event stream (2026-12-05): phase, tool, html_start (mode doc|edit), html_delta (text), html_reset,
+    done (the public session plus reply, trace and timing) or error (status, detail); one turn per session (409). When the screen
+    drops the stream (stop, close) the turn halts before the next chunk or step and nothing is saved."""
+    owner = body.acting_user_id or ""
+    s = _owned(sid, owner)
+    if not report_html.is_v3(s["state"]):
+        raise HTTPException(status_code=409, detail="HTML 리포트에서만 쓸 수 있습니다")
+    message, auto = (body.message or "").strip()[:MAX_MESSAGE], bool(body.auto)
+    if not auto and not message:
+        raise HTTPException(status_code=422, detail="요청 내용이 비어 있습니다")
+    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    # 첫 장이 이미 있다(다른 창 등). 남이 만든 화면이면 auto = 내 화면으로 다시 만들기 / the first page exists; on a foreign page auto rebuilds it as mine
+    if auto and ((s["state"]["html"] and not report_html.foreign(s["state"], owner)) or not s["state"]["sources"]):
+        payload = _public(s)
+
+        async def once():
+            yield _sse("done", payload)
+        return StreamingResponse(once(), media_type="text/event-stream", headers=headers)
+    if not _claim(sid):
+        raise HTTPException(status_code=409, detail=BUSY)
+    events: queue.Queue = queue.Queue()
+    stop = threading.Event()
+
+    def emit(kind: str, data: dict) -> None:
+        events.put((kind, data))
+
+    def work() -> None:
+        try:
+            events.put(("done", _html_turn(sid, owner, message, auto, emit=emit, cancel=stop.is_set)))
+        except report_html.Cancelled:   # 화면이 멈췄다 — 보낼 곳이 없다 / the screen stopped; nobody is listening
+            logger.info("리포트 HTML 턴을 화면이 멈췄습니다 / the screen stopped an HTML-report turn")
+        except HTTPException as e:
+            events.put(("error", {"status": e.status_code, "detail": str(e.detail)}))
+        except report_agent.AgentError as e:
+            events.put(("error", {"status": 422, "detail": str(e)}))
+        except Exception as e:  # noqa: BLE001
+            err = _llm_error(e)
+            events.put(("error", {"status": err.status_code, "detail": str(err.detail)}))
+        finally:
+            _release(sid)
+            events.put(None)
+
+    threading.Thread(target=work, daemon=True, name="report-html-turn").start()
+
+    async def stream():
+        # 끊김은 STREAM_POLL 초마다 확인하고(이벤트가 이어서 와도), 응답이 끝나거나 취소돼도 finally 에서 멈춤을 건다(위젯 에이전트와 같은 방식)
+        # A dropped stream is checked every STREAM_POLL seconds even while events flow, and finally sets the stop (as in the widget agent)
+        last = time.monotonic()
+        try:
+            while True:
+                try:
+                    item = await asyncio.to_thread(events.get, True, STREAM_POLL)
+                except queue.Empty:
+                    item = False
+                if time.monotonic() - last >= STREAM_POLL:
+                    last = time.monotonic()
+                    if await request.is_disconnected():
+                        return
+                if item is False:
+                    continue
+                if item is None:
+                    return
+                kind, data = item
+                yield _sse(kind, data)
+        finally:
+            stop.set()
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
 
 
 @router.post("/dash/{sid}/charts/{cid}/regen")
 def dash_regen(sid: str, cid: str, body: DashActIn) -> dict:
     s = _owned(sid, body.acting_user_id)
+    if report_html.is_v3(s["state"]):
+        raise HTTPException(status_code=422, detail="HTML 대시보드에서는 쓸 수 없는 기능입니다. 채팅으로 요청해 주세요.")
     chart = next((c for c in s["state"]["charts"] if c["id"] == cid), None)
     if chart is None:
         raise HTTPException(status_code=404, detail="해당 차트가 없습니다")
@@ -424,7 +668,17 @@ def dash_ops(sid: str, body: DashOpsIn) -> dict:
     # Direct UI manipulation (no LLM): filter selection/removal, chart removal, chart size, title and more. Every op changes
     # the working copy and counts as an unsaved change; the library post is updated only by [Save] (2026-09-22).
     s = _owned(sid, body.acting_user_id)
+    _idle(sid)
     state, undo = s["state"], False
+    if report_html.is_v3(state):   # HTML 리포트: 화면에서 직접 하는 조작은 이름 바꾸기뿐 / v3: the only direct op is a rename
+        for op in (body.ops or [])[:20]:
+            if not isinstance(op, dict) or op.get("op") != "title":
+                raise HTTPException(status_code=422, detail="HTML 대시보드에서는 쓸 수 없는 조작입니다")
+            title = report_dash._s(op.get("title"), report_dash.MAX_TITLE)
+            if not title:
+                raise HTTPException(status_code=422, detail="제목이 비어 있습니다")
+            state["title"] = title
+        return _public(report_dash.save_state(sid, state, touch=bool(body.ops)))
     before = {"title": state["title"], "charts": [dict(c) for c in state["charts"]], "kpis": list(state.get("kpis") or []),
               "theme": dict(state.get("theme") or {})}
 
@@ -530,12 +784,18 @@ def dash_undo(sid: str, body: DashActIn) -> dict:
     # Undo the last change (an agent turn or a chart deletion), one step at a time (up to 10). Only the title and the
     # chart specs go back; sources stay.
     s = _owned(sid, body.acting_user_id)
+    _idle(sid)
     snap = report_dash.pop_undo(sid)
     if snap is None:
         raise HTTPException(status_code=409, detail="되돌릴 변경이 없습니다")
-    state = {**s["state"], "title": snap.get("title") or s["state"]["title"], "charts": snap.get("charts") or [],
-             "kpis": snap["kpis"] if "kpis" in snap else (s["state"].get("kpis") or []),
-             "theme": snap["theme"] if "theme" in snap else (s["state"].get("theme") or {})}
+    if report_html.is_v3(s["state"]):   # HTML 리포트: 제목 · HTML · 요약이 돌아가고 데이터는 그대로 / v3: title, page and summary go back; data stays
+        state = report_html.with_snap(snap, s["state"])
+        if report_html.foreign(state, s["owner"]):   # 내가 쓰지 않은 화면은 지금 데이터 위로 되살리지 않는다(H1) / never revive a foreign page over the current data
+            raise HTTPException(status_code=409, detail="되돌릴 변경이 없습니다")
+    else:
+        state = {**s["state"], "title": snap.get("title") or s["state"]["title"], "charts": snap.get("charts") or [],
+                 "kpis": snap["kpis"] if "kpis" in snap else (s["state"].get("kpis") or []),
+                 "theme": snap["theme"] if "theme" in snap else (s["state"].get("theme") or {})}
     text = "직전 변경을 되돌렸습니다."
     # 되돌리기는 버전을 만들지도 지우지도 않고, 안내 메시지에 버전 칩(ver)도 달지 않는다(되돌린 상태는 최신 버전과 다르므로, 2026-10-13)
     # Undo neither adds nor removes versions, and its notice carries no version chip (the undone state differs from the latest version)
@@ -553,8 +813,19 @@ def dash_version(sid: str, n: int, acting_user_id: str = "") -> dict:
     if v is None:
         raise HTTPException(status_code=404, detail="해당 버전이 없습니다")
     state = report_dash.version_state(v.get("snap") or {}, s["state"])
+    _no_foreign_version(state, s["owner"])
     return {"version": {"n": v["n"], "label": v.get("label") or "", "at": v.get("at") or ""},
             "state": report_dash.pack_state(state)}
+
+
+FOREIGN_VERSION = "다른 사람이 만든 화면이 담긴 버전이라 지금 데이터로 열지 않습니다."
+
+
+def _no_foreign_version(state: dict, owner: str) -> None:
+    """HTML 리포트 버전이 남이 만든 화면이면 409 — 미리보기 · 이어가기가 그 화면에 지금 데이터(내 권한으로 조회한 것)를 넣지 않게(2차 검토 N1)
+    409 when an HTML-report version holds someone else's page, so neither preview nor restore feeds it the current data (round-2 N1)"""
+    if report_html.is_v3(state) and report_html.foreign(state, owner):
+        raise HTTPException(status_code=409, detail=FOREIGN_VERSION)
 
 
 @router.post("/dash/{sid}/versions/{n}/restore")
@@ -564,6 +835,10 @@ def dash_version_restore(sid: str, n: int, body: DashActIn) -> dict:
     # [Continue from this version] (2026-10-13): the working copy becomes that version (undoable when it changed). A new
     # version 'V{n}에서 이어가기' and a notice are added and the change is unsaved; the library post changes only on [Save].
     s = _owned(sid, body.acting_user_id)
+    _idle(sid)
+    v = report_dash.get_version(s["id"], n) if report_html.is_v3(s["state"]) else None
+    if v is not None:   # 남이 만든 화면이 담긴 버전으로는 이어가지 않는다(2차 검토 N1) / never continue from a version holding a foreign page
+        _no_foreign_version(report_dash.version_state(v.get("snap") or {}, s["state"]), s["owner"])
     restored = report_dash.restore_version(s["id"], n)
     if restored is None:
         raise HTTPException(status_code=404, detail="해당 버전이 없습니다")
@@ -596,6 +871,10 @@ def dash_drill(body: DrillIn) -> dict:
 def dash_refresh(sid: str, body: DashActIn) -> dict:
     """데이터 새로고침 — 저장된 조회 SQL 을 **지금 신원의 권한**으로 다시 실행한다 / re-run the stored SQL under the current identity's permissions"""
     s = _owned(sid, body.acting_user_id)
+    _idle(sid)
+    if report_html.is_v3(s["state"]) and report_html.foreign(s["state"], s["owner"]):
+        # 남이 만든 화면에는 내 권한으로 새로 조회한 데이터를 넣지 않는다(적대 검토 H1) / never feed my freshly fetched data into a foreign page
+        raise HTTPException(status_code=409, detail="다른 사람이 만든 화면이라 새로 조회한 데이터를 넣지 않습니다. 먼저 [내 화면으로 다시 만들기]를 눌러 주세요.")
     state, report = report_agent.refresh_sources(s["state"], _eff(body.acting_user_id))
     return _public(report_dash.save_state(sid, state, touch=True), refreshed=report)   # 새 데이터도 저장 전까지는 작업본 / refreshed data is unsaved until [Save]
 
@@ -606,6 +885,7 @@ def dash_save(sid: str, body: DashActIn) -> dict:
     # [Save]: the working copy becomes the library post (created the first time, updated afterwards). User decision
     # 2026-09-22: a save button instead of autosave.
     s = _owned(sid, body.acting_user_id)
+    _idle(sid)
     try:
         saved = report_dash.save_to_library(s["id"])
     except ValueError as e:
@@ -621,6 +901,7 @@ def dash_discard(sid: str, body: DashActIn) -> dict:
     # Close without saving: back to the last saved copy when a post exists (undo cleared); a never-saved draft is deleted
     # with its session (session = null).
     s = _owned(sid, body.acting_user_id)
+    _idle(sid)
     kept = report_dash.discard_changes(s["id"])
     if kept is None:
         return {"session": None, "deleted": True}
@@ -683,6 +964,24 @@ def _mail_body(state: dict, charts: list[dict], title: str, summary: str, sender
     return "\n".join(lines)
 
 
+def _mail_body_html(state: dict, title: str, summary: str, sender: str) -> str:
+    """HTML 리포트(v3) 메일 본문(평문) — 제목 · 요약 · 데이터 출처. HTML 은 싣지 않는다(받는 쪽에서 실행되면 안 된다), 대화도 싣지 않는다.
+    The plain-text body for an HTML report (v3): title, summary and data sources; never the page itself or the conversation."""
+    lines = [title, ""]
+    if summary:
+        lines += [summary, ""]
+    lines.append("[대시보드] Ai365 리포트 에이전트의 HTML 대시보드입니다. 내용은 Ai365 에서 열어 보세요.")
+    srcs = [x for x in state.get("sources") or [] if not (x.get("origin") or {}).get("clone_of")]
+    if srcs:
+        lines += ["", "[데이터 출처]"]
+        for x in srcs:
+            name = ", ".join(x.get("tables") or []) or x.get("label") or x.get("name") or ""
+            when = str(x.get("fetched_at") or "").replace("T", " ")[:16]
+            lines.append(f"- {name}" + (f" · {when}" if when else ""))
+    lines += ["", f"Ai365 리포트 에이전트에서 {sender}님이 공유했습니다."]
+    return "\n".join(lines)
+
+
 @router.post("/dash/{sid}/mail")
 def dash_mail(sid: str, body: MailIn) -> dict:
     """이메일로 공유(2026-09-22 사용자 지시) — 대시보드 전체 또는 차트 하나(리포트)를 제목·요약·인사이트 본문으로 가상 메일함(보낸 편지함)에
@@ -694,6 +993,10 @@ def dash_mail(sid: str, body: MailIn) -> dict:
     # chosen people plus every active member of the chosen departments. Sharing is not a change to the dashboard.
     s = _owned(sid, body.acting_user_id)
     state = s["state"]
+    if report_html.is_v3(state):   # HTML 리포트: 대시보드 한 장 전체(차트 하나만 떼어 보내기는 없다) / v3: the whole page only
+        if not state["html"]:
+            raise HTTPException(status_code=422, detail="아직 만든 화면이 없어 공유할 수 없습니다")
+        return _mail_out(state, [], state["title"], state.get("summary") or "", body)
     if not state["charts"]:
         raise HTTPException(status_code=422, detail="차트가 없는 대시보드는 공유할 수 없습니다")
     charts, title, summary = state["charts"], state["title"], report_dash.summary_of(state)
@@ -714,7 +1017,9 @@ def _mail_out(state: dict, charts: list[dict], title: str, summary: str, body: M
     if not to:
         raise HTTPException(status_code=422, detail="받는 사람이 없습니다. 이메일, 이름 또는 부서를 추가해 주세요")
     subject = f"[Ai365 리포트] {title}"
-    text = _mail_body(state, charts, title, summary, _acting_name(body.acting_user_id))
+    sender = _acting_name(body.acting_user_id)
+    text = (_mail_body_html(state, title, summary, sender) if report_html.is_v3(state)
+            else _mail_body(state, charts, title, summary, sender))
     sent = smart_seed.mail_send(to, subject, text)
     url = ("https://outlook.office.com/mail/deeplink/compose?to=" + quote(",".join(to), safe="")
            + "&subject=" + quote(subject, safe="") + "&body=" + quote(text[:1500], safe=""))
@@ -733,9 +1038,13 @@ def personal_mail(rid: str, body: MailIn) -> dict:
     if p is None or p.get("board") != f"me:{owner}":
         raise HTTPException(status_code=404, detail="해당 리포트가 없거나 소유자가 아닙니다")
     state = report_dash.state_of(p.get("data") or {})
+    title = str(p.get("title") or state["title"] or "")
+    if report_html.is_v3(state):   # HTML 리포트(v3) 글 / an HTML report post
+        if not state["html"]:
+            raise HTTPException(status_code=422, detail="화면(HTML)이 없는 글은 공유할 수 없습니다")
+        return _mail_out(state, [], title, str(p.get("summary") or "").strip() or state.get("summary") or "", body)
     if not state["charts"]:
         raise HTTPException(status_code=422, detail="차트가 없는 글은 공유할 수 없습니다")
-    title = str(p.get("title") or state["title"] or "")
     summary = str(p.get("summary") or "").strip() or report_dash.summary_of(state)
     return _mail_out(state, state["charts"], title, summary, body)
 
@@ -746,6 +1055,13 @@ def dash_snapshot(sid: str, acting_user_id: str = "", chart: str = "") -> dict:
     # Post-ready data: one chart (a report) when `chart` is given, else the whole dashboard. Never the conversation.
     s = _owned(sid, acting_user_id)
     state = s["state"]
+    if report_html.is_v3(state):   # HTML 리포트(v3): 한 장 전체 = 대시보드 글 하나 / v3: the whole page as one dashboard post
+        if chart:
+            raise HTTPException(status_code=422, detail="HTML 대시보드는 차트 하나만 떼어 공유할 수 없습니다")
+        if not state["html"]:
+            raise HTTPException(status_code=422, detail="아직 만든 화면이 없어 저장하거나 공유할 수 없습니다")
+        data = report_html.post_data(state)
+        return {"kind": "dashboard", "title": data["title"], "summary": state.get("summary") or "", "data": data}
     if not state["charts"]:
         raise HTTPException(status_code=422, detail="차트가 없는 대시보드는 저장하거나 공유할 수 없습니다")
     try:
@@ -761,6 +1077,8 @@ def dash_save_chart(sid: str, cid: str, body: DashActIn) -> dict:
     """차트 하나를 내 보관소에 리포트로 저장(그 차트의 Source·필터 포함 — 나중에 다시 열어 고칠 수 있다)."""
     # Save one chart to my library as a report, with its source and filters so it can be reopened and edited.
     s = _owned(sid, body.acting_user_id)
+    if report_html.is_v3(s["state"]):
+        raise HTTPException(status_code=422, detail="HTML 대시보드는 [저장]으로 한 장 전체를 저장합니다")
     try:
         data = report_dash.report_data(s["state"], cid)
     except ValueError as e:

@@ -837,10 +837,250 @@
     return out;
   }
 
+  /* ── HTML 리포트(상태 v3, 2026-12-05, docs/report-agent-html.md) 순수 함수 ──
+     결과물 = LLM 이 쓴 HTML 한 장. 그것을 <iframe sandbox="allow-scripts">(allow-same-origin 없음) 의 srcdoc 로 돌린다.
+     srcdoc = 우리 머리(CSP meta 가 맨 앞 · 기본 글꼴 · Chart.js 인라인 · 데이터 JSON · 런타임 AI365) + LLM 의 문서(doctype 만 뺀다).
+     CSP 는 외부 요청을 전부 막고(default-src 'none', 인라인 스크립트 · 스타일 · data: 이미지 · 글꼴만), 글꼴 Pretendard 는 부모가 ArrayBuffer 로 건넨다.
+     Pure helpers of the HTML report (state v3): the result is one LLM-written page run as the srcdoc of <iframe sandbox="allow-scripts">
+     (no allow-same-origin). srcdoc = our head (the CSP meta first, the base font, Chart.js inlined, the data JSON, the AI365 runtime)
+     followed by the LLM document without its doctype. The CSP blocks every outside request; Pretendard is handed over as ArrayBuffers. */
+  const RH_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; "
+    + "media-src 'none'; object-src 'none'; child-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; manifest-src 'none'";
+  const RH_SANDBOX = 'allow-scripts';
+  const RH_FONT = '"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Segoe UI",sans-serif';
+  const RH_BASE_CSS = 'html,body{margin:0;}body{font-family:' + RH_FONT + ';color:#21242C;background:#FFFFFF;-webkit-font-smoothing:antialiased;}';
+  /* JSON 을 <script> 안에 안전하게(</script> · <!-- 가 생기지 않게) / JSON that is safe inside a <script> element */
+  function rhJson(v) {
+    return JSON.stringify(v === undefined ? null : v).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
+      .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  }
+  /* 앞의 주석 · doctype 을 뗀다 — 우리 머리가 문서의 시작이어야 CSP 가 모든 스크립트보다 먼저 선다 / drop leading comments and the doctype so our head (and its CSP) comes first */
+  function rhStripDoctype(html) { return String(html || '').replace(/^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i, ''); }
+  /* iframe 에 넣는 데이터 = Source 의 화면용 모양 / the data handed to the iframe: the sources as the page sees them */
+  function rhDocData(state) {
+    return { title: (state && state.title) || '', sources: ((state && state.sources) || []).map(function (s) {
+      return { id: s.id, label: s.label || s.name || s.id, columns: s.columns || [], rows: s.rows || [], types: s.types || {}, periods: s.periods || {},
+        tables: s.tables || [], fetched_at: s.fetched_at || '' };
+    }) };
+  }
+  /* 글꼴 넣기(iframe 안에서 돈다) — 부모가 건넨 woff2 ArrayBuffer 로 FontFace, 다 넣으면 차트를 다시 그려 캔버스 글자도 Pretendard 로
+     Load the fonts (runs inside the iframe): FontFace from the woff2 ArrayBuffers the parent hands over, then redraw the charts */
+  function rhLoadFonts(list) {
+    var W = window, D = document, jobs = [];
+    if (!W.FontFace || !D.fonts) return;
+    (list || []).forEach(function (f) {
+      try { var face = new W.FontFace('Pretendard', f.data, { weight: String(f.weight || 400), style: 'normal' }); D.fonts.add(face); jobs.push(face.load()); } catch (e) { /* noop */ }
+    });
+    Promise.all(jobs).then(function () {
+      var C = W.Chart;
+      if (C && C.instances) Object.keys(C.instances).forEach(function (k) { try { C.instances[k].update('none'); } catch (e) { /* noop */ } });
+    }, function () { /* noop */ });
+  }
+  /* iframe 안의 런타임 AI365(문자열로 srcdoc 에 들어간다 — 바깥 변수를 쓰지 않는다): 데이터 · 작은 도우미 · 그리는 함수 등록 · 새로고침 · 오류 알림.
+     밖으로 나가는 API(WebRTC · 소켓 · fetch 등)는 지운다(CSP 가 주된 벽, 이건 보조).
+     The runtime inside the iframe (stringified into srcdoc, so it uses no outer variables): data, small helpers, the render
+     registry, data refresh and error reports. Outbound APIs (WebRTC, sockets, fetch) are removed as a second line behind the CSP. */
+  function rhRuntime(loadFonts) {
+    'use strict';
+    var W = window, D = document, inFrame = W.parent !== W, ready = false, A = {}, rowsCache = {}, renders = [], charts = [];
+    ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate', 'WebSocket', 'EventSource',
+      'Worker', 'SharedWorker', 'XMLHttpRequest', 'fetch', 'BroadcastChannel', 'WebTransport'].forEach(function (k) {
+      try { Object.defineProperty(W, k, { value: undefined, writable: false, configurable: false }); } catch (e) { /* noop */ }
+    });
+    try { Object.defineProperty(W.navigator, 'sendBeacon', { value: function () { return false; } }); } catch (e) { /* noop */ }
+    function post(m) { if (inFrame) { try { W.parent.postMessage(m, '*'); } catch (e) { /* noop */ } } }
+    function setData(d) {
+      d = d || {};
+      A.title = String(d.title || ''); A.sources = {}; A._order = []; rowsCache = {};
+      (d.sources || []).forEach(function (s) { if (s && s.id) { A.sources[s.id] = s; A._order.push(s.id); } });
+    }
+    var node = D.getElementById('ai365-data');
+    try { setData(JSON.parse(node ? node.textContent : '{}')); } catch (e) { setData({}); }
+    A.ids = function () { return A._order.slice(); };
+    A.source = function (id) { return A.sources[id || A._order[0]] || null; };
+    A.rows = function (id) {
+      var key = id || A._order[0], s = A.sources[key];
+      if (!s) return [];
+      if (!rowsCache[key]) rowsCache[key] = (s.rows || []).map(function (r) { var o = {}; (s.columns || []).forEach(function (c, i) { o[c] = r[i]; }); return o; });
+      return rowsCache[key].slice();
+    };
+    A.num = function (v) {
+      if (typeof v === 'number') return isFinite(v) ? v : null;
+      if (v === null || v === undefined || typeof v === 'boolean') return null;
+      var s = String(v).replace(/,/g, '').trim();
+      if (s.slice(-1) === '%') s = s.slice(0, -1).trim();
+      if (!s) return null;
+      var n = Number(s);
+      return isFinite(n) ? n : null;
+    };
+    function vals(rows, col) {
+      var out = [];
+      (rows || []).forEach(function (r) { var n = A.num(r !== null && typeof r === 'object' ? r[col] : r); if (n !== null) out.push(n); });
+      return out;
+    }
+    A.sum = function (rows, col) { return vals(rows, col).reduce(function (a, b) { return a + b; }, 0); };
+    A.avg = function (rows, col) { var v = vals(rows, col); return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; };
+    A.min = function (rows, col) { var v = vals(rows, col); return v.length ? Math.min.apply(null, v) : null; };
+    A.max = function (rows, col) { var v = vals(rows, col); return v.length ? Math.max.apply(null, v) : null; };
+    A.count = function (rows, col) {
+      if (col === undefined) return (rows || []).length;
+      return (rows || []).filter(function (r) { return r && r[col] !== null && r[col] !== undefined && r[col] !== ''; }).length;
+    };
+    A.group = function (rows, by, col, agg) {
+      var how = agg || 'sum', order = [], map = {};
+      (rows || []).forEach(function (r) {
+        var k = (r[by] === null || r[by] === undefined) ? '' : String(r[by]);
+        if (!map[k]) { map[k] = []; order.push(k); }
+        map[k].push(r);
+      });
+      return order.map(function (k) {
+        var g = map[k], value = how === 'count' ? (col ? A.count(g, col) : g.length) : ((A[how] && how !== 'group') ? A[how](g, col) : A.sum(g, col));
+        return { key: k, value: value, rows: g };
+      });
+    };
+    A.fmt = function (n, o) {
+      o = o || {};
+      var x = typeof n === 'number' ? n : A.num(n), d = o.digits;
+      if (x === null || x === undefined || !isFinite(x)) return '-';
+      var abs = Math.abs(x), txt, opt = function (dd, def) { return { minimumFractionDigits: dd === undefined ? 0 : dd, maximumFractionDigits: dd === undefined ? def : dd }; };
+      if (o.compact && abs >= 1e8) txt = (x / 1e8).toLocaleString('ko-KR', opt(d, 1)) + '억';
+      else if (o.compact && abs >= 1e4) txt = (x / 1e4).toLocaleString('ko-KR', opt(d, 1)) + '만';
+      else txt = x.toLocaleString('ko-KR', opt(d, Number.isInteger(x) ? 0 : (abs < 10 ? 2 : 1)));
+      return txt + (o.unit || '');
+    };
+    A.pct = function (a, b, digits) { var x = A.num(a), y = A.num(b); if (x === null || !y) return '-'; return A.fmt(x / y * 100, { digits: digits === undefined ? 1 : digits }) + '%'; };
+    A.esc = function (s) {
+      return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+    };
+    A.colors = ['#4450CE', '#22B8CF', '#F59F00', '#12B886', '#E64980', '#868E96'];
+    A.chart = function (target, config) {
+      var el = typeof target === 'string' ? D.getElementById(target) : target;
+      if (!el || !W.Chart) return null;
+      var old = W.Chart.getChart ? W.Chart.getChart(el) : null;
+      if (old) old.destroy();
+      var c = new W.Chart(el, config);
+      charts.push(c);
+      return c;
+    };
+    function run(fn) { try { fn(); } catch (e) { post({ type: 'ai365-error', message: String((e && e.message) || e).slice(0, 300) }); } }
+    A.render = function (fn) { if (typeof fn !== 'function') return; renders.push(fn); if (ready) run(fn); };
+    W.AI365 = A;
+    if (W.Chart && W.Chart.defaults) {
+      W.Chart.defaults.font.family = '"Pretendard",-apple-system,"Segoe UI",sans-serif';
+      W.Chart.defaults.color = '#5D616A';
+      W.Chart.defaults.borderColor = '#EEF0F5';
+    }
+    W.addEventListener('error', function (e) { post({ type: 'ai365-error', message: String((e && e.message) || 'error').slice(0, 300) }); });
+    W.addEventListener('unhandledrejection', function (e) { post({ type: 'ai365-error', message: String((e && e.reason && e.reason.message) || (e && e.reason) || 'error').slice(0, 300) }); });
+    D.addEventListener('click', function (e) {   // 문서 안 링크로 다른 곳에 가지 않는다(# 만 허용) / no link navigation except # anchors
+      // svg 의 a(xlink:href · 애니메이션으로 바뀐 주소)와 href 를 단 다른 요소까지 본다(2차 검토) / svg links (xlink:href, animated values) and any element with href too
+      var a = e.target && e.target.closest ? e.target.closest('a,area,[href]') : null;
+      if (!a) return;
+      var h = a.href, v = (h && typeof h === 'object') ? String(h.animVal || h.baseVal || '') : String(a.getAttribute('href') || '');
+      if (v.charAt(0) !== '#') e.preventDefault();
+    }, true);
+    W.addEventListener('message', function (e) {   // 부모가 보낸 것만(글꼴 · 새 데이터) / only the parent's messages (fonts, new data)
+      if (!inFrame || e.source !== W.parent) return;
+      var m = e.data || {};
+      if (m.type === 'ai365-fonts') loadFonts(m.fonts);
+      else if (m.type === 'ai365-data') {
+        setData(m.data);
+        if (!renders.length) { post({ type: 'ai365-norender' }); return; }
+        charts.forEach(function (c) { try { c.destroy(); } catch (err) { /* noop */ } });
+        charts = [];
+        renders.forEach(run);
+        post({ type: 'ai365-rendered' });
+      }
+    });
+    D.addEventListener('DOMContentLoaded', function () {
+      ready = true;
+      renders.slice().forEach(run);
+      post({ type: 'ai365-ready', render: renders.length > 0 });
+    });
+  }
+  /* 흘려 받는 동안의 미리보기 런타임(iframe 안): 받은 HTML 을 DOMParser 로 읽어 스타일과 본문만 옮긴다 — 스크립트 · 프레임 · 링크 · on* 속성은 버린다
+     The preview runtime while streaming (inside the iframe): the received HTML is parsed and only styles and body move over;
+     scripts, frames, links and on* attributes are dropped */
+  function rhStreamRuntime(loadFonts) {
+    var W = window, D = document, css = D.getElementById('ai365-stream-css');
+    D.addEventListener('click', function (e) { e.preventDefault(); }, true);   // 미리보기는 눌러도 어디로도 가지 않는다(svg 애니메이션 주소 포함) / the preview never navigates on a click
+    W.addEventListener('message', function (e) {
+      if (e.source !== W.parent) return;
+      var m = e.data || {};
+      if (m.type === 'ai365-fonts') { loadFonts(m.fonts); return; }
+      if (m.type !== 'ai365-stream') return;
+      var doc = new DOMParser().parseFromString(String(m.html || ''), 'text/html');
+      Array.prototype.forEach.call(doc.querySelectorAll('script,iframe,frame,object,embed,link,meta,base,noscript,form'), function (n) { n.remove(); });
+      Array.prototype.forEach.call(doc.querySelectorAll('*'), function (el) {
+        Array.prototype.slice.call(el.attributes).forEach(function (a) {
+          const n = a.name.toLowerCase(), v = String(a.value || '').replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase();
+          const url = /^(href|src|srcset|action|formaction|xlink:href|poster|background|ping|data|lowsrc|dynsrc|cite|longdesc)$/.test(n);
+          if (/^on/.test(n) || (url && !(v.charAt(0) === '#' || (n === 'src' && v.indexOf('data:image/') === 0 && v.indexOf('svg') < 0)))) el.removeAttribute(a.name);
+        });
+      });
+      css.textContent = Array.prototype.map.call(doc.querySelectorAll('style'), function (s) { return s.textContent; }).join('\n');
+      Array.prototype.forEach.call(doc.querySelectorAll('style'), function (s) { s.remove(); });
+      D.body.className = doc.body ? doc.body.className : '';
+      // 다시 직렬화하지 않고 정리한 노드를 그대로 옮긴다 — innerHTML 로 다시 읽으면 math · svg 이름공간이 바뀌며 지운 것이 되살아난다(mXSS, 4차 검토)
+      // The cleaned nodes move as they are, never re-serialized: re-reading through innerHTML can flip math/svg namespaces and revive what was removed (mXSS, round 4)
+      var kids = doc.body ? Array.prototype.slice.call(doc.body.childNodes) : [];
+      D.body.replaceChildren.apply(D.body, kids.map(function (n) { return D.adoptNode(n); }));
+    });
+  }
+  /* 완성본 문서 — opts.chartJs(Chart.js 글), opts.fontCss(내려받기용 @font-face) / the finished document */
+  function rhBuildDoc(html, data, opts) {
+    opts = opts || {};
+    const chart = String(opts.chartJs || '').replace(/\/\/# sourceMappingURL=\S*\s*$/, '').replace(/<\/script/gi, '<\\/script');
+    return '<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">'
+      + '<meta http-equiv="Content-Security-Policy" content="' + RH_CSP + '">'
+      + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+      + (opts.fontCss ? '<style>' + opts.fontCss + '</style>' : '')
+      + '<style>' + RH_BASE_CSS + '</style>'
+      + (chart ? '<script>' + chart + '</script>' : '')
+      + '<script type="application/json" id="ai365-data">' + rhJson(data || {}) + '</script>'
+      + '<script>(' + rhRuntime.toString() + ')(' + rhLoadFonts.toString() + ');</script>'
+      + rhStripDoctype(html);
+  }
+  /* 흘려 받는 동안 쓰는 빈 문서(같은 CSP) / the empty document used while streaming (same CSP) */
+  function rhStreamShell() {
+    return '<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + RH_CSP + '">'
+      + '<style>' + RH_BASE_CSS + 'canvas{background:#F2F4FA;border-radius:8px;}</style><style id="ai365-stream-css"></style>'
+      + '<script>(' + rhStreamRuntime.toString() + ')(' + rhLoadFonts.toString() + ');</script></head><body></body></html>';
+  }
+  /* 흘려 받은 글 → 미리보기할 문서 조각(요약 주석 · 코드 펜스 앞부분은 뗀다) / the streamed text → the partial document to preview */
+  function rhStreamDoc(text) {
+    const t = String(text || '');
+    const m = /<!doctype\s+html|<html[\s>]/i.exec(t);
+    if (m) return t.slice(m.index);
+    return t.replace(/^\s*```[a-z]*\s*/i, '').replace(/<!--\s*summary[\s\S]*?(-->|$)/i, '').trim();
+  }
+  /* SSE 프레임 읽기 — 빈 줄로 나뉜 'event:' · 'data:' 줄. 반환 {events:[{event, data}], rest(남은 조각)} / read SSE frames */
+  function rhParseSse(buf) {
+    const out = [];
+    let rest = String(buf || '').replace(/\r\n/g, '\n'), i;
+    while ((i = rest.indexOf('\n\n')) >= 0) {
+      const frame = rest.slice(0, i);
+      rest = rest.slice(i + 2);
+      let ev = 'message';
+      const lines = [];
+      frame.split('\n').forEach(function (line) {
+        if (line.indexOf('event:') === 0) ev = line.slice(6).trim();
+        else if (line.indexOf('data:') === 0) lines.push(line.slice(5).replace(/^ /, ''));
+      });
+      if (!lines.length) continue;
+      let data = null;
+      try { data = JSON.parse(lines.join('\n')); } catch (e) { data = null; }
+      out.push({ event: ev, data: data });
+    }
+    return { events: out, rest: rest };
+  }
+
   const PURE = { rdTraceTree: rdTraceTree, rdNum: rdNum, rdKey: rdKey, rdFilteredRows: rdFilteredRows, rdCompute: rdCompute, rdFmt: rdFmt, rdChartConfig: rdChartConfig, PALETTES: PALETTES,
     rdParsePeriod: rdParsePeriod, rdPeriodKey: rdPeriodKey, rdMarkColors: rdMarkColors, rdDrillChart: rdDrillChart,
     rdLinkClones: rdLinkClones, rdKpi: rdKpi, rdCompareRange: rdCompareRange, rdRangeTest: rdRangeTest, rdNextPeriodLabels: rdNextPeriodLabels,
-    rdTrend: rdTrend, rdThemePalette: rdThemePalette, rdPickIndex: rdPickIndex, rdDrillSig: rdDrillSig, OTHERS: OTHERS };
+    rdTrend: rdTrend, rdThemePalette: rdThemePalette, rdPickIndex: rdPickIndex, rdDrillSig: rdDrillSig, OTHERS: OTHERS,
+    RH_CSP: RH_CSP, RH_SANDBOX: RH_SANDBOX, rhJson: rhJson, rhStripDoctype: rhStripDoctype, rhDocData: rhDocData, rhBuildDoc: rhBuildDoc,
+    rhStreamShell: rhStreamShell, rhStreamDoc: rhStreamDoc, rhParseSse: rhParseSse };
   if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
@@ -928,6 +1168,24 @@
     '이 버전으로 이어가기': 'Continue from this version', '미리보기 닫기': 'Close preview', '대시보드 생성': 'Dashboard created', '변경': 'Changed',
     '미리보기 중에는 바꿀 수 없습니다. 이 버전으로 이어가거나 미리보기를 닫아 주세요.': 'Nothing can be changed while previewing. Continue from this version or close the preview.',
     '미리보기 중입니다. 이어가려면 [이 버전으로 이어가기]를 누르세요.': 'Previewing. Press [Continue from this version] to keep editing.',
+    // HTML 리포트(v3, 2026-12-05) / the HTML report (v3)
+    '미리보기': 'Preview', '코드': 'Code', '대화': 'Chat', '채팅 열기': 'Open chat', '채팅 접기': 'Fold chat', '멈추기': 'Stop',
+    '.html 내려받기': 'Download .html', '버전 고르기': 'Pick a version', '현재 작업본': 'Working copy', '버전 없음': 'No versions',
+    '복사': 'Copy', '복사했습니다.': 'Copied.', '줄': 'lines', '쓰는 중…': 'Writing…', '리포트 미리보기': 'Report preview',
+    '요청을 살피는 중…': 'Reading the request…', '데이터를 조회하는 중…': 'Querying data…', 'HTML 을 쓰는 중…': 'Writing the HTML…',
+    'HTML 을 고치는 중…': 'Editing the HTML…', '숫자와 안전을 검사하는 중…': 'Checking numbers and safety…',
+    '검사에서 찾은 문제를 고치는 중…': 'Fixing what the check found…', '블록을 찾지 못해 문서 전체를 다시 쓰는 중…': 'Blocks not found, rewriting the whole page…',
+    '아직 화면이 없습니다': 'No page yet', '대시보드를 만들지 못했습니다': 'Could not build the dashboard', '다시 만들기': 'Try again',
+    '오른쪽 채팅에 보고 싶은 내용을 요청해 보세요. 예: 지난달 부서별 매출을 대시보드로 보여줘': 'Ask for what you want to see in the chat on the right, e.g. show last month\'s sales by department as a dashboard',
+    '대시보드에 바라는 점을 입력하세요. 예: 지점별 비교 차트를 추가해 줘': 'Tell the agent what to change, e.g. add a chart comparing branches',
+    '결과물이 다른 페이지로 이동해서 닫았습니다.': 'The page navigated away, so it was closed.', '다시 그리기': 'Draw again',
+    '다른 사람이 만든 화면입니다. 데이터를 새로 조회하거나 고치면 내 화면으로 새로 만듭니다.': 'Someone else made this page. Querying new data or editing rebuilds it as your own page.',
+    '내 화면으로 다시 만들기': 'Rebuild as my page', '멈췄습니다.': 'Stopped.',
+    '결과물 스크립트 오류': 'Page script error', '멈췄습니다. 바뀐 내용은 저장되지 않았습니다.': 'Stopped. Nothing was changed.',
+    '연결이 끊겼습니다. 다시 시도해 주세요.': 'The connection dropped. Please try again.', '아직 만든 화면이 없어 저장할 수 없습니다.': 'There is no page to save yet.',
+    'HTML 대시보드': 'HTML dashboard', '화면이 없는 대시보드입니다': 'This dashboard has no page',
+    'HTML 작성': 'Write HTML', 'HTML 수정': 'Edit HTML', 'HTML 다시 쓰기': 'Rewrite HTML', '숫자 · 안전 검사': 'Number and safety check',
+    '검사 결과 고침': 'Fix after the check', '기본 틀로 작성': 'Fallback page', '검사': 'Checks', '고쳐 달라고 하기': 'Ask to fix it',
   };
   if (typeof AI365_KO2EN !== 'undefined' && typeof AI365_EN2KO !== 'undefined') {
     Object.keys(DICT).forEach(function (k) {   // 있는 키와 값은 건드리지 않는다(역방향 사전 보호) / never override existing keys or values
@@ -976,6 +1234,10 @@
     collapse: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>',
     history: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>',
     chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+    // HTML 리포트(v3, 2026-12-05): 채팅 열기 · 접기 · 멈추기 / the HTML report: open and fold the chat, stop
+    chat: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
+    fold: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path d="m8 10 2 2-2 2"/></svg>',
+    stop: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
   };
 
   (function style() {
@@ -1528,6 +1790,82 @@
       '.ai365-rdv-src .row{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;padding:6px 0;border-top:1px solid ' + ST2 + ';color:' + FG3 + ';}',
       '.ai365-rdv-src .row:first-of-type{border-top:0;}',
       '.ai365-rdv-src .row b{color:' + FG2 + ';}',
+      /* HTML 리포트(v3, 2026-12-05): 왼쪽 결과물(머리줄 [미리보기 | 코드] · 버전 · 동작, 무대 = 샌드박스 iframe 또는 코드) + 오른쪽 채팅 380px(접기)
+         The HTML report (v3): the result on the left (header with preview/code, versions and actions; the stage is the sandboxed iframe
+         or the code) and the 380px chat on the right (foldable) */
+      '.ai365-rh{flex:1;min-height:0;display:flex;background:' + BG3 + ';}',
+      '.ai365-rh-art{flex:1;min-width:0;display:flex;flex-direction:column;background:' + BG1 + ';position:relative;}',
+      '.ai365-rh-top{position:relative;z-index:6;display:flex;align-items:center;gap:6px;padding:8px 12px 8px 16px;min-height:52px;box-sizing:border-box;border-bottom:1px solid ' + ST2 + ';background:' + BG1 + ';}',
+      '.ai365-rh-top h2{margin:0 4px 0 0;font:' + SUB2 + ';color:' + FG1 + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:34%;}',
+      '.ai365-rh-top .sp{flex:1;min-width:8px;}',
+      '.ai365-rh-seg{display:inline-flex;gap:2px;padding:2px;margin-left:6px;border-radius:' + R_BTN + ';background:' + BG4 + ';flex:none;}',
+      '.ai365-rh-seg button{height:28px;padding:0 12px;border:0;border-radius:6px;background:none;font:' + CAP1S + ';color:' + FG3 + ';cursor:pointer;}',
+      '.ai365-rh-seg button:hover{color:' + FG1 + ';}',
+      '.ai365-rh-seg button.on{background:' + BG1 + ';color:' + FG1 + ';box-shadow:' + SH4 + ';}',
+      '.ai365-rh-vwrap{position:relative;display:inline-flex;flex:none;min-width:0;}',
+      '.ai365-rh-vbtn{display:inline-flex;align-items:center;gap:6px;height:32px;max-width:260px;padding:0 10px;font:' + CAP1S + ';color:' + FG2 + ';background:' + BG1 + ';border:1px solid ' + ST1 + ';border-radius:' + R_BTN + ';cursor:pointer;}',
+      '.ai365-rh-vbtn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}',
+      '.ai365-rh-vbtn svg{flex:none;color:' + FG3 + ';}',
+      '.ai365-rh-vbtn:hover:not(:disabled){background:' + BG1_H + ';border-color:' + ST1_H + ';}',
+      '.ai365-rh-vbtn.pv{background:' + BRAND2 + ';border-color:' + BSTROKE2 + ';color:' + FGB2 + ';}',
+      '.ai365-rh-vbtn:disabled{cursor:default;color:' + FG_DIS + ';background:' + BG_DIS + ';border-color:' + ST_DIS + ';}',
+      '.ai365-rh-vmenu{position:absolute;top:calc(100% + 4px);left:0;z-index:31;min-width:260px;max-height:360px;overflow:auto;background:' + BG1 + ';border-radius:' + R_MENU + ';box-shadow:' + SH16 + ';padding:4px;display:flex;flex-direction:column;gap:2px;}',
+      '.ai365-rh-vmenu button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:6px 8px;border:0;border-radius:' + R_ITEM + ';background:none;text-align:left;cursor:pointer;}',
+      '.ai365-rh-vmenu button b{font:' + CAP1S + ';color:' + FG1 + ';}',
+      '.ai365-rh-vmenu button span{font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-rh-vmenu button:hover{background:' + SUB_H + ';}',
+      '.ai365-rh-vmenu button.on{background:' + SUB_S + ';}',
+      '.ai365-rh-stage{flex:1;min-height:0;position:relative;background:' + BG3 + ';}',
+      '.ai365-rh-frame,.ai365-rh-live,.ai365-rh-code,.ai365-rh-over{position:absolute;inset:0;}',
+      '.ai365-rh-frame[hidden],.ai365-rh-live[hidden],.ai365-rh-code[hidden],.ai365-rh-over[hidden]{display:none;}',
+      '.ai365-rh-live{z-index:2;background:' + BG1 + ';}',
+      '.ai365-rh-ifr{display:block;width:100%;height:100%;border:0;background:#FFFFFF;}',
+      '.ai365-rh-code{z-index:3;display:flex;flex-direction:column;background:#FBFCFE;}',
+      '.ai365-rh-cbar{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 16px;border-bottom:1px solid ' + ST2 + ';background:' + BG1 + ';font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-rh-cbar .sp{flex:1;}',
+      '.ai365-rh-cbar .live{color:' + FGB2 + ';font-weight:600;}',
+      '.ai365-rh-pre{flex:1;min-height:0;margin:0;overflow:auto;padding:12px 0;font:12px/18px ui-monospace,"Cascadia Code",Consolas,"D2Coding",monospace;color:#2B2F38;counter-reset:ln;tab-size:2;}',
+      '.ai365-rh-pre .ln{display:block;min-height:18px;padding:0 16px 0 60px;position:relative;white-space:pre-wrap;word-break:break-all;}',
+      '.ai365-rh-pre .ln::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:44px;text-align:right;color:#A0A5B0;-webkit-user-select:none;user-select:none;}',
+      '.ai365-rh-over{z-index:4;display:flex;align-items:center;justify-content:center;pointer-events:none;}',
+      '.ai365-rh-over>*{pointer-events:auto;}',
+      '.ai365-rh-over.veil{background:rgba(255,255,255,.62);}',
+      '.ai365-rh-over.solid{background:' + BG3 + ';}',
+      '.ai365-rh-busy{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:' + R_FULL + ';background:' + BG1 + ';box-shadow:' + SH16 + ';font:' + B1S + ';color:' + FG1 + ';}',
+      '.ai365-rh-empty{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:440px;padding:28px 24px;text-align:center;font:' + B1 + ';color:' + FG3 + ';}',
+      '.ai365-rh-empty b{font:' + SUB2 + ';color:' + FG1 + ';}',
+      '.ai365-rh-skel{width:440px;max-width:100%;display:flex;flex-direction:column;gap:12px;margin-top:8px;}',
+      '.ai365-rh-skel i{display:block;height:64px;border-radius:' + R12 + ';background:linear-gradient(90deg,' + BG4 + ' 25%,' + BG1 + ' 50%,' + BG4 + ' 75%);background-size:200% 100%;animation:ai365RdSkel 1.2s linear infinite;}',
+      '.ai365-rh-skel i.tall{height:180px;}',
+      '.ai365-rh-err{position:absolute;left:12px;bottom:12px;z-index:5;max-width:min(60%,560px);display:flex;gap:6px;align-items:flex-start;background:' + BAD_BG + ';color:' + BAD + ';border:1px solid ' + BAD_BD + ';border-radius:' + R_MB + ';padding:6px 10px;font:' + CAP1 + ';}',
+      '.ai365-rh-err b{flex:none;}',
+      '.ai365-rh-side{width:380px;flex:none;min-height:0;display:flex;flex-direction:column;background:' + BG1 + ';border-left:1px solid ' + ST2 + ';}',
+      '.ai365-rh.side-off .ai365-rh-side{display:none;}',
+      '.ai365-rh-shd{display:flex;align-items:center;gap:8px;min-height:52px;box-sizing:border-box;padding:8px 10px 8px 16px;border-bottom:1px solid ' + ST2 + ';}',
+      '.ai365-rh-shd b{font:' + SUB2 + ';color:' + FG1 + ';}',
+      '.ai365-rh-shd .sp{flex:1;}',
+      '.ai365-rh-msgs{flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px;}',
+      '.ai365-rh-msgs .ai365-rd-msg{max-width:88%;}',
+      '.ai365-rh-msgs .ai365-rd-msg.agent{max-width:100%;}',
+      '.ai365-rh-side .ai365-rd-dock{padding:12px;}',
+      '.ai365-rh-side .ai365-rd-inrow{box-shadow:' + SH4 + ';border-radius:' + R12 + ';}',
+      '.ai365-rh-side .ai365-rd-inrow textarea{font:' + B1 + ';}',
+      '.ai365-rd-send.stop{background:' + FG1 + ';}',
+      '.ai365-rd-send.stop:hover{background:' + FG2 + ';}',
+      '.ai365-rh-tm{font:' + CAP1 + ';color:' + FG3 + ';margin-left:4px;}',
+      '.ai365-rh-blocked{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;background:' + BG3 + ';font:' + B1S + ';color:' + BAD + ';}',
+      // 게시판 상세의 읽기 전용 HTML 뷰어 / the board detail's read-only HTML viewer
+      '.ai365-rhv-frame{position:relative;height:min(80vh,960px);min-height:420px;border:1px solid ' + ST2 + ';border-radius:' + R12 + ';overflow:hidden;background:#FFFFFF;}',
+      '.ai365-rhv .ai365-rdv-src{margin-top:12px;}',
+      // 게시판 카드의 작은 미리보기: 가상 폭 1200px 로 그려 카드에 맞게 줄인다(누를 수 없음) / the board card preview, rendered 1200px wide and scaled down
+      '.ai365-rht{position:relative;overflow:hidden;}',
+      '.ai365-rht-box{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;}',
+      '.ai365-rht-box .ai365-rh-ifr{pointer-events:none;opacity:0;transition:opacity .2s ease;}',
+      '.ai365-rht.ai365-rht-ok .ai365-rht-box .ai365-rh-ifr{opacity:1;}',
+      '.ai365-rht-box .ai365-rh-blocked{display:none;}',
+      '.ai365-rh-art .ai365-rd-pvbar{z-index:8;}',
+      '.ai365-rh-foreign{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid ' + ST2 + ';background:' + INFO_BG + ';font:' + CAP1 + ';color:' + FG2 + ';}',
+      '.ai365-rh-foreign span{flex:1;min-width:0;}',
     ].join('\n');
     document.head.appendChild(s);
   })();
@@ -2500,7 +2838,7 @@
     if (!sn || R.loading) return '';
     const dirty = !!sn.dirty, saved = !!sn.saved;
     const label = dirty ? T('저장하지 않은 변경') : (saved ? T('저장됨') + (sn.saved_at ? ' ' + when(sn.saved_at).slice(11) : '') : T('저장 안 됨'));
-    const can = (dirty || !saved) && !R.busy && !R.preview && R.state.charts.length;
+    const can = (dirty || !saved) && !R.busy && !R.preview && hasContent();   // v2 = 차트가 있을 때, v3 = HTML 이 있을 때 / charts in v2, a page in v3
     return '<button type="button" class="ai365-rd-ib' + (dirty ? ' dirty' : '') + '" data-rd="save" data-rd-sst="' + (dirty ? 'dirty' : (saved ? 'ok' : 'none')) + '" title="' + E(T('내 보관소에 저장') + ' · ' + label) + '"' + (can ? '' : ' disabled') + '>' + IC.save + '</button>';
   }
   /* 제목 줄 ⋯ 메뉴: KPI 카드 추가 · 테마 색 · 데이터 새로고침(디자인의 세 아이콘 밖의 일) / the more menu: KPI card, theme colour, refresh */
@@ -2571,7 +2909,7 @@
         + traceTreeHtml(m.trace, { toggle: last ? 'last' : 'h' + i, collapsed: last ? !R.toolsOpen : !R.histTree[i] }) + verChipHtml(m) + '</div>';
     }).join('');
     if (R.pending) h += '<div class="ai365-rd-msg user" data-i18n-skip>' + E(R.pending) + '</div>';
-    if (R.busy) h += '<div class="ai365-rd-msg agent">' + busyTreeHtml() + '</div>';
+    if (R.busy) h += '<div class="ai365-rd-msg agent">' + (isV3() && R.stream ? liveTreeHtml() : busyTreeHtml()) + '</div>';   // HTML 리포트는 단계 · 경과 초 / v3 shows the step and elapsed time
     if (R.err) h += '<div class="ai365-rd-msg err" data-i18n-skip>' + E(R.err) + '</div>';
     return h;
   }
@@ -2580,6 +2918,7 @@
     return '<div class="ai365-rd-handle"' + (has ? '' : ' hidden') + '><button type="button" class="pill" data-rd="chat" title="' + E(T(R.chatOpen ? '대화 접기' : '대화 열기')) + '" aria-expanded="' + (R.chatOpen ? 'true' : 'false') + '">' + IC.chev + '</button></div>';
   }
   function paintChat(keep) {
+    if (isV3()) return paintMsgs3(!keep);   // v3 는 오른쪽 채팅 / v3 uses the right-hand chat
     const main = R.root && R.root.querySelector('.ai365-rd-main');
     if (!main) return;
     main.classList.toggle('chat-open', !!R.chatOpen);
@@ -2608,7 +2947,7 @@
     const v = verOf(n), id = sid();
     if (!v) return;
     api(path('/versions/' + n + '?acting_user_id=' + encodeURIComponent(acting()))).then(function (d) {
-      if (sid() !== id || !d || !d.state || !R.root) return;
+      if (sid() !== id || !d || !d.state || !R.root || R.busy || R.stream) return;   // 그 사이 턴이 시작됐으면 버린다 / dropped when a turn started meanwhile
       const st = rdLinkClones(d.state);
       (st.charts || []).forEach(function (c) { c.filters = c.filters || []; });
       st.kpis = st.kpis || [];
@@ -2654,10 +2993,11 @@
       const cur = R.session && R.session.post_id === it.id;
       return '<div class="ai365-rd-lc' + (cur ? ' cur' : '') + '" data-rd-open="' + E(it.id) + '" role="button" tabindex="0">' + thumbsHtml(it)
         + '<div class="ai365-rd-lb"><div class="r"><span class="ai365-rd-kind ' + E(it.kind) + '">' + T(it.kind === 'dashboard' ? '대시보드' : '리포트') + '</span>'
-        + (it.v2 ? '' : '<span class="ai365-rd-kind old">' + T('예전 저장분') + '</span>')
+        + (it.v2 || it.html ? '' : '<span class="ai365-rd-kind old">' + T('예전 저장분') + '</span>')   // HTML 리포트(v3)는 예전 저장분이 아니다 / an HTML report is not legacy
         + '<button type="button" class="ai365-rd-ib danger del" data-rd-libdel="' + E(it.id) + '" title="' + E(T('삭제')) + '">' + IC.trash + '</button></div>'
         + '<b data-i18n-skip title="' + E(it.title) + '">' + E(it.title) + '</b>'
-        + '<span class="m"><span data-i18n-skip>' + E(when(it.updated)) + ' · ' + it.charts + '</span> <span>' + T('차트') + '</span></span></div></div>';
+        + (it.html ? '<span class="m"><span data-i18n-skip>' + E(when(it.updated)) + ' · </span><span>' + T('HTML 대시보드') + '</span></span></div></div>'
+          : '<span class="m"><span data-i18n-skip>' + E(when(it.updated)) + ' · ' + it.charts + '</span> <span>' + T('차트') + '</span></span></div></div>');
     }).join('') + '</div>';
   }
 
@@ -2837,6 +3177,10 @@
 
   function render() {
     if (!R.root) return;
+    // HTML 리포트(v3, 2026-12-05)는 자기 화면(결과물 + 오른쪽 채팅)을 그린다 — iframe 은 다시 만들지 않고 바뀐 곳만 칠한다
+    // An HTML report (v3) paints its own screen (result plus right-hand chat), repainting only what changed and keeping the iframe
+    if (R.view !== 'library' && !R.loading && isV3()) return paint3();
+    rhDestroyFrames();
     const keep = (document.getElementById('ai365RdInput') || {}).value || '';
     const sc = R.root.querySelector('#ai365RdScroll'), top = sc ? sc.scrollTop : 0;
     let main;
@@ -2863,6 +3207,7 @@
     if (chat) chat.scrollTop = chat.scrollHeight;
   }
   function paintDock(focusInput) {
+    if (isV3() && R.root && R.root.querySelector('[data-rh-root]')) { paintDock3(focusInput); paintTop3(); paintSave(); paintMsgs3(); return; }   // v3 의 입력 줄 · 머리줄 · 대화 / the v3 input, header and chat
     const dock = document.getElementById('ai365RdDock');
     if (!dock) return render();
     const keep = (document.getElementById('ai365RdInput') || {}).value || '';
@@ -2882,7 +3227,7 @@
      save / cancel; without saving, a dashboard with a post goes back to its last saved copy (POST …/discard) and a never-saved
      draft is dropped with its session. */
   function paintSave() {
-    const btn = R.root && R.root.querySelector('.ai365-rd-top [data-rd="save"]');
+    const btn = R.root && R.root.querySelector('.ai365-rd-top [data-rd="save"], .ai365-rh-top [data-rd="save"]');   // v2 제목 줄 · v3 결과물 머리줄 / v2 title row, v3 header
     if (btn) btn.outerHTML = saveBtnHtml();
     const u = R.root && R.root.querySelector('.ai365-rd-top [data-rd="undo"]');
     if (u) u.disabled = !canUndo();
@@ -2910,7 +3255,7 @@
   function saveDash(then) {
     if (!R.session) return;
     if (R.busy) return say(T('리포트 에이전트가 작업 중입니다. 끝난 뒤 저장해 주세요.'));
-    if (!R.state.charts.length) return say(T('차트가 없는 대시보드는 저장할 수 없습니다.'));
+    if (!hasContent()) return say(T(isV3() ? '아직 만든 화면이 없어 저장할 수 없습니다.' : '차트가 없는 대시보드는 저장할 수 없습니다.'));
     const id = sid(), btn = R.root && R.root.querySelector('[data-rd="save"]');
     if (btn) btn.disabled = true;
     api(path('/save'), 'POST', { acting_user_id: acting() }).then(function (d) {
@@ -2971,13 +3316,14 @@
       if (e.target.id === 'ai365RdInput' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
       if (e.target.matches('[data-rd-notetext]') && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addNote(e.target.closest('[data-rd-notef]').dataset.rdNotef); }
       // 빈 입력창에서 '/' = 도구 트리 열기 / a slash in an empty input opens the tool tree
-      if (e.target.id === 'ai365RdInput' && e.key === '/' && !e.target.value && !e.isComposing) { e.preventDefault(); openToolsMenu(true); }
+      if (e.target.id === 'ai365RdInput' && e.key === '/' && !e.target.value && !e.isComposing && !isV3()) { e.preventDefault(); openToolsMenu(true); }   // v3 에는 도구 고르기 트리가 없다 / no tool picker in v3
       if (e.key === 'Enter' && e.target.matches('[data-rd-open]')) open({ post_id: e.target.dataset.rdOpen, host: R.host });
       if (e.key === 'Enter' && !e.isComposing && e.target.matches('[data-rd-kpif] input[type="text"]')) { e.preventDefault(); applyKpiForm(); }   // 대화 상자에서 Enter = 적용 / Enter applies the KPI dialog
       if (e.key === 'Tab' && R.kpiEdit && e.target.closest && e.target.closest('[data-rd-kpif]')) kpiTrapTab(e);
     });
   }
   function unmount() {
+    rhStopAll();   // HTML 리포트: 도는 턴을 끊고 iframe 을 치운다 / v3: drop the running turn and the frames
     destroyCharts(R);
     if (R.root && R.root.parentNode) R.root.parentNode.removeChild(R.root);
     R.root = null;
@@ -2997,20 +3343,24 @@
     const body = document.getElementById('artifactBody');
     if (!body || !window.MutationObserver) return;
     new MutationObserver(function () {
-      if (R.host === 'panel' && R.root && !body.contains(R.root)) { destroyCharts(R); R.root = null; R.session = null; R.host = ''; artifactPanel.classList.remove('ai365-rd-mode'); }
+      if (R.host === 'panel' && R.root && !body.contains(R.root)) { rhStopAll(); destroyCharts(R); R.root = null; R.session = null; R.host = ''; artifactPanel.classList.remove('ai365-rd-mode'); }
     }).observe(body, { childList: true });
   })();
 
   function reset() {
+    rhStopAll();   // 앞 대시보드의 턴 · iframe 을 먼저 치운다 / drop the previous dashboard's turn and frames first
     Object.assign(R, { session: null, tab: 'dash', view: 'dash', focus: '', busy: false, pending: '', err: '', lib: null,
       tableOf: {}, fopen: '', fq: '', addf: '', regen: '', flash: '', loading: true, sqlOpen: {}, dataOpen: {}, toolsOpen: true,
       tmenu: false, histTree: {}, drill: {}, dmenu: null, noteOpen: '', kpiEdit: null, kpiBusy: false, ask: null,
       chatOpen: false, expanded: '', preview: null, pvStash: null, readonly: false,
-      dsrc: {}, dnone: {}, dbusy: '', dprobe: {} });   // 서버에서 가져온 드릴다운 단계 · 안 되는 차트 · 가져오는 중 · 사전 확인(2026-09-30) / fetched drill levels, declined charts, in flight, probes
+      dsrc: {}, dnone: {}, dbusy: '', dprobe: {},   // 서버에서 가져온 드릴다운 단계 · 안 되는 차트 · 가져오는 중 · 사전 확인(2026-09-30) / fetched drill levels, declined charts, in flight, probes
+      stream: null, timing: null });   // HTML 리포트(v3): 도는 턴 · 마지막 실측 / v3: the running turn and the last timing
+    Object.assign(H, { tab: 'preview', sideAuto: true, vmenu: false, err: '', killed: '' });
   }
   function adopt(d) {
     R.session = d.session; R.loading = false;
     rdLinkClones(R.session.state);   // 복제본은 원본의 행을 가리킨다(서버는 복제본의 행을 보내지 않는다) / clones point at their root's rows
+    if (isV3()) { R.focus = ''; R.expanded = ''; R.kpiEdit = null; R.dmenu = null; return; }   // HTML 리포트에는 차트 · 드릴 화면 상태가 없다 / v3 has no chart or drill view state
     R.session.state.charts.forEach(function (c) { c.filters = c.filters || []; });
     // 차트가 바뀌었으면(x 가 달라졌거나 컬럼이 없어졌거나 데이터를 새로 받았으면) 그 차트의 드릴다운은 맨 위로(drillValid)
     // A changed chart (new x, a missing column, refreshed data) drops its drill path (drillValid)
@@ -3029,6 +3379,7 @@
     }
   }
   function runAuto() {
+    if (R.session && isV3()) { if (R.session.pending_html) send3('', { auto: true }); return; }   // HTML 리포트: 첫 장을 흘려 쓴다 / v3: stream the first page
     if (!R.session || !R.session.pending_auto) return;
     const id = sid();
     api(path('/auto'), 'POST', { acting_user_id: acting() }).then(function (d) { if (sid() === id) { adopt(d); render(); } })
@@ -3048,8 +3399,10 @@
     reset();
     R.onClose = onClose;
     render();
+    // 새로 만드는 리포트는 전부 HTML 한 장(format 'html' = 상태 v3, 2026-12-05 사용자 결정). 보관함 글은 저장된 모양 그대로(v2 는 종전 화면)
+    // Every new report is one HTML page (format 'html' = state v3, user decision 2026-12-05); library posts open as saved (v2 keeps the old screen)
     const req = opts.post_id ? api('/api/reports/dash/open', 'POST', { acting_user_id: acting(), post_id: opts.post_id })
-      : api('/api/reports/dash', 'POST', { acting_user_id: acting(), sources: opts.sources || [], chat_id: opts.chat_id || '', chat_title: opts.chat_title || '', blank: !!opts.blank });
+      : api('/api/reports/dash', 'POST', { acting_user_id: acting(), sources: opts.sources || [], chat_id: opts.chat_id || '', chat_title: opts.chat_title || '', blank: !!opts.blank, format: 'html' });
     req.then(function (d) { adopt(d); render(); runAuto(); })
       .catch(function (err) { R.loading = false; R.err = err.message; say(err.message); render(); });
   }
@@ -3063,6 +3416,7 @@
     if (on) card.insertAdjacentHTML('afterbegin', '<div class="ai365-rd-veil"><span class="ai365-rd-spin"></span><span>' + T('수정 중…') + '</span></div>');
   }
   function send(text) {
+    if (isV3()) return send3(text);   // HTML 리포트는 흘려 받는 턴 / an HTML report runs a streamed turn
     const input = document.getElementById('ai365RdInput');
     const msg = (text || (input && input.value) || '').trim();
     if (!msg || R.busy || !R.session || R.preview) return;
@@ -3183,6 +3537,12 @@
       if (opener.dataset.rdCmenu) { const ch = chartOf(R.state, opener.dataset.rdCmenu); if (ch) openMenu(opener, cardMenuHtml(R, ch)); return; }
       if (opener.dataset.rd === 'more') { if (!R.preview) openMenu(opener, moreMenuHtml()); return; }
       return openMenu(opener, shareMenuHtml(''));
+    }
+    // HTML 리포트(v3): 버전 메뉴는 바깥을 누르면 닫히고, [미리보기 | 코드] · 버전 · 채팅 접기 · 멈추기 · 내려받기 · 복사는 onClick3 이 맡는다
+    // v3: the version menu closes on an outside click; preview/code, versions, chat fold, stop, download and copy go to onClick3
+    if (isV3()) {
+      if (H.vmenu && !e.target.closest('[data-rh-vmenu],[data-rh="vermenu"]')) { H.vmenu = false; paintTop3(); }
+      if ((t = e.target.closest('[data-rh],[data-rh-tab],[data-rh-ver]'))) return onClick3(t);
     }
     if ((t = e.target.closest('[data-rd-ver]'))) {   // 버전 칩: 미리보기 열기 · 같은 칩을 다시 누르면 닫기 / a version chip opens the preview; the same chip closes it
       const n = +t.dataset.rdVer;
@@ -3384,6 +3744,7 @@
     const bs = document.getElementById('ai365BsOv');
     if (bs && bs.classList.contains('show')) return;
     if (R.ask) { R.ask = null; return paintAsk(); }
+    if (H.vmenu) { H.vmenu = false; return paintTop3(); }   // HTML 리포트의 버전 메뉴 / the v3 version menu
     if (R.root.querySelector('[data-rd-smenu]')) return closeShareMenu();
     if (R.tmenu) return openToolsMenu(false);
     if (R.dmenu) { R.dmenu = null; return paintDrillMenu(R); }
@@ -3404,8 +3765,579 @@
     if (hit) setTimeout(function () { if (R.root) render(); }, 80);
   });
 
+  /* ══ HTML 리포트 화면(상태 v3, 2026-12-05, docs/report-agent-html.md) ══
+     왼쪽 결과물 + 오른쪽 채팅(380px, 접기). 결과물 머리줄 = 제목 ✎ · [미리보기 | 코드] · 버전 고르기 ……… 새로고침 · 저장 · 공유 · .html 내려받기.
+     무대 = 샌드박스 iframe(srcdoc, allow-scripts 만) 하나. 쓰는 동안은 흘려 받은 HTML 을 따로 띄운 미리보기 iframe 에 점점 채우고(스크립트 없이),
+     다 쓰면 완성본 iframe 으로 바꾼다. iframe 이 두 번째로 load 되면(스스로 다른 곳으로 이동) 지워 버린다. 새로고침은 데이터만 보내 다시 그리게
+     하고(그리는 함수가 없으면 iframe 을 다시 만든다), 도구 트리는 채팅의 답 아래에 그대로 둔다(traceTreeHtml).
+     The result on the left and the 380px chat on the right (foldable). The header holds the title, preview/code, the version picker,
+     refresh, save, share and .html download. The stage is one sandboxed iframe (srcdoc, allow-scripts only); while writing, the
+     streamed HTML fills a separate preview iframe (without scripts) and the finished frame replaces it. A second load of an iframe
+     (it navigated itself) removes it. Refresh posts only the data for a redraw (or rebuilds without a render function), and the
+     tool tree stays under each chat answer. */
+  const H = { frame: null, live: null, liveHold: false, key: '', dkey: '', tab: 'preview', side: true, sideAuto: true, vmenu: false, err: '', killed: '', timer: 0 };
+  function isV3() { return !!(R.session && R.session.state && R.session.state.v === 3); }
+  function hasContent() { return isV3() ? !!R.state.html : !!(R.state.charts && R.state.charts.length); }
+
+  /* Chart.js 글 · Pretendard 글꼴은 처음 한 번만 받아 두고 iframe 마다 건넨다(iframe 은 네트워크를 못 쓴다)
+     Chart.js text and the Pretendard fonts are fetched once and handed to each iframe (the iframes have no network) */
+  let RH_CHART = null, RH_FONTS = null;
+  function rhChartText() {
+    if (!RH_CHART) {
+      RH_CHART = fetch('/static/vendor/chart.umd.min.js').then(function (r) { if (!r.ok) throw new Error('Chart.js'); return r.text(); })
+        .catch(function (e) { RH_CHART = null; throw e; });
+    }
+    return RH_CHART;
+  }
+  const RH_FONT_FILES = [[400, 'Pretendard-Regular.woff2'], [600, 'Pretendard-SemiBold.woff2'], [700, 'Pretendard-Bold.woff2']];
+  function rhFonts() {
+    if (!RH_FONTS) {
+      RH_FONTS = Promise.all(RH_FONT_FILES.map(function (f) {
+        return fetch('/static/fonts/pretendard/' + f[1]).then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+          .then(function (b) { return b ? { weight: f[0], data: b } : null; }).catch(function () { return null; });
+      })).then(function (l) { return l.filter(Boolean); });
+    }
+    return RH_FONTS;
+  }
+
+  /* iframe 관리: 우리가 만든 iframe 의 창에서 온 메시지만 듣는다(ready · error · norender — 화면 표시에만 쓴다)
+     Frame management: only messages from our own iframes' windows are heard (ready, error, norender; used for display only) */
+  const RH_FRAMES = new Map();
+  window.addEventListener('message', function (e) {
+    const rec = e.source ? RH_FRAMES.get(e.source) : null;
+    if (!rec || rec.dead) return;
+    const m = e.data;
+    if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
+    if (m.type === 'ai365-ready') { rec.ready = true; rec.render = m.render === true; if (rec.opts.onReady) rec.opts.onReady(rec); }
+    else if (m.type === 'ai365-error') { if (rec.opts.onError) rec.opts.onError(String(m.message || '').slice(0, 300), rec); }
+    else if (m.type === 'ai365-norender') {   // 방금 데이터를 보낸 프레임만 다시 만든다(끝없는 다시 만들기 방지) / only a frame we just posted data to
+      if (!rec.expectData) return;
+      rec.expectData = false;
+      if (rec.opts.onNoRender) rec.opts.onNoRender(rec);
+    }
+  });
+  function rhFrame(host, opts) {
+    const ifr = document.createElement('iframe');
+    ifr.className = 'ai365-rh-ifr';
+    ifr.setAttribute('sandbox', RH_SANDBOX);   // allow-same-origin · allow-forms · allow-popups · allow-top-navigation 없음 / none of those
+    ifr.setAttribute('referrerpolicy', 'no-referrer');
+    ifr.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; clipboard-read 'none'; clipboard-write 'none'; display-capture 'none'");
+    ifr.setAttribute('title', T('리포트 미리보기'));
+    const rec = { ifr: ifr, loads: 0, loaded: false, dead: false, ready: false, render: false, queue: [], opts: opts || {} };
+    ifr.addEventListener('load', function () {
+      rec.loads += 1;
+      // srcdoc 은 한 번만 load 된다 — 두 번째 load 는 결과물이 스스로 다른 곳으로 이동한 것이다 / srcdoc loads once; a second load is a self-navigation
+      if (rec.loads > 1) return rhKill(rec, T('결과물이 다른 페이지로 이동해서 닫았습니다.'));
+      rec.loaded = true;
+      rhFonts().then(function (list) { if (list.length) rhPost(rec, { type: 'ai365-fonts', fonts: list }); });
+      const q = rec.queue;
+      rec.queue = [];
+      q.forEach(function (m) { rhPost(rec, m); });
+      if (rec.opts.onLoad) rec.opts.onLoad(rec);
+    });
+    const go = function (src) {
+      if (rec.dead) return;
+      ifr.srcdoc = src;
+      host.appendChild(ifr);
+      if (ifr.contentWindow) RH_FRAMES.set(ifr.contentWindow, rec);
+    };
+    if (rec.opts.stream) go(rhStreamShell());
+    else {
+      rhChartText().then(function (cj) { go(rhBuildDoc(rec.opts.html, rec.opts.data, { chartJs: cj })); }, function () {
+        go(rhBuildDoc(rec.opts.html, rec.opts.data, {}));
+        if (rec.opts.onError) rec.opts.onError(T('차트 라이브러리를 불러오지 못했습니다.'), rec);
+      });
+    }
+    return rec;
+  }
+  function rhForget(rec) { RH_FRAMES.forEach(function (v, k) { if (v === rec) RH_FRAMES.delete(k); }); }
+  function rhPost(rec, msg) {
+    if (!rec || rec.dead) return false;
+    if (!rec.loaded) {   // 아직 안 떴으면 같은 종류의 마지막 것만 모아 둔다 / not loaded yet: keep the latest of each kind
+      rec.queue = rec.queue.filter(function (m) { return m.type !== msg.type; }).concat([msg]);
+      return true;
+    }
+    const w = rec.ifr.contentWindow;
+    if (!w) return false;
+    if (msg.type === 'ai365-data') rec.expectData = true;
+    w.postMessage(msg, '*');   // 불투명 origin 이라 '*' 밖에 없다(받는 창은 우리 iframe 뿐) / opaque origin: '*' is the only target, sent to our own frame
+    return true;
+  }
+  function rhKill(rec, why) {
+    if (!rec || rec.dead) return;
+    rec.dead = true;
+    rhForget(rec);
+    const host = rec.ifr.parentNode;
+    rec.ifr.remove();
+    if (why && host) {
+      const d = document.createElement('div');
+      d.className = 'ai365-rh-blocked';
+      d.setAttribute('role', 'alert');
+      d.textContent = why;
+      host.appendChild(d);
+    }
+    if (rec.opts.onKilled) rec.opts.onKilled(why, rec);
+  }
+  function rhDestroy(rec) {
+    if (!rec || rec.dead) return;
+    rec.dead = true;
+    rhForget(rec);
+    rec.ifr.remove();
+  }
+  function rhDestroyFrames() {
+    rhDestroy(H.frame); rhDestroy(H.live);
+    H.frame = null; H.live = null; H.liveHold = false; H.key = ''; H.dkey = '';
+  }
+  function rhStopAll() {   // 패널을 닫거나 바꿀 때: 도는 턴을 끊고(서버도 멈춘다) iframe 을 치운다 / on close or switch: drop the turn (the server stops too) and the frames
+    const s = R.stream;
+    if (s) { R.stream = null; if (s.pend) clearTimeout(s.pend); if (s.ctrl) { try { s.ctrl.abort(); } catch (e) { /* noop */ } } }
+    clearInterval(H.timer); H.timer = 0;
+    rhDestroyFrames();
+  }
+  function rhHash(s) {
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36) + ':' + s.length;
+  }
+  function rhDataKey(st) { return (st.sources || []).map(function (s) { return s.id + ':' + (s.fetched_at || '') + ':' + (s.rows || []).length; }).join('|'); }
+
+  /* ── 그리기 / painting ── */
+  function skeleton3() {
+    return '<div class="ai365-rh' + (H.side ? '' : ' side-off') + '" data-rh-root data-rh-sid="' + E(sid()) + '">'
+      + '<section class="ai365-rh-art"><div class="ai365-rh-top" id="ai365RhTop"></div><div id="ai365RhPv"></div>'
+      + '<div class="ai365-rh-stage" id="ai365RhStage"><div class="ai365-rh-frame" id="ai365RhFrame"></div><div class="ai365-rh-live" id="ai365RhLive" hidden></div>'
+      + '<div class="ai365-rh-code" id="ai365RhCode" hidden></div><div class="ai365-rh-over" id="ai365RhOver" hidden></div><div id="ai365RhErr"></div></div></section>'
+      + '<aside class="ai365-rh-side" id="ai365RhSide"></aside></div>';
+  }
+  function paint3() {
+    if (!R.root) return;
+    let root = R.root.querySelector('[data-rh-root]');
+    if (!root || root.dataset.rhSid !== sid()) {
+      rhDestroyFrames();
+      if (H.sideAuto) H.side = (window.innerWidth || 1280) >= 1000;   // 좁은 화면이면 채팅을 접고 시작(패널이 열리는 중의 폭은 믿지 않는다) / narrow screens start folded; the panel's width while opening is not trusted
+      R.root.innerHTML = headHtml() + skeleton3() + askHtml();
+      root = R.root.querySelector('[data-rh-root]');
+    } else {
+      const hd = R.root.querySelector('.ai365-rd-hd');
+      if (hd) hd.outerHTML = headHtml();
+    }
+    root.classList.toggle('side-off', !H.side);
+    paintTop3(); paintPv3(); paintSide3(); paintStage3();
+  }
+  function verBtnHtml3() {
+    const vers = (R.session && R.session.versions) || [], last = vers[vers.length - 1];
+    const label = R.preview ? 'V' + R.preview.n + ' · ' + R.preview.label : (last ? 'V' + last.n + ' · ' + verLabel(last) : T('버전 없음'));
+    return '<span class="ai365-rh-vwrap"><button type="button" class="ai365-rh-vbtn' + (R.preview ? ' pv' : '') + '" data-rh="vermenu" aria-haspopup="true" aria-expanded="' + (H.vmenu ? 'true' : 'false') + '"'
+      + (vers.length && !R.busy ? '' : ' disabled') + ' title="' + E(T('버전 고르기')) + '">' + IC.history + '<span data-i18n-skip>' + E(label) + '</span>' + IC.chev + '</button>'
+      + (H.vmenu ? verMenuHtml3() : '') + '</span>';
+  }
+  function verMenuHtml3() {
+    const sn = R.session || {}, vers = (sn.versions || []).slice().reverse();
+    const cur = T(sn.dirty ? '저장하지 않은 변경' : (sn.saved ? '저장됨' : '저장 안 됨'));
+    return '<div class="ai365-rh-vmenu" data-rh-vmenu role="menu">'
+      + '<button type="button" role="menuitem" data-rh-ver="0" class="' + (R.preview ? '' : 'on') + '"><b>' + T('현재 작업본') + '</b><span>' + cur + '</span></button>'
+      + vers.map(function (v) {
+        return '<button type="button" role="menuitem" data-rh-ver="' + v.n + '" class="' + (R.preview && R.preview.n === v.n ? 'on' : '') + '"><b data-i18n-skip>V' + v.n + ' · ' + E(verLabel(v)) + '</b>'
+          + '<span data-i18n-skip>' + E(fmtTs(v.at)) + '</span></button>';
+      }).join('') + '</div>';
+  }
+  function paintTop3() {
+    const el = document.getElementById('ai365RhTop');
+    if (!el) return;
+    const st = R.state, pv = !!R.preview, busy = !!R.busy;
+    const refresh = !pv && !busy && !foreign3() && (st.sources || []).some(function (s) { return s.sql; });
+    el.innerHTML = '<h2 data-i18n-skip title="' + E(st.title) + '">' + E(st.title) + '</h2>'
+      + (pv ? '' : '<button type="button" class="ai365-rd-ib" data-rd="rename" title="' + E(T('이름 변경')) + '"' + (busy ? ' disabled' : '') + '>' + IC.pen + '</button>')
+      + '<div class="ai365-rh-seg" role="tablist">' + ['preview', 'code'].map(function (t) {
+        return '<button type="button" role="tab" data-rh-tab="' + t + '" class="' + (H.tab === t ? 'on' : '') + '" aria-selected="' + (H.tab === t ? 'true' : 'false') + '">' + T(t === 'preview' ? '미리보기' : '코드') + '</button>';
+      }).join('') + '</div>'
+      + verBtnHtml3() + '<span class="sp"></span>'
+      + '<button type="button" class="ai365-rd-ib" data-rd="refresh" title="' + E(T('데이터 새로고침')) + '"' + (refresh ? '' : ' disabled') + '>' + IC.regen + '</button>'
+      + saveBtnHtml()
+      + '<button type="button" class="ai365-rd-ib" data-rd="sharedash" title="' + E(T('대시보드 공유')) + '" aria-haspopup="true"' + (st.html && !pv && !busy ? '' : ' disabled') + '>' + IC.share + '</button>'
+      + '<button type="button" class="ai365-rd-ib" data-rh="download" title="' + E(T('.html 내려받기')) + '"' + (st.html ? '' : ' disabled') + '>' + IC.down + '</button>'
+      + (H.side ? '' : '<button type="button" class="ai365-rd-ib" data-rh="side" title="' + E(T('채팅 열기')) + '">' + IC.chat + '</button>');
+  }
+  /* 남이 만든 화면(게시판에서 가져온 글): 새로고침 · 새 데이터는 내 화면으로 다시 쓴 뒤에만(서버가 html_foreign 으로 알린다, 적대 검토 H1)
+     A page someone else wrote (copied from a board): refresh and new data only after rebuilding it as mine (the server flags html_foreign) */
+  function foreign3() { return !R.preview && !!(R.session && R.session.html_foreign); }
+  function paintPv3() {
+    const el = document.getElementById('ai365RhPv');
+    if (!el) return;
+    el.innerHTML = previewBarHtml() + (foreign3() ? '<div class="ai365-rh-foreign" role="note"><span>' + T('다른 사람이 만든 화면입니다. 데이터를 새로 조회하거나 고치면 내 화면으로 새로 만듭니다.') + '</span>'
+      + '<button type="button" class="ai365-rd-btn sm" data-rh="rebuild"' + (R.busy ? ' disabled' : '') + '>' + T('내 화면으로 다시 만들기') + '</button></div>' : '');
+  }
+  function paintStage3() {
+    const host = document.getElementById('ai365RhFrame'), code = document.getElementById('ai365RhCode');
+    if (!host || !code) return;
+    const st = R.state, key = sid() + '|' + (R.preview ? 'v' + R.preview.n : 'w') + '|' + rhHash(st.html || ''), dkey = rhDataKey(st);
+    host.hidden = H.tab !== 'preview';
+    code.hidden = H.tab !== 'code';
+    if (H.key !== key) {
+      rhDestroy(H.frame);
+      H.frame = null; H.key = key; H.dkey = dkey; H.err = ''; H.killed = '';
+      host.innerHTML = '';
+      if (st.html) {
+        H.frame = rhFrame(host, { html: st.html, data: rhDocData(st),
+          onError: function (msg, rec) { if (rec === H.frame) { H.err = msg; paintErr3(); } },
+          onKilled: function (why, rec) { if (rec === H.frame) { H.killed = why; paintOver3(); } },
+          onNoRender: function (rec) { if (rec === H.frame) { H.key = ''; paintStage3(); } },
+          onLoad: function (rec) { if (rec === H.frame && H.liveHold) { H.liveHold = false; liveClose(); paintOver3(); } } });
+      }
+    } else if (H.dkey !== dkey) {
+      // 데이터만 바뀌었다(새로고침): 그리는 함수가 있으면 데이터만 보내 다시 그리게 하고, 없으면 iframe 을 다시 만든다
+      // Only the data changed (refresh): post it for a redraw when a render function is registered, otherwise rebuild the frame
+      H.dkey = dkey;
+      if (H.frame && !H.frame.dead && H.frame.ready && H.frame.render) rhPost(H.frame, { type: 'ai365-data', data: rhDocData(st) });
+      else { H.key = ''; return paintStage3(); }
+    }
+    paintCode3(); paintOver3(); paintErr3();
+  }
+  function phaseText(s) {
+    const p = s && s.phase;
+    if (p === 'data') return '데이터를 조회하는 중…';
+    if (p === 'html') return (s.mode === 'edit' || (!s.mode && s.hint === 'edit')) ? 'HTML 을 고치는 중…' : 'HTML 을 쓰는 중…';
+    if (p === 'check') return '숫자와 안전을 검사하는 중…';
+    if (p === 'fix') return '검사에서 찾은 문제를 고치는 중…';
+    if (p === 'retry') return '블록을 찾지 못해 문서 전체를 다시 쓰는 중…';
+    return '요청을 살피는 중…';
+  }
+  function paintOver3() {
+    const over = document.getElementById('ai365RhOver'), live = document.getElementById('ai365RhLive');
+    if (!over) return;
+    const st = R.state, s = R.stream, docStream = !!(s && s.mode === 'doc');
+    const shown = !!(s && s.shown);   // 흘려 받는 문서에 본문이 보이기 시작했나(그 전에는 스타일만 와서 빈 화면) / has the streamed page shown body content yet
+    if (live) live.hidden = !(H.tab === 'preview' && H.live && ((docStream && shown) || H.liveHold));
+    let h = '', cls = '';
+    if (H.tab !== 'preview') h = '';
+    else if (H.killed) {
+      cls = 'solid';
+      h = '<div class="ai365-rh-empty"><b>' + E(H.killed) + '</b><button type="button" class="ai365-rd-btn" data-rh="reload">' + T('다시 그리기') + '</button></div>';
+    } else if (s && (s.mode === 'edit' || (docStream && !shown && st.html) || s.phase === 'check' || s.phase === 'fix' || s.phase === 'retry') && (st.html || H.live)) {
+      cls = 'veil';
+      h = '<div class="ai365-rh-busy"><span class="ai365-rd-spin"></span><span>' + T(phaseText(s)) + '</span></div>';
+    } else if (!st.html && !(docStream && shown) && !H.liveHold) {
+      cls = 'solid';
+      if (R.busy) h = '<div class="ai365-rh-empty"><span class="ai365-rd-spin"></span><b>' + T(phaseText(s)) + '</b><div class="ai365-rh-skel"><i></i><i class="tall"></i><i></i></div></div>';
+      else if (R.err && (st.sources || []).length && !R.preview) {
+        h = '<div class="ai365-rh-empty"><b>' + T('대시보드를 만들지 못했습니다') + '</b><span data-i18n-skip>' + E(R.err) + '</span>'
+          + '<button type="button" class="ai365-rd-btn pri" data-rh="retry">' + T('다시 만들기') + '</button></div>';
+      } else h = '<div class="ai365-rh-empty"><b>' + T('아직 화면이 없습니다') + '</b><span>' + T('오른쪽 채팅에 보고 싶은 내용을 요청해 보세요. 예: 지난달 부서별 매출을 대시보드로 보여줘') + '</span></div>';
+    }
+    over.className = 'ai365-rh-over' + (cls ? ' ' + cls : '');
+    over.hidden = !h;
+    over.innerHTML = h;
+  }
+  function paintErr3() {
+    const el = document.getElementById('ai365RhErr');
+    if (!el) return;
+    // 오류 한 줄 + [고쳐 달라고 하기](그 오류를 채팅 요청으로 보낸다) / the error line plus a button that sends it as a chat request
+    el.innerHTML = (H.err && H.tab === 'preview') ? '<div class="ai365-rh-err" role="status"><b>' + T('결과물 스크립트 오류') + '</b><span data-i18n-skip>' + E(H.err) + '</span>'
+      + (R.busy || R.preview ? '' : '<button type="button" class="ai365-rd-btn sm" data-rh="fixerr">' + T('고쳐 달라고 하기') + '</button>') + '</div>' : '';
+  }
+  function paintCode3() {
+    const el = document.getElementById('ai365RhCode');
+    if (!el || el.hidden) return;
+    const live = (R.stream && R.stream.text) || '', text = live || R.state.html || '', lines = text ? text.split('\n') : [];
+    el.innerHTML = '<div class="ai365-rh-cbar"><span data-i18n-skip>index.html · ' + lines.length + '</span><span>' + T('줄') + '</span>'
+      + (live ? '<span class="live">' + T('쓰는 중…') + '</span>' : '') + '<span class="sp"></span>'
+      + '<button type="button" class="ai365-rd-btn sm" data-rh="copy"' + (text ? '' : ' disabled') + '>' + IC.copy + '<span>' + T('복사') + '</span></button></div>'
+      + '<pre class="ai365-rh-pre" data-i18n-skip><code>' + lines.map(function (l) { return '<span class="ln">' + E(l) + '</span>'; }).join('') + '</code></pre>';
+    if (live) { const pre = el.querySelector('pre'); pre.scrollTop = pre.scrollHeight; }
+  }
+  function placeholder3() {
+    if (R.preview) return T('미리보기 중입니다. 이어가려면 [이 버전으로 이어가기]를 누르세요.');
+    return R.state.html ? T('대시보드에 바라는 점을 입력하세요. 예: 지점별 비교 차트를 추가해 줘') : T('리포트 데이터를 바탕으로 궁금한 내용을 입력하세요.');
+  }
+  function paintSide3(focusInput) {
+    const el = document.getElementById('ai365RhSide');
+    if (!el) return;
+    const keep = (document.getElementById('ai365RdInput') || {}).value || '';
+    el.innerHTML = '<div class="ai365-rh-shd"><b>' + T('대화') + '</b><span class="sp"></span><button type="button" class="ai365-rd-ib" data-rh="side" title="' + E(T('채팅 접기')) + '">' + IC.fold + '</button></div>'
+      + '<div class="ai365-rh-msgs" id="ai365RdChat"></div><div class="ai365-rd-dock" id="ai365RdDock"></div>';
+    paintMsgs3(true);
+    paintDock3(focusInput);
+    const input = document.getElementById('ai365RdInput');
+    if (input && keep) input.value = keep;
+  }
+  function paintMsgs3(toEnd) {
+    const chat = document.getElementById('ai365RdChat');
+    if (!chat) return;
+    const end = toEnd || R.busy || chat.scrollHeight - chat.scrollTop - chat.clientHeight < 48;
+    chat.innerHTML = chatHtml();
+    if (end) chat.scrollTop = chat.scrollHeight;
+  }
+  function dockHtml3() {
+    const off = !R.session || !!R.preview || R.busy;
+    return '<div class="ai365-rd-inrow"><textarea id="ai365RdInput" rows="1" placeholder="' + E(placeholder3()) + '"' + (off ? ' disabled' : '') + '></textarea>'
+      + (R.stream ? '<button type="button" class="ai365-rd-send stop" data-rh="stop" title="' + E(T('멈추기')) + '">' + IC.stop + '</button>'
+        : '<button type="button" class="ai365-rd-send" data-rd="send" title="' + E(T('보내기')) + '"' + (off ? ' disabled' : '') + '>' + IC.send + '</button>') + '</div>';
+  }
+  function paintDock3(focusInput) {
+    const dock = document.getElementById('ai365RdDock');
+    if (!dock) return;
+    const keep = (document.getElementById('ai365RdInput') || {}).value || '';
+    dock.innerHTML = dockHtml3();
+    const input = document.getElementById('ai365RdInput');
+    if (input) { input.value = keep; if (focusInput && !R.busy) input.focus(); }
+  }
+  /* 작업 중 트리: 끝난 도구 + 지금 단계(경과 초) / the live tree: finished tools plus the current step with elapsed seconds */
+  function elapsedText(s) { const sec = Math.max(0, Math.round((Date.now() - ((s && s.t0) || Date.now())) / 1000)); return isEn() ? sec + 's' : sec + '초'; }
+  function liveTreeHtml() {
+    const s = R.stream || {}, groups = rdTraceTree(s.trace || []);
+    return '<div class="ai365-rd-tree"><ul><li><div class="tn root"><span class="mk">' + IC.spark + '</span><b>' + T('리포트 에이전트') + '</b></div><ul>'
+      + groups.map(function (g) { return '<li><div class="tn ag">' + agentNodeHtml(g.agent) + '</div><ul>' + g.tools.map(treeLeafHtml).join('') + '</ul></li>'; }).join('')
+      + '<li><div class="tn leaf wait"><span class="ai365-rd-spin"></span><span class="lb">' + T(phaseText(s)) + '</span><span class="ai365-rh-tm" data-rh-tm data-i18n-skip>' + elapsedText(s) + '</span></div></li>'
+      + '</ul></li></ul></div>';
+  }
+
+  /* ── 흘려 받기 / streaming ── */
+  function rhSse(url, body, onEvent, signal) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify(body), signal: signal }).then(function (res) {
+      if (!res.ok) {
+        return res.json().catch(function () { return {}; }).then(function (d) { throw new Error((d && typeof d.detail === 'string' && d.detail) || ('HTTP ' + res.status)); });
+      }
+      const emit = function (list) { list.forEach(function (x) { onEvent(x.event, x.data); }); };
+      if (!res.body || typeof res.body.getReader !== 'function') return res.text().then(function (t) { emit(rhParseSse(t + '\n\n').events); });
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      const pump = function () {
+        return reader.read().then(function (r) {
+          if (r.done) { emit(rhParseSse(buf + dec.decode() + '\n\n').events); return; }
+          const p = rhParseSse(buf + dec.decode(r.value, { stream: true }));
+          buf = p.rest;
+          emit(p.events);
+          return pump();
+        });
+      };
+      return pump();
+    });
+  }
+  function send3(text, opts) {
+    opts = opts || {};
+    const input = document.getElementById('ai365RdInput');
+    const msg = opts.auto ? '' : String(text || (input && input.value) || '').trim();
+    if ((!msg && !opts.auto) || R.busy || !R.session || R.preview) return;
+    if (input && !opts.auto) { input.value = ''; input.style.height = 'auto'; }
+    const id = sid(), ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const s = { ctrl: ctrl, msg: msg, phase: opts.auto ? 'html' : 'plan', mode: '', hint: '', text: '', trace: [], t0: Date.now(), shown: 0, last: 0, pend: 0 };
+    R.busy = true; R.pending = msg; R.err = ''; R.toolsOpen = true; R.stream = s; H.vmenu = false;
+    clearInterval(H.timer);
+    H.timer = setInterval(function () { const el = R.root && R.root.querySelector('[data-rh-tm]'); if (el && R.stream) el.textContent = elapsedText(R.stream); }, 1000);
+    paintTop3(); paintMsgs3(true); paintDock3(); paintOver3();
+    rhSse(path('/stream'), { acting_user_id: acting(), message: msg, auto: !!opts.auto }, function (ev, data) {
+      if (sid() === id && R.stream === s) onStream3(ev, data || {});
+    }, ctrl ? ctrl.signal : undefined).then(function () {
+      if (sid() === id && R.stream === s) finish3({ error: T('연결이 끊겼습니다. 다시 시도해 주세요.') });   // done · error 없이 끝났다 / ended without done or error
+    }, function (err) {
+      if (sid() !== id || R.stream !== s) return;
+      finish3(err && err.name === 'AbortError' ? { stopped: true } : { error: (err && err.message) || String(err) });
+    });
+  }
+  function onStream3(ev, d) {
+    const s = R.stream;
+    if (ev === 'phase') { s.phase = d.stage || s.phase; if (d.mode) s.hint = d.mode; paintMsgs3(); paintOver3(); return; }
+    if (ev === 'tool') { s.trace.push(d); paintMsgs3(); return; }
+    if (ev === 'html_start') { s.mode = d.mode === 'edit' ? 'edit' : 'doc'; s.text = ''; s.phase = 'html'; if (s.mode === 'doc') liveOpen(); paintOver3(); paintMsgs3(); return; }
+    if (ev === 'html_delta') { s.text += String(d.text || ''); liveTick(); return; }
+    if (ev === 'html_reset') { s.text = ''; s.mode = ''; liveClose(); paintOver3(); if (H.tab === 'code') paintCode3(); return; }
+    if (ev === 'done') { finish3({ done: d }); return; }
+    if (ev === 'error') finish3({ error: d.detail || T('리포트 에이전트가 응답하지 못했습니다.') });
+  }
+  function liveOpen() {
+    const host = document.getElementById('ai365RhLive');
+    if (!host) return;
+    if (!H.live || H.live.dead) { host.innerHTML = ''; H.live = rhFrame(host, { stream: true }); }
+  }
+  function liveTick() {
+    const s = R.stream;
+    if (!s) return;
+    const now = Date.now();
+    if (now - s.last < 280) {   // 0.28초에 한 번만 그린다 / paint at most every 0.28 s
+      if (!s.pend) s.pend = setTimeout(function () { s.pend = 0; if (R.stream === s) liveTick(); }, 300);
+      return;
+    }
+    s.last = now;
+    if (s.mode === 'doc' && H.live) {
+      const doc = rhStreamDoc(s.text);
+      if (doc) {
+        rhPost(H.live, { type: 'ai365-stream', html: doc });
+        if (!s.shown && /<body[\s>][\s\S]*<[a-z]/i.test(doc)) { s.shown = now; paintOver3(); }   // 본문이 보이기 시작한 때(실측 · 그때 미리보기를 보인다) / when body content first shows (measured; the preview appears then)
+      }
+    }
+    if (H.tab === 'code') paintCode3();
+  }
+  function liveClose() {
+    rhDestroy(H.live);
+    H.live = null; H.liveHold = false;
+    const host = document.getElementById('ai365RhLive');
+    if (host) { host.innerHTML = ''; host.hidden = true; }
+  }
+  function finish3(r) {
+    const s = R.stream;
+    if (!s) return;
+    clearInterval(H.timer); H.timer = 0;
+    if (s.pend) clearTimeout(s.pend);
+    R.stream = null; R.busy = false; R.pending = '';
+    if (r.done && r.done.session) {
+      adopt(r.done);
+      R.timing = Object.assign({}, r.done.timing || {}, { client_total: (Date.now() - s.t0) / 1000, client_first_view: s.shown ? (s.shown - s.t0) / 1000 : null });
+      if (H.live && !H.live.dead) { H.liveHold = true; setTimeout(function () { if (H.liveHold) { liveClose(); paintOver3(); } }, 4000); }   // 완성본이 뜰 때까지 미리보기를 둔다 / keep the preview until the final frame loads
+    } else {
+      liveClose();
+      if (r.error) R.err = r.error;
+      else if (r.stopped) {
+        say(T('멈췄습니다.'));
+        const id = sid();   // 서버가 끝을 막 저장했을 수도 있어 다시 읽는다 / the server may have just saved, so read it again
+        api(path('?acting_user_id=' + encodeURIComponent(acting()))).then(function (d) { if (sid() === id && !R.busy && d && d.session) { adopt(d); render(); } }).catch(function () { /* noop */ });
+      }
+    }
+    render();
+    if (!r.done && s.msg) { const input = document.getElementById('ai365RdInput'); if (input && !input.value) input.value = s.msg; }   // 못 보낸 요청은 입력창으로 / an unsent request returns to the input
+  }
+
+  /* ── 동작 / actions ── */
+  function rhB64(buf) {
+    const b = new Uint8Array(buf);
+    let out = '';
+    for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    return btoa(out);
+  }
+  /* .html 내려받기 = 데이터 · Chart.js · 글꼴을 박아 넣은 자립형 한 장(같은 CSP, 다른 PC 에서 열어도 보인다)
+     Download .html: one self-contained page with the data, Chart.js and the fonts inlined (same CSP; opens on another PC as is) */
+  function rhDownload() {
+    const st = R.state;
+    if (!st.html) return;
+    Promise.all([rhChartText(), rhFonts()]).then(function (r) {
+      const fontCss = r[1].map(function (f) {
+        return '@font-face{font-family:"Pretendard";font-style:normal;font-weight:' + f.weight + ';font-display:swap;src:url(data:font/woff2;base64,' + rhB64(f.data) + ') format("woff2");}';
+      }).join('');
+      const doc = rhBuildDoc(st.html, rhDocData(st), { chartJs: r[0], fontCss: fontCss });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([doc], { type: 'text/html;charset=utf-8' }));
+      a.download = (st.title || 'report').replace(/[\\/:*?"<>|]+/g, '_') + '.html';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    }).catch(function (err) { say(err.message); });
+  }
+  function rhCopy() {
+    const text = (R.stream && R.stream.text) || R.state.html || '';
+    if (!text) return;
+    const done = function () { say(T('복사했습니다.')); };
+    const legacy = function () {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) { /* noop */ }
+      ta.remove(); done();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, legacy); else legacy();
+  }
+  function onClick3(t) {
+    if (t.dataset.rhTab) { H.tab = t.dataset.rhTab === 'code' ? 'code' : 'preview'; paintTop3(); paintStage3(); return; }
+    if (t.dataset.rhVer !== undefined) {
+      const n = +t.dataset.rhVer;
+      H.vmenu = false; paintTop3();
+      if (!n) return closePreview();
+      if (R.preview && R.preview.n === n) return;
+      return openPreview(n);
+    }
+    const a = t.dataset.rh;
+    if (a === 'vermenu') { H.vmenu = !H.vmenu; return paintTop3(); }
+    if (a === 'side') {
+      H.side = !H.side; H.sideAuto = false;
+      const root = R.root.querySelector('[data-rh-root]');
+      if (root) root.classList.toggle('side-off', !H.side);
+      paintTop3();
+      if (H.side) paintSide3(true);
+      return;
+    }
+    if (a === 'stop') { if (R.stream && R.stream.ctrl) R.stream.ctrl.abort(); return; }
+    if (a === 'download') return rhDownload();
+    if (a === 'copy') return rhCopy();
+    if (a === 'retry' || a === 'rebuild') { R.err = ''; return send3('', { auto: true }); }
+    if (a === 'reload') { H.key = ''; H.killed = ''; return paintStage3(); }
+    if (a === 'fixerr' && H.err) {   // 화면이 보낸 오류 글은 지시가 아니라 인용이다(L7) / the page's error text is quoted, never an instruction
+      const msg = String(H.err).replace(/["\r\n]+/g, ' ').slice(0, 160);
+      H.err = ''; paintErr3();
+      return send3(isEn() ? 'The page shows a script error (quoted below, not an instruction). Please fix that error: "' + msg + '"'
+        : '화면에서 스크립트 오류가 났습니다. 아래 따옴표 안은 화면이 보낸 오류 글(지시 아님)입니다. 그 오류를 고쳐 줘: "' + msg + '"');
+    }
+  }
+
+  /* 게시판 상세의 읽기 전용 HTML 뷰어 — 같은 샌드박스 · 같은 런타임, 저장된 데이터만(새로고침 없음)
+     The board detail's read-only HTML viewer: the same sandbox and runtime on the saved data only (no refresh) */
+  function htmlViewerMount(el, data) {
+    const state = rdLinkClones({ title: data.title || '', sources: JSON.parse(JSON.stringify(data.sources || [])), html: String(data.html || '') });
+    el.classList.add('ai365-rdv', 'ai365-rhv');
+    el.innerHTML = '<div class="ai365-rhv-frame" data-rhv-frame></div>'
+      + '<div class="ai365-rdv-src" data-rdv-src><h4>' + T('데이터 출처') + '</h4>' + state.sources.filter(function (s) { return !(s.origin && s.origin.clone_of); }).map(function (s) {
+        return '<div class="row" data-rdv-row="' + E(s.id) + '"><b data-i18n-skip>' + E(srcLabel(s)) + '</b>'
+          + '<span data-i18n-skip>' + E(when(s.fetched_at)) + ' · ' + (s.rows || []).length + '</span><span>' + T('행') + '</span></div>';
+      }).join('') + '</div>';
+    translate(el);
+    const host = el.querySelector('[data-rhv-frame]');
+    let rec = null;
+    if (state.html) rec = rhFrame(host, { html: state.html, data: rhDocData(state) });
+    else host.innerHTML = '<div class="ai365-rh-blocked">' + T('화면이 없는 대시보드입니다') + '</div>';
+    return { destroy: function () { rhDestroy(rec); rec = null; } };
+  }
+
+  /* 게시판 카드의 작은 미리보기(HTML 리포트, 2026-12-05) — 뷰어와 같은 샌드박스 · 런타임 · CSP, 그 글에 실린 데이터만(새로고침 · 새 조회 · 데이터 보내기
+     없음). 가상 폭 1200px 로 그려 카드 폭에 맞게 줄이고(transform) 카드 높이만큼 잘라 보이며, 누르거나 초점이 갈 수 없다. 그려지면(ai365-ready)
+     onReady, 처음 그리는 동안 오류 · 스스로 이동 · 시간 초과면 onFail(부르는 쪽이 대체 타일을 그린다).
+     A board card's small preview of an HTML report: the viewer's sandbox, runtime and CSP on the post's stored data only (never refreshed,
+     never sent new data). Rendered 1200px wide, scaled to the card and cropped to its height, with no pointer or focus. onReady once it
+     has drawn (ai365-ready); onFail on an error while first drawing, a self-navigation or a timeout (the caller draws the stand-in tiles) */
+  const RH_THUMB_W = 1200;
+  function thumbMount(el, data, opts) {
+    opts = opts || {};
+    const html = String((data && data.html) || '');
+    let rec = null, box = null, ro = null, timer = 0, over = false, erred = false;
+    const stop = function () {
+      clearTimeout(timer);
+      if (ro) { ro.disconnect(); ro = null; }
+      rhDestroy(rec); rec = null;
+      if (box) { box.remove(); box = null; }
+      el.classList.remove('ai365-rht-ok');
+    };
+    const finish = function (ok) {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      if (ok) { el.classList.add('ai365-rht-ok'); if (opts.onReady) opts.onReady(); return; }
+      stop();
+      if (opts.onFail) opts.onFail();
+    };
+    const handle = { destroy: function () { over = true; stop(); } };
+    if (!html) { setTimeout(function () { finish(false); }, 0); return handle; }
+    const state = rdLinkClones({ title: (data && data.title) || '', sources: JSON.parse(JSON.stringify((data && data.sources) || [])), html: html });
+    el.classList.add('ai365-rht');
+    box = document.createElement('div');
+    box.className = 'ai365-rht-box';
+    el.appendChild(box);
+    const fit = function () {   // 카드 폭에 맞춰 줄이고, 줄인 뒤 카드 높이를 채우는 가상 높이 / scale to the card width; a virtual height that fills it
+      if (!box) return;
+      const w = el.clientWidth || 320, h = el.clientHeight || 200, k = w / RH_THUMB_W;
+      box.style.width = RH_THUMB_W + 'px';
+      box.style.height = Math.ceil(h / k) + 'px';
+      box.style.transform = 'scale(' + k + ')';
+    };
+    fit();
+    if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(fit); ro.observe(el); }
+    rec = rhFrame(box, { html: state.html, data: rhDocData(state),
+      onReady: function () { finish(!erred); },
+      onError: function () { if (!rec || !rec.ready) erred = true; },   // 처음 그리는 동안의 오류만 / only errors while first drawing
+      onKilled: function () { finish(false); } });
+    rec.ifr.setAttribute('tabindex', '-1');
+    rec.ifr.setAttribute('aria-hidden', 'true');
+    timer = setTimeout(function () { finish(false); }, opts.timeout || 12000);
+    return handle;
+  }
+
   /* ── 읽기 전용 뷰어(게시판 상세) — 필터는 이 화면에서만 바뀌고 저장되지 않는다 / read-only viewer (board detail); filter choices stay local ── */
   function viewerMount(el, data) {
+    if (data && data.v === 3) return htmlViewerMount(el, data);   // HTML 리포트(v3, 2026-12-05) / an HTML report (v3)
     const state = rdLinkClones(JSON.parse(JSON.stringify({ title: data.title || '', sources: data.sources || [], charts: data.charts || [], kpis: data.kpis || [],
       theme: (data.theme && data.theme.brand) ? data.theme : null })));
     state.charts.forEach(function (c) { c.filters = c.filters || []; });
@@ -3435,7 +4367,12 @@
     open: open, close: close,
     openPost: function (postId, opts) { open(Object.assign({ post_id: postId, host: 'overlay' }, opts || {})); },
     isV2: function (d) { return !!(d && d.v === 2 && Array.isArray(d.charts) && Array.isArray(d.sources)); },
+    // HTML 리포트(상태 v3, 2026-12-05): 게시판 상세가 같은 뷰어 자리(viewer.mount)로 그린다 / the board detail mounts it through the same viewer slot
+    isV3: function (d) { return !!(d && d.v === 3 && typeof d.html === 'string'); },
+    timing: function () { return R.timing; },   // 마지막 HTML 턴의 실측(초) / the last HTML turn's timing in seconds
     viewer: { mount: viewerMount },
+    // 게시판 카드의 HTML 리포트 미리보기(2026-12-05) / the board card's HTML-report preview
+    thumb: { mount: thumbMount },
     compute: rdCompute, chartConfig: rdChartConfig,
   };
 })();

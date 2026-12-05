@@ -172,7 +172,7 @@ TASK_SPEC = {
         "description": {"type": "STRING", "description": "화면에 보일 짧은 이름(3~6낱말)"},
         "prompt": {"type": "STRING", "description": "서브에이전트에게 줄 지시 전문"},
         "preset": {"type": "STRING", "enum": list(PRESETS), "description": "explorer | worker | reviewer"},
-        "model": {"type": "STRING", "description": "(선택) 모델 id: gemini-3.7-flash · gemini-3.5-flash · gemini-3.5-flash-lite"}},
+        "model": {"type": "STRING", "description": "(선택) 모델 id: gemini-4-hydrogen · gemini-3.5-flash · gemini-3.5-flash-lite"}},
         "required": ["description", "prompt", "preset"]}}
 # 내 컴퓨터 폴더 세션의 task 선언: 명령 실행이 없는 프리셋 설명(2026-10-20 검토 반영) / the browser-folder task declaration
 TASK_SPEC_BROWSER = {**TASK_SPEC, "description": (

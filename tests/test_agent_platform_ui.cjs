@@ -32,6 +32,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { createFakeStore } = require('./fixtures/agent_platform_fake_store.cjs');   // 서버 저장소 흉내(2026-12-05) / the fake agent store
 
 const ROOT = path.join(__dirname, '..');
 const ORIGIN = 'http://ap.test';
@@ -63,6 +64,8 @@ function acStream(body) {
 async function open(t, url, opts) {
   opts = opts || {};
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, reducedMotion: 'reduce' });
+  // 에이전트 저장소: 역할 표는 역할 API 와 같게(빈 값 = 운영자) / the agent store, with the same role table as the role API
+  const store = opts.store || createFakeStore({ roles: Object.assign({ '': 'operator' }, opts.roles || {}) });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('dialog', d => d.dismiss());
@@ -88,6 +91,7 @@ async function open(t, url, opts) {
       if (opts.acBodies) opts.acBodies.push(b);
       return route.fulfill({ status: 200, contentType: 'text/event-stream', body: acStream(b) });
     }
+    if (store.route(route)) return;
     return p.startsWith('/api/') ? json({ detail: 'stub' }, 404) : route.abort();
   });
   if (opts.lang) await page.addInitScript(lang => { try { localStorage.setItem('ai365_lang', lang); } catch (e) {} }, opts.lang);
@@ -180,7 +184,7 @@ test('오른쪽 메뉴 \'대화\' = 최근 5개(지금 대화 강조) + 대화 �
   for (const x of texts) await sendFromHome(page, x);
   // 최근 5개, 마지막 메시지 순, 지금 대화만 강조 / the five latest by last message, only the current one highlighted
   assert.deepEqual(await navChats(page), texts.slice(1).reverse().map((x, i) => [x, i === 0]));
-  assert.deepEqual(await page.$$eval('#inav .inav-label', ls => ls.map(l => l.textContent)).then(l => l[0]), '대화');
+  assert.deepEqual(await page.$$eval('#inav .inav-label', ls => ls.map(l => l.textContent)), ['쓰기', '만들기', '관리', '운영']);   // 하는 일 기준 네 묶음, 대화는 '쓰기' 맨 위(2026-12-05) / four groups by job, chats on top of '쓰기'
   await shot(page, 'ap_2_nav.png');
   await page.click('#inav [data-to="#chats"]');
   await until(async () => await hash(page) === '#chats' && (await page.$$('#page tbody [data-act="chat-del"]')).length === 6, 'chats');
@@ -259,9 +263,9 @@ test('앱 안: ?embed=1 · 사이드바 접기 · 자체 머리줄 숨김 · 메
   await shot(page, 'ap_4_embed_home.png');
   // 플랫폼 안에서 옮기면 머리줄이 따라온다 / moving inside the platform updates the header
   await fr.click('#inav [data-to="#agents"]');
-  await until(async () => JSON.stringify(await crumbs(page)) === JSON.stringify([['lk', 'AI Agent', '#home'], ['lk', 'AI Agent 관리', '#agents'], ['cur', 'AI Agent 리스트', '']]), 'agents trail');
+  await until(async () => JSON.stringify(await crumbs(page)) === JSON.stringify([['lk', 'AI Agent', '#home'], ['lk', '쓰기', '#chats'], ['cur', 'AI Agent 리스트', '']]), 'agents trail');
   await fr.evaluate(() => { location.hash = '#agent/ship-check?view=run'; });
-  await until(async () => (await crumbs(page)).map(c => c[1]).join('>') === 'AI Agent>AI Agent 관리>AI Agent 리스트>출하 준비 점검', 'run trail');
+  await until(async () => (await crumbs(page)).map(c => c[1]).join('>') === 'AI Agent>쓰기>AI Agent 리스트>출하 준비 점검', 'run trail');
   await page.click('#viewAgentPlat .ai365-ap-crumbs .lk:has-text("AI Agent 리스트")');   // 가운데 경로 누르기 / a middle crumb
   await until(async () => await hash(fr) === '#agents', 'crumb → #agents');
   await page.click('#viewAgentPlat .ai365-ap-crumbs [data-ap-go="#home"]');            // 'AI Agent' = 플랫폼 홈 / 'AI Agent' = the platform home
@@ -283,7 +287,7 @@ test('앱 안: ?embed=1 · 사이드바 접기 · 자체 머리줄 숨김 · 메
   // 역할 전환은 플랫폼에 없다: 수준은 관리 센터가 정하고(→ test_agent_platform_access_ui.cjs) 슈퍼관리자는 관리 화면까지 본다
   // no role switch inside the platform: the Admin Center sets the level (see test_agent_platform_access_ui.cjs) and the super admin sees the admin pages
   await fr.evaluate(() => { location.hash = '#users'; });
-  await until(async () => (await fr.$eval('#page h1', e => e.textContent)) === '사용자 및 권한 관리', 'users page');
+  await until(async () => (await fr.$eval('#page h1', e => e.textContent)) === '사용자 및 권한', 'users page');
   assert.doesNotMatch(await fr.$eval('#page', e => e.textContent), /보기 역할/);
 });
 
@@ -306,7 +310,7 @@ test('머리줄은 그 iframe 이 보낸 경로만 듣고(이름표는 글로), 
   assert.ok(['', '#home'].includes(await hash(fr)));
   await page.evaluate(() => document.querySelector('#viewAgentPlat .ai365-ap-frame').contentWindow.postMessage({ type: 'ai365-ap-go', hash: '#runs' }, location.origin));
   await until(async () => await hash(fr) === '#runs', 'parent → #runs');
-  await until(async () => (await crumbs(page)).map(c => c[1]).join('>') === 'AI Agent>운영 관리>실행 이력', 'runs trail');
+  await until(async () => (await crumbs(page)).map(c => c[1]).join('>') === 'AI Agent>운영>실행 이력', 'runs trail');
 });
 
 test('처음 들어오면 플랫폼 홈(2026-12-04): 앱 안은 다시 들어오면 #home, 새로 읽는 틀도 마지막 주소를 되살리지 않고(대화 목록은 그대로), 단독 실행은 되살린다 / entering starts at the platform home: embedded re-entry goes to #home, a freshly loaded frame does not restore the last address (conversations stay), standalone still restores it', async t => {
@@ -368,7 +372,7 @@ test('영어: 머리줄 고정 글(데모 · 홈으로)은 언어를 따르고 �
   const fixed = () => page.evaluate(() => [document.querySelector('#viewAgentPlat .ai365-ap-tag').textContent, document.querySelector('#viewAgentPlat [data-ap-back]').getAttribute('aria-label'),
     document.querySelector('#viewAgentPlat .ai365-ap-crumbs').getAttribute('aria-label')]);
   assert.deepEqual(await fixed(), ['Demo', 'Back to Home', 'Location']);
-  assert.deepEqual((await crumbs(page)).map(c => c[1]), ['AI Agent', 'AI Agent 관리', 'AI Agent 리스트']);
+  assert.deepEqual((await crumbs(page)).map(c => c[1]), ['AI Agent', '쓰기', 'AI Agent 리스트']);
   await page.click('#ai365-lang-toggle');                                              // → 한국어 / → Korean
   await until(async () => (await fixed())[0] === '데모', 'repaint after toggle');
   assert.deepEqual(await fixed(), ['데모', '홈으로', '위치']);
@@ -379,15 +383,16 @@ const agentJsonOf = page => page.$eval('#cpJson pre', e => JSON.parse(e.textCont
 
 test('AI Agent 개발 및 등록 = 코딩 플랫폼(2026-12-04): #dev 는 내 에이전트 목록, 행을 누르면 #dev/<id>(오른쪽 메뉴 숨김 · 폭 전체 · 정리한 위 줄(상태 알약 하나 · 버전 드롭다운 · 환경 글자) · 아이콘 칸 · 가운데 탭 · 오른쪽 만들기 도우미 · 아래 에이전트 시험), 옛 #studio/<id> 는 넘어온다 / AI Agent development is a coding platform: #dev lists my agents, a row opens the full-width platform at #dev/<id> (a tidied top row with one status pill, a version dropdown and the environment as text), and the old #studio/<id> redirects', async t => {
   const page = await open(t, '/agent-platform#dev');
-  await page.waitForSelector('#page tbody tr');
-  // 목록: 이름 · 상태 · 버전 · 도구 수 · 마지막 수정(보통 화면, 메뉴 보임) / the list: name, status, version, tools, last modified (a normal page with the nav)
-  assert.deepEqual(await page.$$eval('#page thead th', ths => ths.map(x => x.textContent)), ['에이전트', '상태', '버전', '도구', '마지막 수정']);
-  assert.deepEqual(await page.$$eval('#page tbody tr', trs => trs.map(tr => [tr.querySelector('.name-btn').textContent, tr.cells[2].textContent, tr.cells[3].textContent, tr.cells[4].textContent])),
-    [['출하 준비 점검', '게시 v2 · 후보 v3', '3', '12-02 16:40'], ['은행 입금 대사', '게시본 없음 · 후보 v1', '1', '12-01 10:20'], ['재고 예측 계산기', '게시본 없음', '1', '12-03 18:20']]);
-  assert.deepEqual(await page.$$eval('#page tbody tr:last-child td:first-child .pill', ps => ps.map(p => p.textContent)), ['Dockerfile · Python']);   // Dockerfile 예시 / the Dockerfile sample
+  await page.waitForSelector('#page .dev-card');
+  // 목록 = 카드(2026-12-05): 이름 · 상태 · 종류 · 버전 · 도구 수 · 시험 · 마지막 수정(보통 화면, 메뉴 보임) / the list is cards: name, status, type, version, tools, scenarios, last edit
+  assert.deepEqual(await page.$$eval('#page .dev-card', cs => cs.map(c => [c.querySelector('.name-btn').textContent, [...c.querySelectorAll('.dev-card-top .pill')].map(p => p.textContent).join(),
+    [...c.querySelectorAll('.chips .pill')].map(p => p.textContent).join(), [...c.querySelectorAll('.dev-facts div')].map(d => d.querySelector('dt').textContent + ' ' + d.querySelector('dd').textContent)])),
+    [['출하 준비 점검', '활동 중,v3 승인 대기', '화면 + 지시문', ['버전 게시 v2 · 후보 v3', '도구 3개', '시험 시나리오 3개 · 실행 전', '마지막 수정 12-02 16:40']],
+      ['은행 입금 대사', '초안', '화면 + 지시문', ['버전 게시본 없음 · 후보 v1', '도구 1개', '시험 시나리오 2개 · 실행 전', '마지막 수정 12-01 10:20']],
+      ['재고 예측 계산기', '초안', 'Dockerfile · Python', ['버전 게시본 없음', '도구 1개', '시험 시나리오 없음', '마지막 수정 12-03 18:20']]]);
   assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('inav')).display), 'flex');
   await shot(page, 'ap_6_dev_list.png');
-  await page.click('#page tbody tr:first-child td:nth-child(3)');                      // 행 어디를 눌러도 / anywhere on the row
+  await page.click('#page .dev-card:first-child .dev-facts');                         // 카드 어디를 눌러도 / anywhere on the card
   await until(async () => await hash(page) === '#dev/ship-check' && !!(await page.$('.cp .sa-frame')), 'platform');
   const s = await page.evaluate(() => ({
     nav: getComputedStyle(document.getElementById('inav')).display, full: Math.round(document.getElementById('cp').getBoundingClientRect().width) === window.innerWidth,
@@ -402,9 +407,9 @@ test('AI Agent 개발 및 등록 = 코딩 플랫폼(2026-12-04): #dev 는 내 �
     widths: ['.cp-side', '#cpRight'].map(x => Math.round(document.querySelector(x).getBoundingClientRect().width)), right: !!document.querySelector('#cpRight #saIn'),
     helper: document.querySelector('#cpRight .sa-head b').textContent,
   }));
-  assert.deepEqual(s, { nav: 'none', full: true, crumbs: '홈AI Agent 관리AI Agent 개발 및 등록출하 준비 점검', h1: '출하 준비 점검', focus: 'H1',
+  assert.deepEqual(s, { nav: 'none', full: true, crumbs: '홈만들기AI Agent 개발 및 등록출하 준비 점검', h1: '출하 준비 점검', focus: 'H1',
     rail: ['API *', '파일', '시험', '버전', '설정'], tabs: ['미리보기 *', 'agent.json', '지시문.md', 'screen.html', '변경'], btabs: ['에이전트 시험', '추적', '로그', '문제 0'],
-    pills: ['활동 중'], ver: 'v3 · 승인 대기', env: '환경 · 개발', envChips: 0, save: '저장됨', test: '에이전트 시험', pub: '확인 후 게시', widths: [260, 360], right: true, helper: '만들기 도우미' });
+    pills: ['활동 중'], ver: 'v3 · 승인 대기', env: '환경 · 개발', envChips: 0, save: '저장됨', test: '시험 실행', pub: '확인 후 게시', widths: [260, 360], right: true, helper: '만들기 도우미' });
   // 버전 드롭다운 = 왼쪽 버전 칸과 같은 동작(고르면 그 스냅숏을 보기 전용으로) / the version dropdown works like the versions panel (a snapshot opens read-only)
   await page.click('.cp-head [data-act="cp-ver-menu"]');
   assert.deepEqual(await page.$$eval('.cp-verp .menu [role="menuitemradio"]', bs => bs.map(b => [b.querySelector('b').textContent, (b.querySelector('small') || { textContent: '' }).textContent, b.getAttribute('aria-checked')])),
@@ -434,8 +439,8 @@ test('코딩 플랫폼: 아이콘 칸 바꾸기 · API 붙이기/빼기가 agent
   // 아이콘 칸: 파일 · 시험 · 버전은 옆 칸만 바꾼다(미리보기 틀 그대로) / files, tests and versions only swap the side panel (the preview frame stays)
   assert.equal(await side('files'), '파일');
   assert.deepEqual(await page.$$eval('#cpSide [data-act="cp-file"] .lname', e => e.map(x => x.textContent)), ['agent.json', '지시문.md', 'screen.html', 'tests.json']);
-  assert.equal(await side('tests'), '에이전트 시험 질문');
-  assert.deepEqual(await page.$$eval('#cpSide .cp-scen-q b', e => e.map(x => x.textContent)), ['WEB-1203-005 출하 준비 점검해 줘', 'WEB-1203-002 출하 가능한지 확인해 줘', '출하 점검해 줘']);
+  assert.equal(await side('tests'), '시험 시나리오');
+  assert.deepEqual(await page.$$eval('#cpSide .cp-scen-q b', e => e.map(x => x.textContent)), ['WEB-1203-005 출하 준비 점검하고 출하할 수 있으면 판매 주문까지 등록해 줘', 'WEB-1203-002 출하 가능한지 확인해 줘', '출하 점검해 줘']);
   assert.equal(await side('versions'), '버전');
   // 버전 칸 = 초안 + 게시 요청 때 만든 스냅숏(보기 전용) / the versions panel: the draft plus the snapshots made on publish requests
   assert.deepEqual(await page.$$eval('#cpSide [data-act="pv-ver"]', e => e.map(x => [x.querySelector('.lname').textContent, x.querySelector('.lsub').textContent])),
@@ -458,6 +463,8 @@ test('코딩 플랫폼: 아이콘 칸 바꾸기 · API 붙이기/빼기가 agent
   await until(async () => (await agentJsonOf(page)).tools.some(x => x.api === 'organization.read'), 'attached');
   // 자동 저장: 붙이는 즉시 초안(에이전트 기록)에 저장, 승인 대기 중인 v3 에는 없다고 저장 상태 · 버전 이름 · 안내가 말한다
   // autosave: saved into the draft at once; the save state, the version label and a notice say the pending v3 lacks it
+  // 서버 저장소에 0.6초 모아 PUT(2026-12-05) / a batched PUT to the store
+  await until(async () => (await page.$eval('#agFootMsg', e => e.textContent)) === '저장됨 · 방금 · v3 승인 대기에는 없음', 'saved');
   assert.deepEqual(await page.evaluate(() => [document.getElementById('agFootMsg').textContent, document.activeElement.dataset.act,
     [...document.querySelectorAll('#cpSide .cp-api[data-v="organization.read"] .pill')].map(p => p.textContent), [...document.querySelectorAll('#sec-tools .cp-tool b')].map(b => b.textContent),
     agentOf('ship-check').tools.join(), document.querySelector('.cp-head .cp-ver').textContent]),
@@ -479,17 +486,18 @@ test('코딩 플랫폼: 아이콘 칸 바꾸기 · API 붙이기/빼기가 agent
   await page.click('#cpTab-instr');
   assert.equal(await page.$eval('#cpInstr', e => e.value), TEXT);
   await page.click('.cp-head [data-to="#dev"]');
-  await until(async () => await hash(page) === '#dev' && !!(await page.$('#page tbody tr')), 'list');
+  await until(async () => await hash(page) === '#dev' && !!(await page.$('#page .dev-card .name-btn')), 'list');
   // 목록: 게시 전 변경 표시 · 마지막 수정이 바뀐다(자동 저장) / the list marks unpublished changes and the last-modified time moved (autosave)
-  assert.deepEqual(await page.$$eval('#page tbody tr:first-child td:first-child .pill', ps => ps.map(p => p.textContent)), ['게시 전 변경']);
-  assert.match(await page.$eval('#page tbody tr:first-child td:nth-child(5)', e => e.textContent), /^12-03 \d\d:\d\d$/);
+  assert.deepEqual(await page.$$eval('#page .dev-card:first-child .chips .pill', ps => ps.map(p => p.textContent)), ['화면 + 지시문', '게시 전 변경']);
+  assert.match(await page.$eval('#page .dev-card:first-child .dev-facts div:last-child dd', e => e.textContent), /^12-03 \d\d:\d\d$/);
   await page.goBack();
   await until(async () => await hash(page) === '#dev/ship-check' && !!(await page.$('#cpInstr')), 'back');
   assert.deepEqual(await page.evaluate(() => [document.getElementById('cpInstr').value, document.querySelector('.cp-tabs [aria-selected="true"]').dataset.v, agentOf('ship-check').instructions]), [TEXT, 'instr', TEXT]);
-  // 아래 칸: 접기 · [시험 실행] = 펼치고 입력창으로, 모양 예시, 보내면 실행 엔진(스텁)의 답과 done 요약 / the bottom panel: collapse, [시험 실행], the shape preview and the runtime stub's answer
-  await page.click('[data-act="cp-bottom"]');
-  assert.deepEqual(await page.evaluate(() => [document.getElementById('cp').classList.contains('b-closed'), getComputedStyle(document.getElementById('cpBp-chat')).display, document.querySelector('[data-act="cp-bottom"]').getAttribute('aria-expanded')]),
-    [true, 'none', 'false']);
+  // 아래 칸(2026-12-05): 처음엔 접힌 얇은 막대(마지막 결과 한 줄), [시험 실행] = 펼치고 입력창으로, 모양 예시, 보내면 실행 엔진(스텁)의 답과 done 요약
+  // the bottom panel starts as a thin collapsed bar (the last result in one line); [시험 실행] expands it; the shape preview and the runtime stub's answer
+  assert.deepEqual(await page.evaluate(() => [document.getElementById('cp').classList.contains('b-closed'), getComputedStyle(document.getElementById('cpBp-chat')).display, document.querySelector('[data-act="cp-bottom"]').getAttribute('aria-expanded'),
+    document.getElementById('cpBLast').textContent, getComputedStyle(document.querySelector('.cp-btabs')).display, document.querySelector('.cp-bottom').getBoundingClientRect().height < 50]),
+    [true, 'none', 'false', '아직 시험하지 않았습니다. 펼쳐서 에이전트에게 요청해 보세요.', 'none', true]);
   await page.click('.cp-head [data-act="cp-test"]');
   assert.deepEqual(await page.evaluate(() => [document.getElementById('cp').classList.contains('b-closed'), document.activeElement.id]), [false, 'tcIn']);
   await page.click('#cpBp-chat details summary');
@@ -498,7 +506,7 @@ test('코딩 플랫폼: 아이콘 칸 바꾸기 · API 붙이기/빼기가 agent
     [...document.querySelectorAll('#tcLog .tc-row .pill')].map(p => p.textContent)]), [6, true, ['묶음 1', '묶음 1'], ['확인 대기']]);
   await page.fill('#tcIn', 'WEB-1203-005 출하 준비 점검해 줘');
   await page.press('#tcIn', 'Enter');
-  await until(async () => /끝 · gemini-3\.5-flash · 판단 1번 · 도구 0번 · 1\.2초/.test(await page.$eval('#tcLog', e => e.textContent)), 'engine answer');
+  await until(async () => /끝 · 판단 1번 · 도구 0번 · 1\.2초/.test(await page.$eval('#tcLog', e => e.textContent)), 'engine answer');   // 모델 이름은 숨긴다(2026-12-05) / no model name
   assert.deepEqual(await page.$$eval('#tcLog .tc-u', e => e.map(x => x.textContent)), ['WEB-1203-005 출하 준비 점검해 줘']);
   assert.deepEqual([await page.$eval('#tcLog .tc-a', e => e.textContent), await page.$eval('#tcGo', b => [b.textContent, b.dataset.act].join(':'))],
     ['시험 답: WEB-1203-005 출하 준비 점검해 줘', '보내기:tc-send']);
@@ -524,8 +532,8 @@ test('코딩 플랫폼: 아이콘 칸 바꾸기 · API 붙이기/빼기가 agent
       snapOf(a, 3).def.instructions === a.instructions, document.getElementById('cpInstr').value === a.instructions];
   }), [false, 3, 3, 3, true, false, true]);
   await page.click('.cp-head [data-to="#dev"]');
-  await until(async () => await hash(page) === '#dev' && !!(await page.$('#page tbody tr')), 'list after edits');
-  assert.match(await page.$eval('#page tbody tr:first-child td:nth-child(5)', e => e.textContent), /^12-03 \d\d:\d\d$/);
+  await until(async () => await hash(page) === '#dev' && !!(await page.$('#page .dev-card .name-btn')), 'list after edits');
+  assert.match(await page.$eval('#page .dev-card:first-child .dev-facts div:last-child dd', e => e.textContent), /^12-03 \d\d:\d\d$/);
 });
 
 test('코딩 플랫폼 권한과 새 에이전트: 실행 사용자는 #dev/<id> 도 옛 #studio 도 잠금 안내, 기본 제공 · 없는 에이전트도 잠금, [새 에이전트] 는 종류부터, 복사는 지시문 · 도구 · 화면을 이어 받아 고르는 즉시 새 초안 / platform access and new agents: runners get the lock notice, built-in and unknown agents too, [새 에이전트] asks for the type first and a copy carries instructions, tools and the screen into a draft that exists at once', async t => {
@@ -551,13 +559,14 @@ test('코딩 플랫폼 권한과 새 에이전트: 실행 사용자는 #dev/<id>
     await page.evaluate(() => { location.hash = '#dev'; });
     await page.waitForSelector('#page [data-act="pick"]');
     await page.click('#page [data-act="pick"]');
-    // 2026-12-04: 먼저 종류(화면 + 지시문 · Dockerfile 프로젝트), 아래에 복사해서 시작 / the type first, then start from a copy
+    // 2026-12-04: 먼저 종류(화면 + 지시문 · Dockerfile 프로젝트), 2026-12-05 템플릿 3개, 아래에 복사해서 시작 / the type first, three templates, then start from a copy
     assert.deepEqual(await page.evaluate(() => [[...document.querySelectorAll('.dev-menu .menu-label')].map(l => l.textContent),
       [...document.querySelectorAll('.dev-menu [role="menuitem"]')].map(b => b.dataset.act + ':' + (b.querySelector('b') || b).textContent)]),
-      [['종류 고르기', '복사해서 시작'], ['dev-new:화면 + 지시문', 'dev-docker:Dockerfile 프로젝트', 'dev-new:출하 준비 점검', 'dev-new:은행 입금 대사', 'dev-new:재고 예측 계산기']]);
+      [['종류 고르기', '템플릿으로 시작', '복사해서 시작'], ['dev-new:화면 + 지시문', 'dev-docker:Dockerfile 프로젝트', 'dev-new:조회형', 'dev-new:승인형', 'dev-new:보고서형',
+        'dev-new:출하 준비 점검', 'dev-new:은행 입금 대사', 'dev-new:재고 예측 계산기']]);
     await page.click('.menu [data-act="dev-new"][data-v="ship-check"]');
     // 고르는 즉시 초안이 생긴다(자동 저장 모델, 저장 단추 없음) / the draft exists the moment it is chosen (autosave, no save button)
-    await until(async () => /^#dev\/draft-\d+$/.test(await hash(page)) && !!(await page.$('.cp .sa-frame')), 'new from a copy');
+    await until(async () => /^#dev\/draft-[a-z0-9]+$/.test(await hash(page)) && !!(await page.$('.cp .sa-frame')), 'new from a copy');
     const j = await agentJsonOf(page);
     assert.deepEqual([j.name, j.tools.map(x => x.api), j.confirmWrites, /# 출하 준비 점검/.test(await page.$eval('#cpInstr', e => e.value))],
       ['출하 준비 점검 복사본', ['order.read', 'inventory.read', 'salesorder.create'], true, true]);
@@ -578,7 +587,7 @@ test('앱 안 코딩 플랫폼: 경로 \'AI Agent 관리 › AI Agent 개발 및
   await fr.evaluate(() => { location.hash = '#dev/ship-check'; });
   await fr.waitForSelector('.cp .sa-frame');
   await until(async () => (await crumbs(page)).length === 4, 'trail');
-  assert.deepEqual(await crumbs(page), [['lk', 'AI Agent', '#home'], ['lk', 'AI Agent 관리', '#agents'], ['lk', 'AI Agent 개발 및 등록', '#dev'], ['cur', '출하 준비 점검', '']]);
+  assert.deepEqual(await crumbs(page), [['lk', 'AI Agent', '#home'], ['lk', '만들기', '#dev'], ['lk', 'AI Agent 개발 및 등록', '#dev'], ['cur', '출하 준비 점검', '']]);
   const w = await fr.evaluate(() => [getComputedStyle(document.getElementById('inav')).display, getComputedStyle(document.querySelector('.top')).display, Math.round(document.querySelector('.sa-frame').getBoundingClientRect().width)]);
   assert.deepEqual(w.slice(0, 2), ['none', 'none']);
   assert.ok(w[2] > 600, 'embedded preview width ' + w[2]);
@@ -601,7 +610,10 @@ test('앱 안 코딩 플랫폼: 경로 \'AI Agent 관리 › AI Agent 개발 및
   const pf = await (await fr.$('.sa-frame')).contentFrame();
   await pf.evaluate(() => console.error('result 칸을 찾지 못했습니다'));
   await until(async () => await fr.$eval('#saErrN', e => e.textContent) === '1', 'problem count');
-  await fr.click('#cpB-problems');
+  // 아래 칸이 접혀 있어도(2026-12-05 기본) 막대에 '문제 1' 이 보이고, 누르면 펼쳐 '문제' 탭으로 / the collapsed bar shows '문제 1' and opens that tab
+  assert.deepEqual(await fr.evaluate(() => [document.getElementById('cp').classList.contains('b-closed'), document.getElementById('cpBProb').hidden, document.getElementById('cpBProb').textContent]), [true, false, '문제 1']);
+  await fr.click('#cpBProb');
+  await until(async () => await fr.evaluate(() => !document.getElementById('cp').classList.contains('b-closed') && document.getElementById('cpB-problems').getAttribute('aria-selected') === 'true'), 'problems tab');
   assert.deepEqual(await fr.evaluate(() => [[...document.querySelectorAll('#saErr li')].map(l => l.textContent), document.querySelector('#saErr [data-act="sa-fix"]').textContent, document.getElementById('saErrN').className]),
     [['result 칸을 찾지 못했습니다'], '만들기 도우미에게 고쳐 달라고 하기', 'cp-n bad']);
   // 게시 단추 = 검증 서랍(기존 체크리스트 + 게시 동작), 승인 대기 v3 에 없는 변경이라 맨 위에 안내 / the drawer, topped by the notice that the pending v3 lacks this edit
@@ -609,13 +621,13 @@ test('앱 안 코딩 플랫폼: 경로 \'AI Agent 관리 › AI Agent 개발 및
   await fr.waitForSelector('#pubDlg[open] #sec-publish');
   assert.deepEqual(await fr.evaluate(() => [document.getElementById('pubTitle').textContent, [...document.querySelectorAll('#pubDlg .chk h4')].map(h => h.textContent), document.querySelector('#pubDlg [data-pub][data-act]').textContent,
     document.querySelector('#sec-publish > div:first-child .note').textContent]),
-    ['검증 · 게시 · 출하 준비 점검', ['변경 비교', '사용자별 권한 시험', '대표 질문 라우팅 시험', '회귀 시험', '게시'], '확인 후 게시',
+    ['검증 · 게시 · 출하 준비 점검', ['시험 시나리오', '게시 대상', '변경 비교', '사용자별 권한 시험', '대표 질문 라우팅 시험', '회귀 시험', '게시'], '확인 후 게시',
       '승인 대기 중인 v3 이후 고친 내용이 있습니다. 이 변경은 v3에 들어 있지 않습니다. 게시하려면 [확인 후 게시]로 초안을 새 버전 v4로 게시하세요.']);
   await shot(page, 'ap_11_embed_publish.png');
   await fr.click('#pubDlg [data-act="dlg-close"]');
   await until(async () => !(await fr.evaluate(() => document.getElementById('pubDlg').open)), 'drawer closed');
   await page.click('#viewAgentPlat .ai365-ap-crumbs [data-ap-go="#dev"]');
-  await until(async () => await hash(fr) === '#dev' && !!(await fr.$('#page tbody tr')), 'crumb → list');
+  await until(async () => await hash(fr) === '#dev' && !!(await fr.$('#page .dev-card')), 'crumb → list');
 });
 
 test('좁은 창: 1180px 미만은 오른쪽 만들기 도우미가 접혀서 시작하고 단추로 열며, 1023px 이하는 한 줄로 쌓인다 / narrow windows: below 1180px the build helper starts collapsed and opens from its button; at 1023px and below everything stacks', async t => {
@@ -638,15 +650,25 @@ test('게시 서랍: ?sec=publish 는 서랍을 바로 열고, 서랍 안 회귀
   const off = () => page.$eval('#pubDlg [data-pub][data-act="publish"]', b => b.disabled);
   assert.equal(await off(), true);                                                       // 회귀 시험 다른 1건을 확인하기 전 / before the regression difference is acknowledged
   await page.check('#pubDlg [data-chg="ack"]');
-  await until(async () => !(await off()), 'enabled after the acknowledgement');
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-chg')), 'ack');
+  // 게시 관문(2026-12-05): v3 은 시험 기록이 없어 회귀 확인 뒤에도 사유를 적어야 게시된다 / the gate: v3 has no run, so a reason is still needed after the ack
+  await until(async () => !!(await page.$('#pubDlg #pubReason')), 'reason box');
+  assert.deepEqual(await page.evaluate(() => [document.activeElement.getAttribute('data-chg'), document.querySelector('#pubDlg [data-pub][data-act="publish"]').disabled,
+    document.querySelector('#pubDlg .pub-reason .note').textContent]),
+    ['ack', true, '시험 시나리오를 모두 통과하지 않은 버전입니다 (시나리오 3개 · 실행 전). 사유를 남기면 게시할 수 있고, 사유는 이 버전의 기록에 남습니다.']);
+  await page.fill('#pubReason', '데모 시연용으로 먼저 게시합니다');
+  await until(async () => !(await off()), 'enabled after the reason');
+  assert.equal(await page.$eval('#pubReasonN', e => e.textContent), '데모 시연용으로 먼저 게시합니다'.length + '/300');
   await page.click('#pubDlg [data-act="publish"]');
   await page.waitForSelector('#cfmDlg[open]');
+  assert.match(await page.$eval('#cfmBody', e => e.textContent), /적은 사유를 함께 남깁니다 · 데모 시연용으로 먼저 게시합니다/);
   await page.click('#cfmOk');
   await until(async () => /게시할 새 내용이 없습니다/.test(await page.$eval('#pubBody', e => e.textContent)), 'published');
   // 초안이 승인 대기 v3 와 같았으므로 새 스냅숏 없이 v3 를 게시 / the draft equalled the pending v3, so v3 itself is published (no new snapshot)
   assert.deepEqual(await page.evaluate(() => { const a = agentOf('ship-check'); return [document.getElementById('pubDlg').open, a.version, a.pending, a.versions.length,
     document.querySelector('.cp-head .cp-ver').textContent, document.querySelector('.cp-head [data-act="cp-pub"]').textContent]; }), [true, 3, false, 3, 'v3 · 게시', '확인 후 게시']);
+  // 사유는 그 버전의 기록(gate)에 남고 서랍 시험 카드가 알린다 / the reason is kept in that version's gate and the drawer's scenario card says so
+  assert.deepEqual(await page.evaluate(() => [snapOf(agentOf('ship-check'), 3).gate.reason, /게시본 v3은 관리자가 사유를 남기고 게시했습니다 · 한서윤 .* · 시험 실행 전 · 사유 데모 시연용으로 먼저 게시합니다/.test(document.querySelector('#sec-eval').textContent)]),
+    ['데모 시연용으로 먼저 게시합니다', true]);
   await page.keyboard.press('Escape');
   await until(async () => !(await page.evaluate(() => document.getElementById('pubDlg').open)), 'drawer closed');
   await page.click('.cp-head [data-act="cp-ver-menu"]');

@@ -2,7 +2,7 @@
 
 - tier='main'(최종 답변·취합) | 'lite'(의도판단·제목요약·Text2SQL 등 경량 작업)
 - 키마다 자기 체인을 단계별로 강등(GEMINI_KEY_CHAIN_<슬롯> 오버라이드가 없으면 전역 체인 —
-  현재 전 키 공통 3.7-flash → 3.5-flash → 3.5-flash-lite, 2026-10-30). 429는 (호출종류,모델,키) 쿨다운, 404(retired)는 조합 영구 스킵.
+  현재 전 키 공통 4-hydrogen → 3.5-flash → 3.5-flash-lite, 2026-12-05). 429는 (호출종류,모델,키) 쿨다운, 404(retired)는 조합 영구 스킵.
 - 503 UNAVAILABLE 도 (호출종류,모델,키) 쿨다운(기본 60초, 연속이면 2배씩 최대 600초 — GEMINI_503_COOLDOWN_SEC/_MAX_SEC), 연결 오류·시간 초과는 다음 키/모델로 로테이션,
   요청마다 HTTP 타임아웃(기본 120초, GEMINI_HTTP_TIMEOUT_SEC) — 2026-09-14 배포 점검(보고가 도중에 조용히 멈추던 현상).
 - 504 DEADLINE_EXCEEDED 도 503 처럼 넘긴다(2026-10-27 사용자 지시) — 단 504 는 모델 쪽 장애라 **그 모델을 모든 키에서** 쿨다운하고
@@ -295,6 +295,37 @@ def _to_contents(messages: list[Message] | str) -> list[types.Content]:
         role = "model" if m["role"] == "assistant" else "user"
         contents.append(types.Content(role=role, parts=[types.Part.from_text(text=m["content"])]))
     return contents
+
+
+def _thinking_kw(level: str | None) -> dict:
+    """생각 수준(2026-12-05, AI Agent 플랫폼): "low" 같은 Gemini 3 thinking_level. None 이면 아무것도 넣지 않는다(종전 설정 그대로)
+    the thinking level (2026-12-05, the AI Agent platform), e.g. "low"; None adds nothing (the config stays exactly as before)"""
+    return {"thinking_config": types.ThinkingConfig(thinking_level=level.upper())} if level else {}
+
+
+def _texts_and_calls(head: Any, chunks: Iterator[Any], calls: list) -> Iterator[str]:
+    """함수 선언과 함께 흘려 받기(2026-12-05): 글 파트(생각 파트 제외)는 내보내고, 함수 호출 파트는 generate_calls 와 같은 모양
+    ({name, args, id?, thought_signature?})으로 calls 에 담는다. 첫 후보만 본다.
+    streaming with function declarations (2026-12-05): text parts (not thoughts) are yielded and function-call parts go into calls in
+    the generate_calls shape ({name, args, id?, thought_signature?}); only the first candidate is read."""
+    def each() -> Iterator[Any]:
+        if head is not None:
+            yield head
+        yield from chunks
+
+    for chunk in each():
+        for cand in (getattr(chunk, "candidates", None) or [])[:1]:
+            for part in getattr(getattr(cand, "content", None), "parts", None) or []:
+                fc = getattr(part, "function_call", None)
+                if fc is not None and getattr(fc, "name", None):
+                    entry = {"name": fc.name, "args": dict(getattr(fc, "args", None) or {})}
+                    if getattr(fc, "id", None):
+                        entry["id"] = fc.id
+                    if getattr(part, "thought_signature", None):
+                        entry["thought_signature"] = part.thought_signature
+                    calls.append(entry)
+                elif getattr(part, "text", None) and not getattr(part, "thought", False):
+                    yield part.text
 
 
 # 429 응답의 'Please retry in Ns' 파싱 — 쿨다운 기간 산정(모델·키 조합별)
@@ -631,8 +662,11 @@ class GeminiClient:
         tools: list | None = None,
         tier: str = "main",
         models: list[str] | None = None,
+        thinking: str | None = None,
     ) -> dict:
         """함수 호출(툴 콜링) 1회 — 모델이 고른 function_call 목록을 반환한다.
+        thinking(2026-12-05, 선택): 생각 수준(Gemini 3 thinking_level, 예: "low"). None 이면 종전 그대로(설정을 넣지 않는다).
+        thinking (2026-12-05, optional): the Gemini 3 thinking level, e.g. "low"; None keeps the old config untouched.
 
         tools는 함수 선언(JSON 스키마) dict 목록. 반환: {"calls": [{"name": str, "args": dict}, ...]}.
         키 라운드로빈·모델 폴백 체인은 generate와 동일하게 재사용한다(_with_rotation).
@@ -647,7 +681,7 @@ class GeminiClient:
         # The first-response limit (2026-10-30) stays non-streaming here, so it covers the whole call (function-call replies are
         # short); an explicit `models` chain (Agentic) has no limit.
         tool_objs = [types.Tool(function_declarations=tools)] if tools else None
-        config = types.GenerateContentConfig(system_instruction=system, tools=tool_objs)
+        config = types.GenerateContentConfig(system_instruction=system, tools=tool_objs, **_thinking_kw(thinking))
         contents = _to_contents(messages)
 
         def call(client: genai.Client, model: str):
@@ -684,8 +718,15 @@ class GeminiClient:
         return {"calls": calls, "text": text.strip()}
 
     def stream(self, messages: list[Message] | str, system: str | None = None,
-               tier: str = "main") -> Iterator[str]:
+               tier: str = "main", models: list[str] | None = None, thinking: str | None = None,
+               tools: list | None = None, calls: list | None = None) -> Iterator[str]:
         """토큰 제너레이터(yield str). SSE 연계용.
+        선택 인자(2026-12-05, AI Agent 플랫폼 · 기본값이면 종전 그대로): models = 명시 체인(generate_calls 와 같다), thinking = 생각 수준,
+        tools + calls = 함수 선언과 함께 흘려 받기. 함수 호출 파트는 calls 목록에 담고(thought_signature · id 포함) 글 파트만 내보낸다.
+        tools 가 있으면 도중 오류에 이어쓰기를 하지 않고 그대로 던진다(호출부가 비스트림으로 다시 부른다).
+        Optional arguments (2026-12-05, the AI Agent platform; defaults keep the old behaviour): models = an explicit chain as in
+        generate_calls, thinking = the thinking level, tools + calls = streaming with function declarations; function-call parts go
+        into calls (signature and id kept) and only text parts are yielded. With tools a mid-stream error is raised, not resumed.
 
         첫 청크를 로테이션 구간 안에서 받아 키/모델 오류 시 다음으로 재시도한다. 그 뒤 청크에서 난 오류(503 등)는
         다음 키/모델로 스트림을 다시 열어 이어쓰기한다(최대 _STREAM_RESUME_MAX회; 본문이 없었으면 처음부터 다시).
@@ -697,7 +738,10 @@ class GeminiClient:
         # error on a later chunk (503 etc.) reopens the stream on the next key/model as a continuation (at most
         # _STREAM_RESUME_MAX times; a restart from scratch when nothing was sent yet).
         # The first-response limit (2026-10-30) therefore times only the first chunk; later chunks run as before, with no limit.
-        config = types.GenerateContentConfig(system_instruction=system)
+        extra = _thinking_kw(thinking)
+        if tools:
+            extra["tools"] = [types.Tool(function_declarations=tools)]
+        config = types.GenerateContentConfig(system_instruction=system, **extra)
         base = _to_contents(messages)
 
         used: dict = {}   # 지금 스트림을 주는 (모델, 키 위치) — 스트림 도중 503 이면 그 조합을 쿨다운(2026-09-14) / the combo serving this stream
@@ -713,12 +757,15 @@ class GeminiClient:
             # (모델, 키 위치)는 받아들인 시도에서만 적는다: 첫 응답 제한으로 버려진 시도가 늦게 끝나 덮어쓰지 않게(2026-10-30)
             # Record (model, key position) from the accepted attempt only, so an attempt abandoned by the first-response limit
             # cannot overwrite it when it finishes late (2026-10-30)
-            head, chunks, used["model"], used["pos"] = self._with_rotation(opener(contents), tier=tier)
+            head, chunks, used["model"], used["pos"] = self._with_rotation(opener(contents), tier=tier, models=models)
             return head, chunks
 
         first, it = open_stream(base)
 
         def texts(head, chunks) -> Iterator[str]:
+            if calls is not None:                    # 함수 선언과 함께(2026-12-05) / with function declarations
+                yield from _texts_and_calls(head, chunks, calls)
+                return
             if head is not None and head.text:
                 yield head.text
             for chunk in chunks:
@@ -741,6 +788,8 @@ class GeminiClient:
                     # 스트림을 주던 쪽을 쉬게 한다: 503 은 그 조합(이어쓰기가 같은 조합으로 되돌아가지 않게, 2026-09-14), 504 는 그 모델을
                     # 모든 키에서(이어쓰기가 다음 모델로, 2026-10-27) / cool what served the stream: a 503 its combo, a 504 the model on every key
                     self._cool_stream_source(used.get("model"), used.get("pos", -1), e)
+                    if calls is not None:            # 함수 선언과 함께면 이어쓰지 않는다(2026-12-05) / tool streams are not resumed
+                        raise
                     if resumes >= _STREAM_RESUME_MAX:
                         if _is_unavailable(e) or _is_deadline(e):
                             raise ModelBusyError(f"이어쓰기 {resumes}회 실패") from e
@@ -876,13 +925,15 @@ def generate(messages, system=None, json_mode=False, tools=None, tier="main"):
     return get_client().generate(messages, system=system, json_mode=json_mode, tools=tools, tier=tier)
 
 
-def generate_calls(messages, system=None, tools=None, tier="main", models=None):
+def generate_calls(messages, system=None, tools=None, tier="main", models=None, thinking=None):
     # models(2026-10-19, Agentic 모드): 세션이 고른 모델부터 아래로 내려가는 체인을 명시한다(없으면 tier 체인) / an explicit chain starting at the chosen model
-    return get_client().generate_calls(messages, system=system, tools=tools, tier=tier, models=models)
+    # thinking(2026-12-05, 선택): Gemini 3 생각 수준, None = 종전 그대로 / the thinking level, None = unchanged
+    return get_client().generate_calls(messages, system=system, tools=tools, tier=tier, models=models, thinking=thinking)
 
 
-def stream(messages, system=None, tier="main"):
-    return get_client().stream(messages, system=system, tier=tier)
+def stream(messages, system=None, tier="main", models=None, thinking=None, tools=None, calls=None):
+    # 선택 인자(2026-12-05)는 GeminiClient.stream 참고, 기본값이면 종전 그대로 / optional arguments: see GeminiClient.stream; defaults unchanged
+    return get_client().stream(messages, system=system, tier=tier, models=models, thinking=thinking, tools=tools, calls=calls)
 
 
 def generate_grounded(messages, system=None, tier="main"):

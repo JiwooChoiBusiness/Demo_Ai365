@@ -25,7 +25,7 @@ from unittest.mock import patch
 from db_fixture import isolate_db
 from app import agentic_exec, agentic_runner as runner, agentic_store, agentic_tools, llm
 
-MODELS = ["gemini-3.7-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+MODELS = ["gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
 LITE = ["gemini-3.5-flash-lite"]
 GIT = shutil.which("git")
 BASE_TOOLS = ["read_file", "list_dir", "glob", "grep", "write_file", "edit_file", "bash", "task_output", "web_search",
@@ -1043,11 +1043,11 @@ class CommandTests(Phase2Case):
         self.assertEqual((s["perm_mode"], s["prev_perm"]), ("ask", ""))
         await self.cmd("/auto")
         await self.cmd("/model 3.7")
-        self.assertEqual(agentic_store.get_session(self.sid)["model"], "gemini-3.7-flash")
+        self.assertEqual(agentic_store.get_session(self.sid)["model"], "gemini-4-hydrogen")
         await self.cmd("/model gpt-5")
         self.assertIn("모르는 모델", self.reply()["text"])
         await self.cmd("/model")
-        self.assertIn("지금 모델: gemini-3.7-flash", self.reply()["text"])
+        self.assertIn("지금 모델: gemini-4-hydrogen", self.reply()["text"])
         await self.cmd("/notify on")
         self.assertTrue(agentic_store.get_session(self.sid)["notify"])
         await self.cmd("/notify off")
@@ -1078,14 +1078,14 @@ class CommandTests(Phase2Case):
         self.assertEqual((comp["scope"], comp["text"], comp["chars_after"]), ("history", "요약됨", 3))
         self.assertEqual(self.reply()["text"], f"컨텍스트를 압축했습니다({comp['chars_before']:,}자 → 3자).")
         self.assertEqual(agentic_store.get_session(self.sid)["compact_seq"], before + 2)
-        agentic_store.update_session(self.sid, perm_mode="ask", model="gemini-3.7-flash", notify=True,
+        agentic_store.update_session(self.sid, perm_mode="ask", model="gemini-4-hydrogen", notify=True,
                                      extra_folders=[self.folder])
         out = await self.cmd("/clear")
         new = out["session"]
         self.assertEqual(out["command"], "clear")
         self.assertNotEqual(new["id"], self.sid)
         self.assertEqual((new["folder"], new["model"], new["perm_mode"], new["notify"], new["extra_folders"], new["last_seq"]),
-                         (self.folder, "gemini-3.7-flash", "ask", True, [self.folder], 0))
+                         (self.folder, "gemini-4-hydrogen", "ask", True, [self.folder], 0))
         self.assertIn("새 세션", self.reply()["text"])
 
     async def test_init_commit_user_commands_and_skills_expand_into_normal_turns(self):

@@ -44,7 +44,7 @@ from app import db, kst
 # 옛 세션의 3.8 은 목록에 없어 체인 맨 앞부터 돈다) / Gemini only; the chain runs down from the session model. Since 2026-10-30 the same
 # 3.7 → 3.5 → 3.5-lite as chat (3.8 dropped for delays and 504s; an old session's 3.8 is not listed, so its chain starts at the top)
 MODELS = [
-    {"id": "gemini-3.7-flash", "label": "Gemini 3.7 Flash"},
+    {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen"},
     {"id": "gemini-3.5-flash", "label": "Gemini 3.5 Flash"},
     {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite"},
 ]

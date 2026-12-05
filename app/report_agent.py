@@ -455,7 +455,8 @@ def refresh_sources(state: dict, eff: dict | None) -> tuple[dict, list[dict]]:
             continue
         s["rows"], s["fetched_at"] = rows, rd._now()
         report.append({"id": s["id"], "ok": True, "rows": len(rows)})
-    return rd.normalize_state(state), report
+    # HTML 리포트(v3, 2026-12-05)는 HTML 을 그대로 두고 숫자(Source)만 바뀐다 / an HTML report (v3) keeps its page; only the sources change
+    return rd.normalize_any(state), report
 
 
 # ────────────────────────────────────────────────────────

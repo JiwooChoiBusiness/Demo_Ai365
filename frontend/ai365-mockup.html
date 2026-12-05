@@ -14462,7 +14462,7 @@ renderAll();
   // standalone defaults/catalog. Every real answer still runs on Gemini (user decision) — versions are display/persist only.
   const TOK_DEFAULT_OPTS=[['auto','Auto'],['gemini','Gemini'],['claude','Claude'],['gpt','GPT']];
   const TOK_VERSIONS={
-    gemini:['gemini-3.7-flash','gemini-3.5-flash','gemini-3.5-flash-lite'],   // 2026-10-30 채팅 체인과 같게 / mirrors the chat chain
+    gemini:['gemini-4-hydrogen','gemini-3.5-flash','gemini-3.5-flash-lite'],   // 2026-12-05 채팅 체인과 같게 / mirrors the chat chain
     claude:['claude-haiku-4-5','claude-sonnet-5','claude-opus-4-8','claude-opus-5','claude-fable-5'],
     gpt:['gpt-astra','gpt-5.6-sol','gpt-5.6-terra','gpt-5.6-luna']
   };
@@ -17703,7 +17703,7 @@ renderAll();
     }).join('');
     var more=items.length>4?'<div style="font-size:12px;color:var(--muted);display:flex;align-items:center;justify-content:center;border:1px dashed var(--border-2);border-radius:8px">+'+(items.length-4)+'개 타일</div>':'';
     return '<div style="border:1px solid var(--border-2);border-radius:12px;padding:13px 15px;margin-bottom:12px">'
-      +'<div style="display:flex;align-items:center;gap:8px"><span style="font-size:10px;font-weight:700;color:#fff;background:var(--primary);border-radius:6px;padding:2px 7px;flex-shrink:0">대시보드</span><span style="font-size:14px;font-weight:700">'+esc(r.title||'대시보드')+'</span><span style="font-size:12px;color:var(--muted)">타일 '+items.length+'개 · '+esc(String(r.created||'').replace('T',' ').slice(0,16))+'</span>'
+      +'<div style="display:flex;align-items:center;gap:8px"><span style="font-size:10px;font-weight:700;color:#fff;background:var(--primary);border-radius:6px;padding:2px 7px;flex-shrink:0">대시보드</span><span style="font-size:14px;font-weight:700">'+esc(r.title||'대시보드')+'</span><span style="font-size:12px;color:var(--muted)">'+(r.v===3?'HTML 리포트':'타일 '+items.length+'개')+' · '+esc(String(r.created||'').replace('T',' ').slice(0,16))+'</span>'
       +'<button type="button" data-myrepopen="'+esc(r.id)+'" style="margin-left:auto;font-size:12px;font-weight:600;color:var(--primary);background:none;border:0;cursor:pointer">열기·편집</button>'
       +'<button type="button" data-myrepagent="'+esc(r.id)+'" style="font-size:12px;font-weight:600;color:var(--primary);background:none;border:0;cursor:pointer">리포트 에이전트에서 열기</button>'
       +'<button type="button" data-myrepshare="'+esc(r.id)+'" style="font-size:12px;font-weight:600;color:var(--primary);background:none;border:0;cursor:pointer">공유하기</button>'
@@ -17717,25 +17717,29 @@ renderAll();
     var body=document.getElementById('rcMyRepBody'); if(!r||!body) return;
     rcMyRepDashId=rid;
     var items=r.items||[];
+    // HTML 리포트(v3, 2026-12-05): 카드는 데이터로 만든 미리보기라 순서 바꾸기 · 지우기를 두지 않는다(구성은 리포트 에이전트에서 고친다). 이름 바꾸기는 그대로.
+    // HTML report (v3): the cards are previews computed from the data, so there is no reorder or removal (the layout is edited in the Report Agent); rename stays.
+    var html3=r.v===3;
     var btn='font-size:12px;background:none;border:0;cursor:pointer;color:var(--muted);padding:2px 4px';
     var tiles=items.map(function(t,i){
       var cv=(typeof ai365RepChartSvg==='function'&&t.chart)?ai365RepChartSvg(t.chart,{w:420,h:250}):'';
       var up=i===0, dn=i===items.length-1;
       return '<div style="border:1px solid var(--border-2);border-radius:10px;padding:10px 12px">'
         +'<div style="display:flex;align-items:center;gap:4px"><span style="font-size:14px;font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.title||'리포트')+'</span>'
-        +'<button type="button" data-mydashup="'+i+'"'+(up?' disabled':'')+' style="'+btn+(up?';opacity:.35;cursor:default':'')+'" aria-label="위로">▲</button>'
+        +(html3?'':'<button type="button" data-mydashup="'+i+'"'+(up?' disabled':'')+' style="'+btn+(up?';opacity:.35;cursor:default':'')+'" aria-label="위로">▲</button>'
         +'<button type="button" data-mydashdown="'+i+'"'+(dn?' disabled':'')+' style="'+btn+(dn?';opacity:.35;cursor:default':'')+'" aria-label="아래로">▼</button>'
-        +'<button type="button" data-mydashrm="'+i+'" style="'+btn+';color:var(--danger)" aria-label="타일 제거">✕</button></div>'
+        +'<button type="button" data-mydashrm="'+i+'" style="'+btn+';color:var(--danger)" aria-label="타일 제거">✕</button>')+'</div>'
         +cv+(t.insight?'<div style="font-size:12px;color:#3B4784;background:var(--primary-soft);border-radius:8px;padding:6px 9px;margin-top:6px">'+esc(t.insight)+'</div>':'')+'</div>';
     }).join('');
     body.innerHTML='<div style="display:flex;align-items:center;gap:8px;margin-bottom:13px">'
       +'<button type="button" data-myrepback="1" style="font-size:14px;font-weight:600;color:var(--muted);background:var(--sidebar-bg);border:0;border-radius:8px;padding:6px 11px;cursor:pointer">← 보관소</button>'
       +'<span style="font-size:16px;font-weight:700">'+esc(r.title||'대시보드')+'</span>'
       +'<button type="button" data-mydashrename="'+esc(rid)+'" title="이름 변경" style="font-size:12px;color:var(--muted);background:none;border:0;cursor:pointer">✎</button>'
-      +'<span style="font-size:12px;color:var(--muted)">타일 '+items.length+'개</span>'
+      +'<span style="font-size:12px;color:var(--muted)">'+(html3?'HTML 리포트':'타일 '+items.length+'개')+'</span>'
       +'<button type="button" data-myrepagent="'+esc(rid)+'" style="margin-left:auto;font-size:12px;font-weight:600;color:var(--primary);background:none;border:0;cursor:pointer">리포트 에이전트에서 열기</button>'
       +'<button type="button" data-myrepshare="'+esc(rid)+'" style="font-size:12px;font-weight:600;color:var(--primary);background:none;border:0;cursor:pointer">공유하기</button>'
       +'<button type="button" data-myrepdel="'+esc(rid)+'" style="font-size:12px;color:var(--danger);background:none;border:0;cursor:pointer">삭제</button></div>'
+      +(html3?'<div data-myrephtmlnote="1" style="font-size:12px;color:#3B4784;background:var(--primary-soft);border-radius:8px;padding:8px 11px;margin-bottom:12px">HTML 리포트는 [리포트 에이전트에서 열기]에서 대화로 고칩니다. 아래 카드는 데이터로 만든 미리보기입니다.</div>':'')
       +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+tiles+'</div>';
   }
   function rcMyRepPatchDash(rid, title, items, cb){

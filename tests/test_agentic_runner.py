@@ -22,7 +22,7 @@ from google.genai import types
 from db_fixture import isolate_db
 from app import agentic_exec, agentic_runner as runner, agentic_store, agentic_tools, llm
 
-MODELS = ["gemini-3.7-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+MODELS = ["gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
 
 
 def py(code: str) -> str:
@@ -550,10 +550,10 @@ class ContentsTests(unittest.TestCase):
             return resp
         client._with_rotation = rotate
         out = client.generate_calls([{"role": "user", "content": "읽어"}], system="s", tools=agentic_tools.TOOL_SPECS,
-                                    models=["gemini-3.7-flash", "gemini-3.5-flash-lite"])
+                                    models=["gemini-4-hydrogen", "gemini-3.5-flash-lite"])
         self.assertEqual(out, {"calls": [{"name": "read_file", "args": {"path": "README.md"}, "id": "fc-1", "thought_signature": b"sig-1"},
                                          {"name": "list_dir", "args": {}}], "text": "먼저 읽겠습니다."})
-        self.assertEqual(seen, {"tier": "main", "models": ["gemini-3.7-flash", "gemini-3.5-flash-lite"]})
+        self.assertEqual(seen, {"tier": "main", "models": ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]})
         # 받은 호출이 그대로 다음 라운드의 모델 턴이 된다(서명 자리 유지) / the calls round-trip into the next model turn, signatures in place
         (turn,) = llm._to_contents([{"role": "assistant", "content": out["text"], "calls": out["calls"]}])
         self.assertEqual([(p.text is not None, p.thought_signature) for p in turn.parts], [(True, None), (False, b"sig-1"), (False, None)])

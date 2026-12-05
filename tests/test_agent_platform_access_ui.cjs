@@ -185,7 +185,8 @@ async function open(t, url, opts) {
   await page.goto(ORIGIN + url);
   return { page, errors, puts, roleCalls, saBodies };
 }
-const NAV_ROUTES = ['agents', 'dev', 'apis', 'api-perm', 'api-requests', 'sim', 'users', 'security', 'ops', 'runs', 'calls', 'denied', 'usage'];
+// 메뉴 순서 = 쓰기 · 만들기 · 관리 · 운영(2026-12-05 사용자 결정, '대화'(#chats)는 따로 본다) / the nav order: use, build, manage, operate ('#chats' checked apart)
+const NAV_ROUTES = ['agents', 'dev', 'api-requests', 'apis', 'api-perm', 'users', 'security', 'sim', 'ops', 'runs', 'calls', 'denied', 'usage'];
 const navRoutes = fr => fr.$$eval('#inav [data-act="go"]', (bs, all) => bs.map(b => (b.dataset.to || '').slice(1)).filter(x => all.includes(x)), NAV_ROUTES);
 
 test('the editor card loads each level from menus and grants, saves menus plus one p_aplat grant, leaves an untouched card alone and starts new groups blocked', async t => {
@@ -305,7 +306,7 @@ test('the home [AI Agent] icon follows m_aplat: a view-as switch reloads the ope
   await switchTo(7);
   await until(async () => await src() === '/agent-platform?embed=1&as=7', 'src as=7');
   await until(async () => /실행 사용자/.test(await fr.$eval('#inav .inav-foot', e => e.textContent).catch(() => '')), 'runner nav');
-  assert.deepEqual(await navRoutes(fr), ['agents', 'apis', 'sim', 'runs', 'calls', 'denied']);
+  assert.deepEqual(await navRoutes(fr), ['agents']);   // 실행 사용자 = 쓰기 묶음만(2026-12-05) / runners: the use group only
   assert.equal(await activeView(), 'viewAgentPlat');
   // 정하지 않은 사람(8) → 아이콘 잠금, 홈으로, iframe 비움, 눌러도 · 직접 가도 안 열린다 / no level (8): locked, home, blank frame, neither a click nor a direct showView opens it
   await switchTo(8);
@@ -322,7 +323,7 @@ test('the home [AI Agent] icon follows m_aplat: a view-as switch reloads the ope
   await page.click('#viewHome .quick-action[data-qa="agentplat"]');
   await until(async () => await src() === '/agent-platform?embed=1&as=5', 'src as=5');
   await until(async () => /에이전트 개발자/.test(await fr.$eval('#inav .inav-foot', e => e.textContent).catch(() => '')), 'developer nav');
-  assert.deepEqual(await navRoutes(fr), ['agents', 'dev', 'apis', 'api-requests', 'sim', 'runs', 'calls', 'denied']);
+  assert.deepEqual(await navRoutes(fr), ['agents', 'dev', 'api-requests', 'apis', 'sim', 'runs', 'calls', 'denied']);
   // 슈퍼관리자로 돌아오면 as 없이 / back to the super admin: no as=
   await switchTo(null);
   await until(async () => await src() === '/agent-platform?embed=1', 'src super');
@@ -334,8 +335,8 @@ test('the platform follows the role from the server: menus per role, read-only r
   // 역할별 메뉴 · 맨 아래 내 역할 / the nav and the foot per role
   const want = {
     '': ['플랫폼 운영자', NAV_ROUTES], 9: ['고객사 관리자', NAV_ROUTES],
-    5: ['에이전트 개발자', ['agents', 'dev', 'apis', 'api-requests', 'sim', 'runs', 'calls', 'denied']],
-    7: ['실행 사용자', ['agents', 'apis', 'sim', 'runs', 'calls', 'denied']],
+    5: ['에이전트 개발자', ['agents', 'dev', 'api-requests', 'apis', 'sim', 'runs', 'calls', 'denied']],
+    7: ['실행 사용자', ['agents']],   // 쓰기 묶음만(2026-12-05) / the use group only
   };
   for (const [as, [roleName, routes]] of Object.entries(want)) {
     const { page, roleCalls } = await open(t, '/agent-platform' + (as ? '?as=' + as : ''));

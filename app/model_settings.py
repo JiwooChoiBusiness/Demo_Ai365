@@ -37,7 +37,7 @@ CHOICES = ("auto",) + PROVIDERS
 # Display catalog — the first entry is the default. GPT names per the user (2026-09-08), Claude per the capture,
 # Gemini mirrors the real fallback chain.
 CATALOG: dict[str, list[str]] = {
-    "gemini": ["gemini-3.7-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"],   # 2026-10-30 체인과 같게 / mirrors the 2026-10-30 chain
+    "gemini": ["gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite"],   # 2026-12-05 체인과 같게 / mirrors the 2026-12-05 chain
     "claude": ["claude-haiku-4-5", "claude-sonnet-5", "claude-opus-4-8", "claude-opus-5", "claude-fable-5"],
     "gpt": ["gpt-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
 }

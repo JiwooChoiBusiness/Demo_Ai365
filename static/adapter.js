@@ -14060,6 +14060,14 @@ function ai365DangerConfirm(opts) {
     '.ai365-bd-thumb.dash.n2{grid-template-rows:1fr;}' +
     '.ai365-bd-thumb.dash > span{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;overflow:hidden;}' +
     '.ai365-bd-thumb .none{color:var(--muted-2);display:flex;}' +
+    /* HTML 리포트(v3) 미리보기: 실제 화면을 줄여 보인다(report_dash.js thumb.mount). 그려지기 전에는 옅은 뼈대 / the v3 preview: the real page scaled down, a light skeleton first */
+    '.ai365-bd-thumb.rh{display:block;position:relative;padding:0;background:#fff;}' +
+    '.ai365-bd-rhsk{position:absolute;inset:12px;display:flex;flex-direction:column;gap:10px;pointer-events:none;}' +
+    '.ai365-bd-rhsk i{display:block;border-radius:8px;background:linear-gradient(90deg,#F1F3F8 0%,#F7F8FB 50%,#F1F3F8 100%);background-size:200% 100%;animation:ai365BdSk 1.4s ease-in-out infinite;}' +
+    '.ai365-bd-rhsk i:nth-child(1){height:18%;width:55%;}.ai365-bd-rhsk i:nth-child(2){height:22%;}.ai365-bd-rhsk i:nth-child(3){flex:1;}' +
+    '.ai365-bd-thumb.rh.ai365-rht-ok .ai365-bd-rhsk{display:none;}' +
+    '@keyframes ai365BdSk{0%{background-position:100% 0;}100%{background-position:-100% 0;}}' +
+    '@media (prefers-reduced-motion: reduce){.ai365-bd-rhsk i{animation:none;}}' +
     /* 카드 본문 = Dev(위아래 8 · 좌우 16 · 간격 8 · 높이 161(목록) · 130(첫 화면), 내 보관소 목록은 위 선 #DCE0EB(Library)) / the card body */
     '.ai365-bd-cbody{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;height:161px;box-sizing:border-box;padding:8px 16px;overflow:hidden;}' +
     '.ai365-bd-grid3.recent .ai365-bd-cbody{height:130px;}' +
@@ -14281,7 +14289,81 @@ function ai365DangerConfirm(opts) {
     }
   }
   // 목록 · 최근 항목만 다시 그린다(조회 줄은 그대로) / repaint only the cards; the filter bar stays as it is
-  function paintInto(id, html) { const box = document.getElementById(id); if (!box) return; box.innerHTML = html; translate(box); }
+  function paintInto(id, html) { const box = document.getElementById(id); if (!box) return; box.innerHTML = html; translate(box); thumbScan(box); }
+  // ── HTML 리포트 카드 미리보기(2026-12-05): 보일 때만(IntersectionObserver) · 동시에 둘까지 · 화면에서 멀어지면 내림 · 실패하면 대체 타일 ──
+  // ── v3 card previews: mounted only when visible, two loading at a time, dropped when scrolled far away, stand-in tiles on failure ──
+  const THUMB_POSTS = new Map();   // 글 id → 글(그 글에 실린 데이터만 그린다) / post id → post (only its stored data is drawn)
+  const THUMB_LIVE = new Map();    // 자리 요소 → { state: wait|queued|load|ok|away, mount, settle } / placeholder → its state
+  const THUMB_MAX = 2;
+  let thumbIO = null, thumbBusy = 0;
+  const thumbQueue = [];
+  function thumbScan(root) {
+    thumbSweep();
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('[data-bd-rh]').forEach(function (el) {
+      if (THUMB_LIVE.has(el)) return;
+      THUMB_LIVE.set(el, { state: 'wait', mount: null, settle: null });
+      if (typeof IntersectionObserver !== 'function') { thumbEnqueue(el); return; }
+      if (!thumbIO) thumbIO = new IntersectionObserver(thumbSeen, { rootMargin: '400px 0px' });
+      thumbIO.observe(el);
+    });
+  }
+  function thumbSeen(entries) {
+    entries.forEach(function (en) {
+      const t = THUMB_LIVE.get(en.target);
+      if (!t) return;
+      if (en.isIntersecting) { if (t.state === 'wait' || t.state === 'away') thumbEnqueue(en.target); }
+      else if (t.state === 'ok' || t.state === 'load' || t.state === 'queued') thumbDrop(en.target, 'away');   // 멀어지면 내린다(다시 보이면 다시 그린다) / dropped, redrawn when back
+    });
+  }
+  function thumbEnqueue(el) {
+    const t = THUMB_LIVE.get(el);
+    if (!t || t.state === 'queued' || t.state === 'load' || t.state === 'ok') return;
+    t.state = 'queued'; thumbQueue.push(el); thumbPump();
+  }
+  function thumbPump() {
+    while (thumbBusy < THUMB_MAX && thumbQueue.length) {
+      const el = thumbQueue.shift(), t = THUMB_LIVE.get(el);
+      if (!t || t.state !== 'queued' || !el.isConnected) continue;
+      const p = THUMB_POSTS.get(el.getAttribute('data-bd-rh') || '');
+      const R = window.AI365_reportDash;
+      if (!p || !R || !R.thumb) { thumbFail(el); continue; }
+      t.state = 'load'; thumbBusy++;
+      let open = true;
+      t.settle = function (ok) {   // 한 번만: 그려짐 · 실패 · 내림 / once: drawn, failed or dropped
+        if (!open) return;
+        open = false; thumbBusy--; t.settle = null;
+        if (ok === true) t.state = 'ok';
+        else if (ok === false) thumbFail(el);
+        setTimeout(thumbPump, 0);
+      };
+      try {
+        t.mount = R.thumb.mount(el, p.data || {}, { onReady: function () { if (t.settle) t.settle(true); }, onFail: function () { if (t.settle) t.settle(false); } });
+      } catch (e) { if (t.settle) t.settle(false); }
+    }
+  }
+  function thumbDrop(el, state) {
+    const t = THUMB_LIVE.get(el);
+    if (!t) return;
+    if (t.settle) t.settle(null);   // 그리던 중이면 자리를 비운다 / free the slot if it was loading
+    if (t.mount) { try { t.mount.destroy(); } catch (e) { /* noop */ } t.mount = null; }
+    t.state = state;
+  }
+  function thumbFail(el) {   // 대체 타일로 바꾼다 / swap in the stand-in tiles
+    thumbDrop(el, 'fail');
+    THUMB_LIVE.delete(el);
+    if (thumbIO) thumbIO.unobserve(el);
+    const p = THUMB_POSTS.get(el.getAttribute('data-bd-rh') || '');
+    if (el.isConnected) el.outerHTML = standinThumb(p || {});
+  }
+  function thumbSweep() {   // 화면에서 빠진 미리보기는 치운다(다시 그린 목록 · 다른 화면) / drop previews that left the document
+    THUMB_LIVE.forEach(function (t, el) {
+      if (el.isConnected) return;
+      thumbDrop(el, 'gone');
+      if (thumbIO) thumbIO.unobserve(el);
+      THUMB_LIVE.delete(el);
+    });
+  }
   function paintList() { if (B.page === 'list' && !B.admin) paintInto('ai365BdList', listHtml()); }
   function paintRecent() { if (B.page === 'hub' && !B.admin) paintInto('ai365BdRecent', recentHtml()); }
   // 내 보관소에 저장(2026-09-21 가져가기): 전체·그룹 게시판의 글을 내 보관소로 복사한다 — 이 화면에서 저장한 글은 [내 보관소에서 보기]로 바뀐다
@@ -14367,9 +14449,20 @@ function ai365DangerConfirm(opts) {
     return h + '</nav>';
   }
   function chartSvg(chart, w, h, legend) { return (typeof ai365RepChartSvg === 'function' && chart) ? ai365RepChartSvg(chart, { w: w, h: h, legend: !!legend }) : ''; }
+  // HTML 리포트(v3, 2026-12-05) 카드 = 실제 화면의 작은 미리보기 — 자리(뼈대)만 그리고 보일 때 report_dash.js 의 thumb.mount 로 붙인다.
+  // 런타임이 없거나 실패하면 아래 대체 타일(서버가 데이터로 만든 차트)로 바꾼다 / a v3 card previews the real page; the stand-in tiles on failure
+  function rhThumbOk(d) { const R = window.AI365_reportDash; return !!(R && R.thumb && R.isV3 && R.isV3(d)); }
   function thumbHtml(p) {
     const d = p.data || {};
-    if (p.kind === 'dashboard') {
+    if (rhThumbOk(d)) {
+      THUMB_POSTS.set(String(p.id), p);
+      return '<span class="ai365-bd-thumb rh" data-bd-rh="' + E(p.id) + '" aria-hidden="true"><span class="ai365-bd-rhsk"><i></i><i></i><i></i></span></span>';
+    }
+    return standinThumb(p);
+  }
+  function standinThumb(p) {
+    const d = (p && p.data) || {};
+    if (p && p.kind === 'dashboard') {
       const tiles = (d.items || []).filter(function (it) { return it && it.chart; }).slice(0, 4);
       if (tiles.length) return '<span class="ai365-bd-thumb dash n' + tiles.length + '" aria-hidden="true">' + tiles.map(function (it) { return '<span>' + chartSvg(it.chart, 440, 250) + '</span>'; }).join('') + '</span>';
     }
@@ -14501,7 +14594,8 @@ function ai365DangerConfirm(opts) {
     const d = p.data || {};
     // v2(2026-09-18, Source+차트 설정): 같은 차트 카드를 읽기 전용으로 — 필터를 골라 볼 수 있고 데이터 출처가 함께 나온다(render 뒤 mount)
     // v2 (2026-09-18, sources + chart specs): the same chart cards read-only, with working filters and the data sources (mounted after render)
-    if (window.AI365_reportDash && window.AI365_reportDash.isV2(d)) return '<div id="ai365BdRdv"></div>';
+    // HTML 리포트(v3, 2026-12-05)도 같은 자리에 뷰어가 그린다(샌드박스 iframe) / an HTML report (v3) mounts in the same slot (sandboxed iframe)
+    if (window.AI365_reportDash && (window.AI365_reportDash.isV2(d) || (window.AI365_reportDash.isV3 && window.AI365_reportDash.isV3(d)))) return '<div id="ai365BdRdv"></div>';
     if (p.kind === 'report') {
       return chartSvg(d.chart, 900, 380, true) + (d.insight ? '<p style="font-size:14px;line-height:1.6;color:var(--ink-2);margin:12px 0 0">' + E(d.insight) + '</p>' : '');
     }
@@ -14595,6 +14689,7 @@ function ai365DangerConfirm(opts) {
     }
     paintHead();
     translate(document.getElementById('ai365BoardView'));
+    thumbScan(inner);
   }
   // 머리줄 오른쪽: [게시판 관리](관리 권한이 있고 첫 화면일 때, 종전 첫 화면 위 띠의 자리) / the header's right side: [Board management] on the hub for managers
   function paintHead() {

@@ -30,9 +30,9 @@ Open the widget agent on the home groupware screen and ask for the numbers, char
 
 ### 리포트 에이전트 / Report agent
 
-채팅 답변에서 대시보드를 만들고 대화로 차트와 KPI 카드를 다듬습니다. 저장한 리포트와 대시보드는 홈의 **리포트 에이전트** 탭(내 보관소 · 내 그룹 · 전체 게시판)에 모이고, 그룹이나 메일로 공유할 수 있습니다.
+채팅 답변의 데이터로 대시보드와 보고서를 HTML 한 장(Pretendard)으로 만들고, 쓰는 동안 화면이 바로 채워집니다. 오른쪽 채팅으로 데이터를 더 조회하거나 화면을 고치고, 고칠 때마다 버전이 쌓입니다. 숫자는 조회한 데이터에서 화면의 스크립트가 계산하고, 결과물은 외부 통신이 막힌 격리 창에서 돕니다. 저장한 리포트는 홈의 **리포트 에이전트** 탭(내 보관소 · 내 그룹 · 전체 게시판)에 실제 화면 미리보기로 모이고, 그룹이나 메일로 공유하거나 HTML 파일로 내려받을 수 있습니다.
 
-Build dashboards from chat answers and refine charts and KPI cards by talking. Saved reports and dashboards gather in the home **Report Agent** tab (my library, my groups, all-hands board) and can be shared with a group or by mail.
+Turn a chat answer's data into one HTML page holding a dashboard and a report (Pretendard), filled in while it is written. The chat on the right fetches more data or edits the page, and every edit adds a version. Numbers are computed by the page from the fetched data, and the page runs in an isolated frame with no network access. Saved reports gather in the home **Report Agent** tab (my library, my groups, all-hands board) with live previews, and can be shared with a group, by mail or as an HTML file.
 
 ### Agentic 모드 / Agentic mode
 
@@ -42,9 +42,9 @@ Connect a folder picked locally or in the browser; the agent finds, reads and ed
 
 ### AI Agent 플랫폼 데모 / AI Agent platform demo
 
-외부 API를 등록하고, 호출 권한을 관리하고, 에이전트(절차와 화면)를 만들어 검증하고 게시하는 흐름을 보여 주는 클릭형 데모입니다. 에이전트 화면은 코딩 에이전트에게 말로 요청해 고치고, 격리된 미리보기에서 바로 실행해 봅니다.
+업무 API를 붙인 LLM 에이전트(지시문 + 허용 API + 쓰기 전 확인 + 선택 화면)를 만들고, 시나리오를 AI가 채점하는 게시 관문을 거쳐 게시하는 데모입니다. 홈 대화가 게시된 에이전트를 골라 부르고 단계마다 걸린 시간을 보여 줍니다. 기본 제공 에이전트 4개(주문 메일 · 웹 주문 · 수요 예측 · 개인 업무)와 운영 화면(실행 기록 · 에이전트별 집계 · 사용량 · 보안 경고 처리)이 있고, 실행 권한은 서버가 확인합니다. 에이전트 화면은 코딩 에이전트에게 말로 요청해 고치고 격리된 미리보기에서 바로 실행해 봅니다.
 
-A clickable demo of registering external APIs, managing call permissions, and building, verifying and publishing agents (procedure plus screen). Agent screens are edited by asking a coding agent and run right away in an isolated preview.
+Build LLM agents on business APIs (instructions, allowed APIs, confirm-before-write and an optional screen) and publish them through a gate where AI grades each scenario. The home chat picks and calls published agents and shows how long each step took. Four built-in agents (order mail, web orders, demand forecast, personal work) and operations screens (run history, per-agent totals, usage, security-alert handling) are included, and the server checks who may run each agent. Agent screens are edited by asking a coding agent and run right away in an isolated preview.
 
 ### 파일 창 / File shell
 

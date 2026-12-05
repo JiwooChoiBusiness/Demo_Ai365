@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { createFakeStore } = require('./fixtures/agent_platform_fake_store.cjs');   // 서버 저장소 흉내(2026-12-05) / the fake agent store
 
 const ROOT = path.join(__dirname, '..');
 const PLATFORM = fs.readFileSync(path.join(ROOT, 'frontend/ai365-agent-platform.html'), 'utf8');
@@ -39,7 +40,8 @@ const ev = (e, d) => 'event: ' + e + '\ndata: ' + JSON.stringify(d) + '\n\n';
 
 /* ── 가짜 서버 / the fake server ── */
 let browser, server, base, st;
-const fresh = () => ({ roles: { '': 'operator', 5: 'developer' }, sa: [], saBodies: [] });
+const ROLES = { '': 'operator', 5: 'developer' };
+const fresh = () => ({ roles: ROLES, sa: [], saBodies: [], store: createFakeStore({ roles: ROLES }) });
 // 대본 = 본문을 받아 SSE 글을 돌려주는 함수, fail() 은 그대로 응답하는 처리기(handler 표시) / a script maps the body to SSE text; fail() is a raw handler
 const fail = (status, detail) => Object.assign((req, res) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ detail })); }, { handler: true });
 
@@ -51,6 +53,7 @@ before(async () => {
     if (p === '/agent-platform') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(PLATFORM); return; }
     if (p === '/api/agent-platform/role') return json({ role: st.roles[u.searchParams.get('acting_user_id') || ''] || 'none' });
     if (p === '/api/agent-platform/tools') return json({ tools: WA, count: WA.length, source: 'work-agents' });
+    if (st.store.http(req, res, u)) return;   // 에이전트 저장소(GET · PUT · POST · DELETE) / the agent store
     if (p === '/api/agent-platform/screen-agent' && req.method === 'POST') {
       let raw = '';
       req.setEncoding('utf8');
@@ -92,6 +95,7 @@ async function open(t, url, prep) {
 const hash = page => page.evaluate(() => location.hash);
 const agentJsonOf = page => page.$eval('#cpJson pre', e => JSON.parse(e.textContent.replace(/^\d+/gm, '')));
 const toastText = page => page.$eval('#toast', e => e.hidden ? '' : e.textContent);
+const saved = (page, text) => until(async () => (await page.$eval('#agFootMsg', e => e.textContent)) === text, 'saved: ' + text);   // 0.6초 모아 PUT / a batched PUT
 const head = page => page.evaluate(() => ({
   pills: [...document.querySelectorAll('.cp-head .pill')].map(p => p.textContent), ver: document.querySelector('.cp-head .cp-ver').textContent,
   save: document.getElementById('agFootMsg').textContent, pub: document.querySelector('.cp-head [data-act="cp-pub"]').textContent,
@@ -106,9 +110,9 @@ test('프로젝트 종류: [새 에이전트] › Dockerfile 프로젝트 › �
   assert.deepEqual(await page.evaluate(() => [document.activeElement.dataset.act, document.activeElement.dataset.rt, document.querySelector('#page [data-act="pick"]').getAttribute('aria-expanded')]), ['dev-new', 'nocode', 'true']);
   await page.keyboard.press('Escape');
   await until(async () => !(await page.$('.dev-menu')), 'menu closed');
-  // 예시 Dockerfile 프로젝트(재고 예측 계산기 · Python) / the seeded Dockerfile sample
-  assert.deepEqual(await page.$$eval('#page tbody tr', trs => trs.map(tr => [tr.querySelector('.name-btn').textContent, [...tr.cells[0].querySelectorAll('.pill')].map(p => p.textContent).join()])),
-    [['출하 준비 점검', ''], ['은행 입금 대사', ''], ['재고 예측 계산기', 'Dockerfile · Python']]);
+  // 예시 Dockerfile 프로젝트(재고 예측 계산기 · Python), 목록은 카드(2026-12-05) / the seeded Dockerfile sample; the list is cards
+  assert.deepEqual(await page.$$eval('#page .dev-card', cs => cs.map(c => [c.querySelector('.name-btn').textContent, [...c.querySelectorAll('.chips .pill')].map(p => p.textContent).join()])),
+    [['출하 준비 점검', '화면 + 지시문'], ['은행 입금 대사', '화면 + 지시문'], ['재고 예측 계산기', 'Dockerfile · Python']]);
   await page.click('#page [data-act="pick"]');
   await page.click('.dev-menu [data-act="dev-docker"]');
   assert.deepEqual(await page.$$eval('.dev-menu [data-act="dev-new"]', bs => bs.map(b => [b.dataset.lang, b.querySelector('b').textContent, b.querySelector('small').textContent])),
@@ -118,7 +122,7 @@ test('프로젝트 종류: [새 에이전트] › Dockerfile 프로젝트 › �
   assert.equal(await page.$eval('.dev-menu .menu-label', e => e.textContent), '종류 고르기');
   await page.click('.dev-menu [data-act="dev-docker"]');
   await page.click('.dev-menu [data-act="dev-new"][data-lang="node"]');
-  await until(async () => /^#dev\/draft-\d+$/.test(await hash(page)) && !!(await page.$('.cp .cp-stages')), 'docker draft');
+  await until(async () => /^#dev\/draft-[a-z0-9]+$/.test(await hash(page)) && !!(await page.$('.cp .cp-stages')), 'docker draft');
   const id = (await hash(page)).slice(5);
   assert.equal(await toastText(page), 'Node.js Dockerfile 프로젝트를 만들었습니다. 고칠 때마다 자동 저장됩니다.');
   // 위 줄: 상태 · 종류 알약, 빌드 → 시험 → 게시(빌드만 누를 수 있음), [에이전트 시험] 없음 / the top row: status and type pills, the build strip, no agent test button
@@ -143,8 +147,11 @@ test('프로젝트 종류: [새 에이전트] › Dockerfile 프로젝트 › �
   await page.click('#cpTab-file1');
   const CODE = '// 재고 계산\nconsole.log("ok");\n';
   await page.fill('[data-inp="ag-file"][data-v="src/index.js"]', CODE);
-  assert.deepEqual(await page.evaluate(i => [agentOf(i).files['src/index.js'], document.querySelector('[data-file-n="1"]').textContent, document.getElementById('agFootMsg').textContent], id),
-    [CODE, '2줄 · 초안에 자동 저장', '저장됨 · 방금']);
+  assert.equal(await page.$eval('#agFootMsg', e => e.textContent), '저장 중');
+  await saved(page, '저장됨 · 방금');
+  assert.deepEqual(await page.evaluate(i => [agentOf(i).files['src/index.js'], document.querySelector('[data-file-n="1"]').textContent], id), [CODE, '2줄 · 초안에 자동 저장']);
+  assert.equal(st.store.find(id).files['src/index.js'], CODE);   // 서버 저장소에 들어갔다 / it reached the store
+  assert.deepEqual(st.store.st.calls.filter(c => c.method === 'POST' && c.path === '/api/agent-platform/agents').map(c => [c.as, c.body.agent.runtime, c.body.agent.lang, c.body.agent.id === id]), [['5', 'docker', 'node', true]]);
   await shot(page, 'p5_dev_docker.png');
   // 빌드 = 준비 중 안내(실제 빌드 없음), 미리보기 · 아래 시험 · 오른쪽 도우미도 안내만 / build only says it is not ready; the preview, test and helper are notices
   await page.click('.cp-stages [data-act="cp-build"]');
@@ -161,7 +168,7 @@ test('프로젝트 종류: [새 에이전트] › Dockerfile 프로젝트 › �
     document.querySelector('#pubDlg [data-pub][data-act]').disabled]), [true, '게시 승인 요청', true]);
   await page.keyboard.press('Escape');
   await page.click('.cp-head [data-to="#dev"]');
-  await until(async () => await hash(page) === '#dev' && (await page.$$('#page tbody tr')).length === 4, 'list');
+  await until(async () => await hash(page) === '#dev' && (await page.$$('#page .dev-card .name-btn')).length === 4, 'list');
   await page.goBack();
   await until(async () => !!(await page.$('[data-inp="ag-file"][data-v="src/index.js"]')), 'back');
   assert.equal(await page.$eval('[data-inp="ag-file"][data-v="src/index.js"]', e => e.value), CODE);
@@ -202,8 +209,10 @@ test('만들기 도우미: 요청에 files(instructions.md · tools.json) · cat
       document.querySelector('#saLog .sa-res').textContent, [...document.querySelectorAll('#saLog .sa-a > p.small.muted')].map(p => p.textContent),
       document.getElementById('agFootMsg').textContent, document.querySelector('.cp-head .cp-ver').textContent, document.getElementById('cpInstr').value === a.instructions];
   }), [true, ['order.read', 'inventory.read', 'salesorder.create', 'organization.read'],
-    ['instructions.md 읽음 · 12줄', 'instructions.md 수정 +1 −0', 'tools.json 다시 씀 +2 −1'], '초안에 반영지시문.md · tools.json변경 보기',
-    ['허용 목록에 없는 API 1개는 붙이지 않았습니다 · made.up'], '저장됨 · 방금 · v3 승인 대기에는 없음', '초안 · v3 이후 고침', true]);
+    ['instructions.md 읽음 · 13줄', 'instructions.md 수정 +1 −0', 'tools.json 다시 씀 +2 −1'], '초안에 반영지시문.md · tools.json변경 보기',
+    ['허용 목록에 없는 API 1개는 붙이지 않았습니다 · made.up'], '저장 중 · v3 승인 대기에는 없음', '초안 · v3 이후 고침', true]);
+  await saved(page, '저장됨 · 방금 · v3 승인 대기에는 없음');
+  assert.deepEqual(st.store.find('ship-check').tools, ['order.read', 'inventory.read', 'salesorder.create', 'organization.read']);   // 서버 저장소에도 / in the store too
   await until(async () => await toastText(page) === PENDING, 'pending notice');
   assert.deepEqual((await agentJsonOf(page)).tools.map(x => x.api), ['order.read', 'inventory.read', 'salesorder.create', 'organization.read']);
   await page.click('#cpTab-diff');
@@ -229,7 +238,9 @@ test('자동 저장 · 게시 스냅숏: 승인 대기 중에 고치면 [새 후
   await page.click('.cp-rail [data-v="settings"]');
   await page.fill('#sec-basic [data-inp="ag-f"][data-v="purpose"]', PURPOSE);
   // 손대는 즉시 초안(기록)에 저장, 위 줄이 승인 대기 후보에 없다고 말한다 / saved into the record at once; the top row says the pending candidate lacks it
+  await saved(page, '저장됨 · 방금 · v3 승인 대기에는 없음');
   assert.deepEqual(await head(page), { pills: ['활동 중'], ver: '초안 · v3 이후 고침', save: '저장됨 · 방금 · v3 승인 대기에는 없음', pub: '새 후보로 다시 요청' });
+  assert.deepEqual([st.store.find('ship-check').purpose, st.store.find('ship-check').candidate], [PURPOSE, 3]);   // 저장소의 초안만 바뀌고 후보는 그대로 / only the draft changed in the store
   await until(async () => await toastText(page) === PENDING, 'pending notice');
   assert.deepEqual(await page.evaluate(() => [agentOf('ship-check').purpose, snapOf(agentOf('ship-check'), 3).def.purpose === agentOf('ship-check').purpose]), [PURPOSE, false]);
   // 게시본(실행 쪽)은 v2 그대로 / the published definition (the run side) stays v2
@@ -237,12 +248,20 @@ test('자동 저장 · 게시 스냅숏: 승인 대기 중에 고치면 [새 후
   // 서랍: 맨 위 안내 · 변경 비교(v2 게시본 → v4 새 스냅숏) · 회귀 시험 확인 전에는 막힘 / the drawer: notice, change list, blocked until the regression ack
   await page.click('.cp-head [data-act="cp-pub"]');
   await page.waitForSelector('#pubDlg[open] #sec-publish');
-  assert.deepEqual(await page.evaluate(() => [document.querySelector('#sec-publish > div:first-child .note').textContent, document.querySelector('#pubDlg .chk p').textContent,
-    [...document.querySelectorAll('#pubDlg .chk')[0].querySelectorAll('li')].map(l => l.textContent), document.querySelector('#pubDlg [data-pub][data-act]').textContent, document.querySelector('#pubDlg [data-pub][data-act]').disabled]),
+  const card = title => `[...document.querySelectorAll('#pubDlg .chk')].find(s => s.querySelector('h4').textContent === ${JSON.stringify(title)})`;
+  assert.deepEqual(await page.evaluate(c => { const ch = eval(c); return [document.querySelector('#sec-publish > div:first-child .note').textContent, ch.querySelector('p').textContent,
+    [...ch.querySelectorAll('li')].map(l => l.textContent), document.querySelector('#pubDlg [data-pub][data-act]').textContent, document.querySelector('#pubDlg [data-pub][data-act]').disabled]; }, card('변경 비교')),
     ['승인 대기 중인 v3 이후 고친 내용이 있습니다. 이 변경은 v3에 들어 있지 않습니다. 게시하려면 [새 후보로 다시 요청]으로 새 후보 v4를 요청하세요 (v3 요청은 거둡니다).',
       'v2 게시본 → v4 새 스냅숏 · 바뀐 곳 3개', ['기본 정보 · 수정', '절차 · 단계 2개 → 3개', '화면 · 수정'], '새 후보로 다시 요청', true]);   // 게시본 v2 와 견준다(v3 의 단계 · 화면 포함) / against the published v2 (v3's step and screen included)
   await page.check('#pubDlg [data-chg="ack"]');
-  await until(async () => !(await page.$eval('#pubDlg [data-pub][data-act]', b => b.disabled)), 'ack');
+  // 게시 관문(2026-12-05): 회귀 확인 뒤에도 시험 시나리오를 돌리기 전에는 막힌다 → 서랍의 [전체 실행] → 3/3 통과 → 요청할 수 있다
+  // the gate: still blocked after the ack until the scenarios run → [전체 실행] in the drawer → 3/3 → the request opens
+  await until(async () => /시험 시나리오를 \[전체 실행\]으로 돌려 모두 통과해야 게시를 요청할 수 있습니다/.test(await page.$eval('#pubBody', e => e.textContent)), 'gate notice');
+  assert.equal(await page.$eval('#pubDlg [data-pub][data-act]', b => b.disabled), true);
+  await page.click('#pubDlg #sec-eval [data-act="ev-run"]');
+  await until(async () => (await page.$eval('#sec-eval p', e => e.textContent)) === '시험 3/3 통과 · 12-05 10:20', 'eval done');
+  assert.deepEqual([st.store.st.evals.length, st.store.st.evals[0].body.specs.map(x => x.code)], [1, ['order.read', 'inventory.read', 'salesorder.create']]);
+  await until(async () => !(await page.$eval('#pubDlg [data-pub][data-act]', b => b.disabled)), 'ack + eval');
   await page.click('#pubDlg [data-pub][data-act="request-pub"]');
   await until(async () => await toastText(page) === 'v4 스냅숏으로 고객사 관리자에게 게시 승인을 요청했습니다. v3 요청은 거두었습니다.', 'requested');
   assert.deepEqual(await page.evaluate(() => {
@@ -253,7 +272,7 @@ test('자동 저장 · 게시 스냅숏: 승인 대기 중에 고치면 [새 후
   assert.deepEqual(await head(page), { pills: ['활동 중'], ver: 'v4 · 승인 대기', save: '저장됨 · 방금', pub: '게시 승인 대기 중' });
   await page.click('.cp-head [data-act="cp-ver-menu"]');
   assert.deepEqual(await page.$$eval('.cp-verp .menu [role="menuitemradio"]', bs => bs.map(b => [b.querySelector('b').textContent, (b.querySelector('small') || { textContent: '' }).textContent])),
-    [['초안', '고치는 중 · 자동 저장'], ['v4 · 승인 대기', '기본 정보 · 수정 · 절차 · 단계 2개 → 3개 · 화면 · 수정'], ['v3 · 거둔 후보', '판매 주문 등록 단계 추가'], ['v2 · 게시', '재고 판정 추가'], ['v1 · 주문 조회만', '']]);
+    [['초안', '고치는 중 · 자동 저장'], ['v4 · 승인 대기', '기본 정보 · 수정 · 절차 · 단계 2개 → 3개 · 화면 · 수정 · 시험 3/3 통과'], ['v3 · 거둔 후보', '판매 주문 등록 단계 추가'], ['v2 · 게시', '재고 판정 추가'], ['v1 · 주문 조회만', '']]);
   await page.keyboard.press('Escape');
   await shot(page, 'p5_snapshot_v4.png');
   // 초안 버리기: 다시 고친 뒤 [⋯] › 초안 버리기 = v4 로 되돌리기 / discard: after another edit, [⋯] › discard returns to v4
@@ -271,7 +290,7 @@ test('자동 저장 · 게시 스냅숏: 승인 대기 중에 고치면 [새 후
   await page.waitForSelector('#page [data-act="pick"]');
   await page.click('#page [data-act="pick"]');
   await page.click('.dev-menu [data-act="dev-new"][data-rt="nocode"]');
-  await until(async () => /^#dev\/draft-\d+$/.test(await hash(page)) && !!(await page.$('.cp .sa-frame')), 'blank draft');
+  await until(async () => /^#dev\/draft-[a-z0-9]+$/.test(await hash(page)) && !!(await page.$('.cp .sa-frame')), 'blank draft');
   const id = (await hash(page)).slice(5);
   assert.deepEqual(await head(page), { pills: ['초안'], ver: '초안', save: '저장됨 · 방금', pub: '게시 승인 요청' });
   await page.click('.cp-head [data-act="cp-more"]');
@@ -279,6 +298,6 @@ test('자동 저장 · 게시 스냅숏: 승인 대기 중에 고치면 [새 후
   await page.click('.cp-head [data-act="ag-discard"]');
   await page.waitForSelector('#cfmDlg[open]');
   await page.click('#cfmOk');
-  await until(async () => await hash(page) === '#dev' && !!(await page.$('#page tbody tr')), 'deleted');
-  assert.deepEqual([await page.evaluate(i => !!agentOf(i), id), await page.$$eval('#page tbody tr', trs => trs.length)], [false, 3]);
+  await until(async () => await hash(page) === '#dev' && !!(await page.$('#page .dev-card .name-btn')), 'deleted');
+  assert.deepEqual([await page.evaluate(i => !!agentOf(i), id), await page.$$eval('#page .dev-card', cs => cs.length), !!st.store.find(id)], [false, 3, false]);   // 저장소에서도 지웠다 / gone from the store too
 });

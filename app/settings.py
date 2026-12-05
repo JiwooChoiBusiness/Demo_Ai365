@@ -24,7 +24,11 @@ load_dotenv()
 # 2026-10-30 (user decision): 3.8-flash took 30-65 s even for short prompts and hit 504s (about 2 min), so 'waiting for the
 # model' showed up often. MAIN is now gemini-3.7-flash and the chain 3.7-flash → 3.5-flash → 3.5-flash-lite (measured the
 # same day: 3.5-flash answered in 3-4 s on every key).
-GEN_MODEL_MAIN = os.getenv("GEN_MODEL_MAIN", "gemini-3.7-flash")
+# 2026-12-05(사용자 확정): MAIN 을 gemini-4-hydrogen 으로, 체인을 4-hydrogen → 3.5-flash → 3.5-flash-lite 로 바꿨다
+# (같은 날 측정: 짧은 질문 9키 중 7키 5.6~9.7초 · 2키 그 순간 503, 함수 호출 3.3초). 3.7-flash 는 체인에서 뺐다.
+# 2026-12-05 (user decision): MAIN is now gemini-4-hydrogen and the chain 4-hydrogen → 3.5-flash → 3.5-flash-lite (measured
+# the same day: a short prompt took 5.6-9.7 s on 7 of 9 keys, 2 keys returned a momentary 503; function calling 3.3 s).
+GEN_MODEL_MAIN = os.getenv("GEN_MODEL_MAIN", "gemini-4-hydrogen")
 GEN_MODEL_LITE = os.getenv("GEN_MODEL_LITE", "gemini-3.5-flash-lite")
 # 한 모델에서 전 키가 429면 같은 키 풀로 다음 모델로 자동 전환하는 폴백 체인
 # Fallback chain: when every key returns 429 on one model, auto-switch to the next model using the same key pool
@@ -43,7 +47,8 @@ GEN_FALLBACK_CHAIN = [
         # exist — 404 on both old and new keys, verified 2026-08-28.) 2026-09-03: chain replaced with
         # 3.8-flash → 3.7-flash → 3.5-flash-lite (user decision; both models return 200 on every key). 2026-10-30:
         # 3.7-flash → 3.5-flash → 3.5-flash-lite (user decision; 3.8-flash dropped for its delays and 504s).
-        "GEN_FALLBACK_CHAIN", "gemini-3.7-flash,gemini-3.5-flash,gemini-3.5-flash-lite"
+        # 2026-12-05: 4-hydrogen → 3.5-flash → 3.5-flash-lite(사용자 확정) / user decision.
+        "GEN_FALLBACK_CHAIN", "gemini-4-hydrogen,gemini-3.5-flash,gemini-3.5-flash-lite"
     ).split(",")
     if m.strip()
 ]

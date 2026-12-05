@@ -244,6 +244,16 @@ from app import agent_platform_tools  # noqa: E402
 app.include_router(agent_platform_tools.router)  # AI Agent 플랫폼 데모 · 붙일 수 있는 API 목록 = 업무 자동화 등록 · 사용 중 도구(2026-12-04, 읽기만) / attachable APIs = enabled work-automation tools (read-only)
 from app import agent_platform_orchestrator  # noqa: E402
 app.include_router(agent_platform_orchestrator.router)  # AI Agent 플랫폼 데모 · 홈 오케스트레이터(2026-12-04, 에이전트를 도구로 중첩 실행 · 쓰기는 handoff · 상태 없음) / the home orchestrator (agents as nested tools, writes hand off, stateless)
+from app import agent_platform_store  # noqa: E402
+agent_platform_store.init_agent_platform_store()  # AI Agent 플랫폼 에이전트 저장소(2026-12-05): 표 aplat_agents 를 만들고(추가만) 비었으면 시드를 한 번 / creates the table (add only) and seeds once while empty
+app.include_router(agent_platform_store.router)  # AI Agent 플랫폼 데모 · 에이전트 저장소(/api/agent-platform/agents, 역할별 보기 · 서버가 강제하는 권한) / the agent store (views per role, server-enforced permissions)
+from app import agent_platform_eval  # noqa: E402
+app.include_router(agent_platform_eval.router)  # AI Agent 플랫폼 데모 · 게시 관문 시험(2026-12-05, …/agents/{id}/evaluate SSE: 시나리오 실행 + 가벼운 모델 채점 → evalRun) / the publish gate run (scenario turns + a light-model judge → evalRun)
+from app import agent_platform_builtin  # noqa: E402
+app.include_router(agent_platform_builtin.router)  # AI Agent 플랫폼 데모 · 기본 제공 에이전트 4개의 서버 도구(2026-12-05, …/builtin-tools 목록 · 실행은 agent-chat 의 agent_id) / the four built-in agents' server tools (list endpoint; runs go through agent-chat's agent_id)
+from app import agent_platform_ops  # noqa: E402
+agent_platform_ops.init_agent_platform_ops()  # AI Agent 플랫폼 운영 화면(2026-12-05): 표 aplat_runs · aplat_run_confirms · aplat_alerts 를 만들고(추가만) 비었으면 시드를 한 번, 실행 기록을 켠다(실패해도 앱은 그대로) / creates the tables (add only), seeds once and switches the run ledger on (never stops the app)
+app.include_router(agent_platform_ops.router)  # AI Agent 플랫폼 데모 · 운영 현황 집계 · 실행 이력 · 쓰기 확인 거절 · 보안 경고 처리 상태 · 데모 초기화(/api/agent-platform/ops · runs · alerts) / the operations summary, run history, rejections, alert handling and reset
 
 
 @app.get("/", response_class=HTMLResponse)
