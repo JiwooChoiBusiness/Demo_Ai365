@@ -992,6 +992,8 @@ WRITER_SYSTEM = """너는 사내 '리포트 에이전트'의 대시보드 작성
 - 데이터 출처는 Source 이름(AI365.source(id).label)과 조회 시각('2026-12-05 17:04' 꼴)으로 보인다. s1 같은 Source id 는 화면 글에 쓰지 않는다.
 - 제목 · 설명 · 카드 틀 · 차트 자리는 HTML 로 먼저 쓰고 숫자 · 차트 · 표 행만 JS 로 채운다(쓰는 동안 화면이 점점 채워진다).
   <style> 은 <head> 에, <script> 는 </body> 바로 앞에 하나만 둔다.
+- 탭을 쓰면 접근성 표시를 단다: 탭 줄 role="tablist", 탭마다 role="tab" · aria-controls="패널 id" · aria-selected, 패널마다 role="tabpanel" · id.
+  모든 패널은 DOM 에 그대로 두고 hidden 속성이나 클래스로만 숨긴다(탭을 바꿀 때 패널을 지우거나 다시 만들지 않는다). PDF 인쇄가 이 표시로 탭을 찾아 펼친다.
 - 차트는 높이를 정한 div(position:relative; height:260px 안팎) 안에 canvas 를 두고 options.maintainAspectRatio 는 false.
 - 화면 폭은 900~1200px 안팎이다(좁으면 한 열로). 글자는 한국어(사용자가 다른 언어를 쓰면 그 언어). 긴 줄표(—, –)와 이모지는 쓰지 않는다.
 - 간결하게: 전체 30KB 안쪽.
@@ -1412,8 +1414,13 @@ def run_turn(state: dict, messages: list[dict], message: str, eff: dict | None, 
                 if name == "query_data":
                     _emit(emit, "phase", {"stage": "data"})
                     try:
+                        before = {s["id"] for s in state["sources"]}
                         detail, say = ra.run_tool(state, "query_data", args, eff)
-                        record(_entry("query_data", True, detail, say))
+                        entry = _entry("query_data", True, detail, say)
+                        added = [s["id"] for s in state["sources"] if s["id"] not in before]
+                        if added:   # 대화 탭의 '데이터 조회' 줄이 데이터 탭의 그 Source 를 연다(2026-12-05) / the tool-tree row opens that source in the data tab
+                            entry["source"] = added[-1]
+                        record(entry)
                         results.append(f"{len(results) + 1}. query_data → 성공: {detail}")
                     except (ValueError, ra.AgentError) as e:
                         record(_entry("query_data", False, str(e)))

@@ -847,6 +847,8 @@
   const RH_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; "
     + "media-src 'none'; object-src 'none'; child-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; manifest-src 'none'";
   const RH_SANDBOX = 'allow-scripts';
+  // 인쇄 전용 iframe 만(잠깐 떴다 지워진다): print() 에 allow-modals 가 있어야 한다 / only the short-lived print frame: print() needs allow-modals
+  const RH_SANDBOX_PRINT = 'allow-scripts allow-modals';
   const RH_FONT = '"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Segoe UI",sans-serif';
   const RH_BASE_CSS = 'html,body{margin:0;}body{font-family:' + RH_FONT + ';color:#21242C;background:#FFFFFF;-webkit-font-smoothing:antialiased;}';
   /* JSON 을 <script> 안에 안전하게(</script> · <!-- 가 생기지 않게) / JSON that is safe inside a <script> element */
@@ -894,8 +896,16 @@
       A.title = String(d.title || ''); A.sources = {}; A._order = []; rowsCache = {};
       (d.sources || []).forEach(function (s) { if (s && s.id) { A.sources[s.id] = s; A._order.push(s.id); } });
     }
-    var node = D.getElementById('ai365-data');
-    try { setData(JSON.parse(node ? node.textContent : '{}')); } catch (e) { setData({}); }
+    var node = D.getElementById('ai365-data'), PR = null, realPrint = null;   // PR = 인쇄 설정(인쇄 전용 iframe 에만 실린다) / the print settings (only in the print frame)
+    try { var first = JSON.parse(node ? node.textContent : '{}'); setData(first); PR = (first && first.print && typeof first.print === 'object') ? first.print : null; } catch (e) { setData({}); }
+    if (PR) {
+      // 인쇄 iframe 만 allow-modals 가 있다: 결과물 스크립트의 alert · confirm · prompt · print 는 빈 함수로 묶고 인쇄 창은 런타임만 연다
+      // Only the print frame has allow-modals: the page's alert, confirm, prompt and print become locked no-ops; only the runtime opens the print dialog
+      try { realPrint = W.print.bind(W); } catch (e) { realPrint = null; }
+      ['alert', 'confirm', 'prompt', 'print'].forEach(function (k) {
+        try { Object.defineProperty(W, k, { value: function () { return k === 'confirm' ? false : (k === 'prompt' ? null : undefined); }, writable: false, configurable: false }); } catch (e) { /* noop */ }
+      });
+    }
     A.ids = function () { return A._order.slice(); };
     A.source = function (id) { return A.sources[id || A._order[0]] || null; };
     A.rows = function (id) {
@@ -969,6 +979,108 @@
       W.Chart.defaults.font.family = '"Pretendard",-apple-system,"Segoe UI",sans-serif';
       W.Chart.defaults.color = '#5D616A';
       W.Chart.defaults.borderColor = '#EEF0F5';
+      if (PR) W.Chart.defaults.animation = false;   // 인쇄: 움직임 없이 바로 그린다 / print: draw at once, no animation
+    }
+    /* 탭(ARIA): role=tab 을 aria-controls(또는 패널의 aria-labelledby)로 패널과 짝짓는다 — 인쇄 대화 상자 · 인쇄 펼치기에 쓴다
+       ARIA tabs: role=tab paired with its panel through aria-controls (or the panel's aria-labelledby), for the print dialog and expansion */
+    function tabPairs() {
+      var out = [];
+      Array.prototype.forEach.call(D.querySelectorAll('[role="tab"]'), function (t) {
+        var ids = String(t.getAttribute('aria-controls') || '').split(/\s+/), p = ids[0] ? D.getElementById(ids[0]) : null;
+        if (!p && t.id) {
+          Array.prototype.some.call(D.querySelectorAll('[role="tabpanel"][aria-labelledby]'), function (x) {
+            if (String(x.getAttribute('aria-labelledby')).split(/\s+/).indexOf(t.id) >= 0) { p = x; return true; }
+            return false;
+          });
+        }
+        if (!p) return;
+        var shown = !p.hidden && W.getComputedStyle(p).display !== 'none';
+        out.push({ tab: t, panel: p, label: String(t.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60), selected: t.getAttribute('aria-selected') === 'true' || shown });
+      });
+      return out;
+    }
+    /* 입력 칸(필터 등)의 지금 값 — 인쇄 iframe 이 같은 값으로 맞춘다 / the current values of form controls (filters), restored in the print frame */
+    function controlList() { return D.querySelectorAll('select,input,textarea'); }
+    function controlState() {
+      var out = [];
+      Array.prototype.forEach.call(controlList(), function (el, i) {
+        var t = String(el.type || '').toLowerCase();
+        if (/^(button|submit|reset|file|image|hidden|password)$/.test(t)) return;
+        if (t === 'checkbox' || t === 'radio') out.push({ i: i, c: !!el.checked });
+        else if (el.multiple && el.options) out.push({ i: i, m: Array.prototype.map.call(el.options, function (o) { return !!o.selected; }) });
+        else out.push({ i: i, v: String(el.value === undefined || el.value === null ? '' : el.value).slice(0, 500) });
+      });
+      return out.slice(0, 300);
+    }
+    function applyControls(list) {
+      var els = controlList();
+      (Array.isArray(list) ? list : []).forEach(function (c) {
+        var el = c && typeof c.i === 'number' ? els[c.i] : null;
+        if (!el) return;
+        try {
+          if ('c' in c) { if (el.checked === !!c.c) return; el.checked = !!c.c; }
+          else if (Array.isArray(c.m) && el.options) { Array.prototype.forEach.call(el.options, function (o, k) { o.selected = !!c.m[k]; }); }
+          else if ('v' in c) { if (el.value === String(c.v)) return; el.value = String(c.v); }
+          else return;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } catch (e) { /* noop */ }
+      });
+    }
+    /* 인쇄 준비: 고른 탭 패널을 차례로 펼치고(이름을 제목으로, 둘째부터 새 쪽), 탭 줄은 숨기고, <details> 는 열고, 차트 크기를 다시 맞춘다
+       Print preparation: chosen tab panels expand in order (the tab name as a heading, a new page from the second), tab bars hide,
+       every <details> opens and the charts are re-sized */
+    function printPrep() {
+      // 탭 표시가 없는 페이지(mode 'page')는 보이는 그대로 인쇄한다: 쪽 나눔 규칙만 더한다 / a page without tab markers prints as it looks, plus page-break rules
+      var pairs = tabPairs(), want = Array.isArray(PR.tabs) ? PR.tabs : [], keep = [], tabs = !!(PR.mode && PR.mode !== 'page' && pairs.length);
+      if (tabs) {
+        keep = pairs.filter(function (x, i) { return want.indexOf(i) >= 0; });
+        if (!keep.length) keep = pairs.filter(function (x) { return x.selected; });
+        pairs.forEach(function (x) {
+          if (keep.indexOf(x) < 0) { x.panel.style.setProperty('display', 'none', 'important'); return; }
+          x.panel.hidden = false;
+          x.panel.removeAttribute('aria-hidden');
+          x.panel.removeAttribute('inert');
+          x.panel.style.removeProperty('display');
+          if (W.getComputedStyle(x.panel).display === 'none') x.panel.style.setProperty('display', 'block', 'important');
+        });
+        keep.forEach(function (x, k) {   // 패널마다 탭 이름을 제목으로, 둘째부터 새 쪽 / the tab name before each panel, a new page from the second
+          var h = D.createElement('h2');
+          h.className = 'ai365-pr-h' + (k ? ' brk' : '');
+          h.textContent = x.label;
+          if (x.panel.parentNode) x.panel.parentNode.insertBefore(h, x.panel);
+        });
+        Array.prototype.forEach.call(D.querySelectorAll('details'), function (d) { d.open = true; });
+      }
+      var css = D.createElement('style');   // 페이지의 스타일 뒤에 둔다 / placed after the page's own styles
+      css.textContent = '@page{size:A4 landscape;margin:10mm;}html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}'
+        + (tabs ? '[role="tablist"]{display:none!important;}.ai365-pr-h{margin:0 0 12px;font-size:20px;line-height:1.3;break-after:avoid;}.ai365-pr-h.brk{break-before:page;}' : '')
+        + 'canvas,svg,img,figure,tr,[class*="card"],[class*="Card"],[class*="kpi"],[class*="Kpi"],[class*="chart"],[class*="Chart"]{break-inside:avoid;}'
+        + 'thead{display:table-header-group;}tfoot{display:table-footer-group;}';
+      (D.head || D.documentElement).appendChild(css);
+      var C = W.Chart;
+      if (C && C.instances) Object.keys(C.instances).forEach(function (k) { try { C.instances[k].resize(); C.instances[k].update('none'); } catch (e) { /* noop */ } });
+    }
+    function printGo() {
+      var started = false;
+      W.addEventListener('beforeprint', function () { started = true; post({ type: 'ai365-print', stage: 'start' }); });
+      W.addEventListener('afterprint', function () { post({ type: 'ai365-print', stage: 'done' }); });
+      try { if (!realPrint) throw new Error('print'); realPrint(); } catch (e) { post({ type: 'ai365-print', stage: 'error' }); return; }
+      if (!started) post({ type: 'ai365-print', stage: 'blocked' });   // 인쇄 창이 열리지 않았다(막힘) / the print dialog never opened
+    }
+    if (PR) {
+      // 페이지의 DOMContentLoaded 처리까지 끝난 뒤(load) 필터 값 → 펼치기 → 글꼴 → 인쇄. 화면 밖 iframe 이라 requestAnimationFrame 대신 타이머
+      // After the page's own DOMContentLoaded work (load): filters, expansion, fonts, then print; timers instead of rAF (an off-screen frame)
+      W.addEventListener('load', function () {
+        setTimeout(function () {
+          applyControls(PR.controls);
+          setTimeout(function () {
+            try { printPrep(); } catch (e) { /* noop */ }
+            var fonts = (D.fonts && D.fonts.ready) ? D.fonts.ready : Promise.resolve();
+            fonts.then(function () { setTimeout(printGo, 150); }, function () { setTimeout(printGo, 150); });
+          }, 80);
+        }, 0);
+      });
     }
     W.addEventListener('error', function (e) { post({ type: 'ai365-error', message: String((e && e.message) || 'error').slice(0, 300) }); });
     W.addEventListener('unhandledrejection', function (e) { post({ type: 'ai365-error', message: String((e && e.reason && e.reason.message) || (e && e.reason) || 'error').slice(0, 300) }); });
@@ -983,7 +1095,9 @@
       if (!inFrame || e.source !== W.parent) return;
       var m = e.data || {};
       if (m.type === 'ai365-fonts') loadFonts(m.fonts);
-      else if (m.type === 'ai365-data') {
+      else if (m.type === 'ai365-tabs') {   // 인쇄 대화 상자: 찾은 탭(이름 · 지금 보이는가)과 입력 칸 값 / the print dialog: tabs found and control values
+        post({ type: 'ai365-tabs', tabs: tabPairs().map(function (x, i) { return { i: i, label: x.label, selected: x.selected }; }), controls: controlState() });
+      } else if (m.type === 'ai365-data') {
         setData(m.data);
         if (!renders.length) { post({ type: 'ai365-norender' }); return; }
         charts.forEach(function (c) { try { c.destroy(); } catch (err) { /* noop */ } });
@@ -1079,7 +1193,7 @@
     rdParsePeriod: rdParsePeriod, rdPeriodKey: rdPeriodKey, rdMarkColors: rdMarkColors, rdDrillChart: rdDrillChart,
     rdLinkClones: rdLinkClones, rdKpi: rdKpi, rdCompareRange: rdCompareRange, rdRangeTest: rdRangeTest, rdNextPeriodLabels: rdNextPeriodLabels,
     rdTrend: rdTrend, rdThemePalette: rdThemePalette, rdPickIndex: rdPickIndex, rdDrillSig: rdDrillSig, OTHERS: OTHERS,
-    RH_CSP: RH_CSP, RH_SANDBOX: RH_SANDBOX, rhJson: rhJson, rhStripDoctype: rhStripDoctype, rhDocData: rhDocData, rhBuildDoc: rhBuildDoc,
+    RH_CSP: RH_CSP, RH_SANDBOX: RH_SANDBOX, RH_SANDBOX_PRINT: RH_SANDBOX_PRINT, rhJson: rhJson, rhStripDoctype: rhStripDoctype, rhDocData: rhDocData, rhBuildDoc: rhBuildDoc,
     rhStreamShell: rhStreamShell, rhStreamDoc: rhStreamDoc, rhParseSse: rhParseSse };
   if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
@@ -1186,6 +1300,16 @@
     'HTML 대시보드': 'HTML dashboard', '화면이 없는 대시보드입니다': 'This dashboard has no page',
     'HTML 작성': 'Write HTML', 'HTML 수정': 'Edit HTML', 'HTML 다시 쓰기': 'Rewrite HTML', '숫자 · 안전 검사': 'Number and safety check',
     '검사 결과 고침': 'Fix after the check', '기본 틀로 작성': 'Fallback page', '검사': 'Checks', '고쳐 달라고 하기': 'Ask to fix it',
+    // PDF 로 내보내기 · 전체 화면 · [대화 | 데이터] 탭(2026-12-05) / export to PDF, full screen, the [Chat | Data] tabs
+    'PDF로 내보내기': 'Export to PDF', '전체 화면 보기': 'Full screen', '전체 화면 끝내기': 'Exit full screen',
+    '탭 전부': 'All tabs', '지금 보이는 탭만': 'Only the visible tab', '탭 골라서': 'Pick tabs', '인쇄 창 열기': 'Open the print dialog', '취소': 'Cancel',
+    '인쇄 창이 열리면 대상에서 PDF로 저장을 고르세요.': 'When the print dialog opens, choose Save as PDF as the destination.',
+    '인쇄 창을 열지 못했습니다. 브라우저에서 인쇄가 막혀 있지 않은지 확인하거나 .html 로 내려받아 인쇄해 주세요.':
+      'Could not open the print dialog. Check that printing is not blocked in the browser, or download the .html and print it.',
+    '마지막 조회': 'Last fetched', '표 보기': 'View table', '처음 200행만 보입니다.': 'Only the first 200 rows are shown.',
+    '아직 이 리포트에 데이터가 없습니다.': 'This report has no data yet.', '리포트 에이전트 조회': 'Report agent query', '채팅 답변': 'Chat answer',
+    '기간': 'Period', '기간(연)': 'Period (year)', '기간(분기)': 'Period (quarter)', '기간(월)': 'Period (month)', '기간(주)': 'Period (week)', '기간(일)': 'Period (day)',
+    '숫자': 'Number', '글자': 'Text', '데이터 탭에서 보기': 'Show in the data tab',
   };
   if (typeof AI365_KO2EN !== 'undefined' && typeof AI365_EN2KO !== 'undefined') {
     Object.keys(DICT).forEach(function (k) {   // 있는 키와 값은 건드리지 않는다(역방향 사전 보호) / never override existing keys or values
@@ -1238,6 +1362,9 @@
     chat: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
     fold: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path d="m8 10 2 2-2 2"/></svg>',
     stop: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+    // PDF 로 내보내기 · 전체 화면 보기(2026-12-05) / export to PDF, full screen
+    pdf: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>',
+    full: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>',
   };
 
   (function style() {
@@ -1793,7 +1920,7 @@
       /* HTML 리포트(v3, 2026-12-05): 왼쪽 결과물(머리줄 [미리보기 | 코드] · 버전 · 동작, 무대 = 샌드박스 iframe 또는 코드) + 오른쪽 채팅 380px(접기)
          The HTML report (v3): the result on the left (header with preview/code, versions and actions; the stage is the sandboxed iframe
          or the code) and the 380px chat on the right (foldable) */
-      '.ai365-rh{flex:1;min-height:0;display:flex;background:' + BG3 + ';}',
+      '.ai365-rh{flex:1;min-height:0;display:flex;position:relative;background:' + BG3 + ';}',
       '.ai365-rh-art{flex:1;min-width:0;display:flex;flex-direction:column;background:' + BG1 + ';position:relative;}',
       '.ai365-rh-top{position:relative;z-index:6;display:flex;align-items:center;gap:6px;padding:8px 12px 8px 16px;min-height:52px;box-sizing:border-box;border-bottom:1px solid ' + ST2 + ';background:' + BG1 + ';}',
       '.ai365-rh-top h2{margin:0 4px 0 0;font:' + SUB2 + ';color:' + FG1 + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:34%;}',
@@ -1866,6 +1993,72 @@
       '.ai365-rh-art .ai365-rd-pvbar{z-index:8;}',
       '.ai365-rh-foreign{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid ' + ST2 + ';background:' + INFO_BG + ';font:' + CAP1 + ';color:' + FG2 + ';}',
       '.ai365-rh-foreign span{flex:1;min-width:0;}',
+      // 오른쪽 칸 [대화 | 데이터] · 데이터 탭 · 대화 상자(PDF · 표 보기) · 인쇄 iframe 자리 · 전체 화면(2026-12-05)
+      // the side [Chat | Data] tabs, the data tab, the dialogs (PDF, table view), the print frame host and full screen
+      '.ai365-rh-stabs{display:inline-flex;gap:2px;padding:2px;border-radius:' + R_BTN + ';background:' + BG4 + ';}',
+      '.ai365-rh-stabs button{height:28px;padding:0 14px;border:0;border-radius:6px;background:none;font:' + CAP1S + ';color:' + FG3 + ';cursor:pointer;}',
+      '.ai365-rh-stabs button:hover{color:' + FG1 + ';}',
+      '.ai365-rh-stabs button.on{background:' + BG1 + ';color:' + FG1 + ';box-shadow:' + SH4 + ';}',
+      '.ai365-rh-stabs button:focus-visible{outline:none;box-shadow:' + RING + ';}',
+      '.ai365-rh-data{flex:1;min-height:0;overflow:auto;padding:12px 16px 16px;display:flex;flex-direction:column;gap:8px;}',
+      '.ai365-rh-dhead{display:flex;align-items:center;gap:6px;font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-rh-dhead b{font:' + CAP1S + ';color:' + FG1 + ';}',
+      '.ai365-rh-dhead .sp{flex:1;}',
+      '.ai365-rh-dempty{padding:24px 8px;text-align:center;font:' + B1 + ';color:' + FG3 + ';}',
+      '.ai365-rh-dsrc{flex:none;border:1px solid ' + ST2 + ';border-radius:' + R_CARD + ';background:' + BG1 + ';}',
+      '.ai365-rh-dsrc.open{border-color:' + ST1 + ';}',
+      '.ai365-rh-dsrc .hd{display:flex;align-items:flex-start;gap:8px;width:100%;padding:10px 12px;border:0;background:none;text-align:left;cursor:pointer;border-radius:' + R_CARD + ';}',
+      '.ai365-rh-dsrc .hd:hover{background:' + BG1_H + ';}',
+      '.ai365-rh-dsrc .hd:focus-visible{outline:none;box-shadow:' + RING + ';}',
+      '.ai365-rh-dsrc .car{flex:none;display:inline-flex;margin-top:4px;color:' + FG3 + ';transform:rotate(-90deg);transition:transform .15s;}',
+      '.ai365-rh-dsrc.open .car{transform:none;}',
+      '.ai365-rh-dsrc .tx{display:flex;flex-direction:column;gap:2px;min-width:0;}',
+      '.ai365-rh-dsrc .tx b{font:' + B1S + ';color:' + FG1 + ';overflow-wrap:anywhere;}',
+      '.ai365-rh-dsrc .meta{display:flex;flex-wrap:wrap;gap:4px;font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-rh-dsrc .org{font:' + CAP1 + ';color:' + FG4 + ';overflow-wrap:anywhere;}',
+      '.ai365-rh-dsrc .bd{padding:0 12px 12px 31px;display:flex;flex-direction:column;gap:8px;}',
+      '.ai365-rh-dsrc .tbls{font:' + CAP1 + ';color:' + FG3 + ';overflow-wrap:anywhere;}',
+      '.ai365-rh-dsrc .cols{display:flex;flex-wrap:wrap;gap:4px;}',
+      '.ai365-rh-dsrc .col{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:' + R_TAG + ';background:' + BG4 + ';font:' + CAP1 + ';color:' + FG1 + ';}',
+      '.ai365-rh-dsrc .col b{font:' + CAP1S + ';}',
+      '.ai365-rh-dsrc .col i{font-style:normal;color:' + FG3 + ';}',
+      '.ai365-rh-dsrc .sqlhd{display:flex;align-items:center;justify-content:space-between;gap:8px;font:' + CAP1S + ';color:' + FG2 + ';}',
+      '.ai365-rh-dsrc .ai365-rd-sqlpre{margin:0;max-height:200px;overflow:auto;}',
+      '.ai365-rh-dsrc .tb{align-self:flex-start;}',
+      // 도구 트리의 '데이터 조회' 줄 = 데이터 탭의 그 Source 로 / the tool tree's data row leads to that source in the data tab
+      '.ai365-rd-tree .tn.leaf.lk{cursor:pointer;border-radius:6px;}',
+      '.ai365-rd-tree .tn.leaf.lk:hover{background:' + SUB_H + ';}',
+      '.ai365-rd-tree .tn.leaf.lk:focus-visible{outline:none;box-shadow:' + RING + ';}',
+      '.ai365-rd-tree .tn.leaf.lk .lb{text-decoration:underline;text-decoration-color:' + ST1 + ';text-underline-offset:3px;}',
+      // 대화 상자 = DS Dialog(r16 · 안쪽 24 · Shadow 64), 표 보기는 넓게 / the dialogs follow the DS Dialog; the table one is wide
+      '.ai365-rh-modal{position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:20px;}',
+      '.ai365-rh-mbox{background:' + BG1 + ';border-radius:' + R_DLG + ';width:100%;max-width:440px;max-height:100%;overflow:auto;box-sizing:border-box;padding:24px;box-shadow:' + SH64 + ';display:flex;flex-direction:column;gap:10px;}',
+      '.ai365-rh-mbox.wide{max-width:min(1200px,100%);height:min(86vh,100%);overflow:hidden;}',
+      '.ai365-rh-mbox>b{font:' + SUB1 + ';color:' + FG1 + ';}',
+      '.ai365-rh-mbox .hint{font:' + CAP1 + ';color:' + FG3 + ';margin-bottom:4px;}',
+      '.ai365-rh-mbox .opt{display:flex;align-items:center;gap:8px;font:' + B1 + ';color:' + FG1 + ';cursor:pointer;}',
+      '.ai365-rh-mbox .opt input[type=radio]{margin:0;width:16px;height:16px;accent-color:' + CB + ';cursor:pointer;}',
+      '.ai365-rh-mbox .opt input[type=checkbox]{' + CHK + '}',
+      '.ai365-rh-mbox .opt input[type=checkbox]:checked{' + CHK_ON + '}',
+      '.ai365-rh-mbox .opt input:disabled{cursor:default;opacity:.5;}',
+      '.ai365-rh-mbox .picks{display:flex;flex-direction:column;gap:6px;padding:2px 0 0 24px;max-height:220px;overflow:auto;}',
+      '.ai365-rh-mbox .picks.off{opacity:.55;}',
+      '.ai365-rh-mbox .r{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;}',
+      '.ai365-rh-mbox .r .ai365-rd-btn{height:36px;border-radius:' + R_FULL + ';padding:0 16px;font:' + SUB2 + ';}',
+      '.ai365-rh-mbox .mh{display:flex;align-items:center;gap:6px;font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-rh-mbox .mh b{font:' + SUB1 + ';color:' + FG1 + ';margin-right:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}',
+      '.ai365-rh-mbox .mh .sp{flex:1;}',
+      '.ai365-rh-mbox .note{font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-rh-mbox.wide .ai365-rd-tbl{flex:1;min-height:0;max-height:none;border-top:1px solid ' + ST2 + ';}',
+      // 인쇄 전용 iframe 자리: 화면 밖, A4 가로 인쇄 폭(277mm = 1047px) / the print frame host: off-screen at the A4 landscape print width
+      '.ai365-rh-printhost{position:fixed;left:-20000px;top:0;width:1047px;height:1480px;overflow:hidden;pointer-events:none;}',
+      // 전체 화면(Fullscreen API 또는 CSS 고정 겹침) / full screen (the Fullscreen API or a fixed CSS overlay)
+      '#ai365RhStage:fullscreen{background:#FFFFFF;}',
+      '.ai365-rh-stage.ai365-rh-fs{position:fixed;inset:0;z-index:2147483000;background:#FFFFFF;}',
+      '.ai365-rh-fsx{position:absolute;top:12px;right:12px;z-index:20;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid ' + ST1 + ';border-radius:' + R_FULL + ';background:' + BG1 + ';box-shadow:' + SH8 + ';font:' + CAP1S + ';color:' + FG1 + ';cursor:pointer;}',
+      '.ai365-rh-fsx:hover{background:' + BG1_H + ';}',
+      '.ai365-rh-fsx:focus-visible{outline:none;box-shadow:' + RING + ';}',
+      '.ai365-rh-fsx[hidden]{display:none;}',
     ].join('\n');
     document.head.appendChild(s);
   })();
@@ -3013,7 +3206,11 @@
      request sentences (an unknown tool gets one generic line). */
   function treeLeafHtml(t) {
     const note = t.ok ? (t.say || '') : (t.detail || '');
-    return '<li><div class="tn leaf' + (t.ok ? '' : ' bad') + '"><span class="st">' + (t.ok ? IC.check : IC.x) + '</span><span class="lb">' + E(T(t.label)) + '</span><code data-i18n-skip>' + E(t.tool) + '</code>'
+    // HTML 리포트: 성공한 '데이터 조회' 줄은 데이터 탭의 그 Source 를 연다(trace 의 source = Source id, 2026-12-05)
+    // v3: a successful data row opens that source in the data tab (the trace entry's source is the source id)
+    const lk = !!(t.ok && t.tool === 'query_data' && t.source && isV3());
+    const attrs = lk ? ' data-rh="srcgo" data-rh-src="' + E(String(t.source)) + '" role="button" tabindex="0" title="' + E(T('데이터 탭에서 보기')) + '"' : '';
+    return '<li><div class="tn leaf' + (t.ok ? '' : ' bad') + (lk ? ' lk' : '') + '"' + attrs + '><span class="st">' + (t.ok ? IC.check : IC.x) + '</span><span class="lb">' + E(T(t.label)) + '</span><code data-i18n-skip>' + E(t.tool) + '</code>'
       + (note ? '<span class="nt" data-i18n-skip title="' + E(note) + '">' + E(note) + '</span>' : '') + '</div></li>';
   }
   function agentNodeHtml(agent, tail) {
@@ -3300,7 +3497,10 @@
     }
     R.root = root;
     root.addEventListener('click', onClick);
-    root.addEventListener('mousedown', function (e) { R.kovDown = !!(e.target.matches && e.target.matches('[data-rd-kdlg]')); });   // 덮개에서 시작한 클릭만 닫는다 / only a click that started on the backdrop closes
+    root.addEventListener('mousedown', function (e) {   // 덮개에서 시작한 클릭만 닫는다(HTML 리포트의 대화 상자도) / only a click that started on the backdrop closes (the v3 dialogs too)
+      R.kovDown = !!(e.target.matches && e.target.matches('[data-rd-kdlg]'));
+      H.mbDown = !!(e.target.matches && e.target.matches('[data-rh-mback]'));
+    });
     root.addEventListener('change', function (e) {
       if (e.target.matches('[data-rd-brand]')) { if (!blocked()) ops([{ op: 'theme_set', brand: e.target.value }]); return; }   // 대표 색 고르기(LLM 없음) / pick the brand colour, no LLM
       if (e.target.matches('[data-rdk]')) { kpiFormChange(e.target); return; }   // KPI 카드 폼의 고르기 칸 / a select or checkbox in the KPI card form
@@ -3320,6 +3520,10 @@
       if (e.key === 'Enter' && e.target.matches('[data-rd-open]')) open({ post_id: e.target.dataset.rdOpen, host: R.host });
       if (e.key === 'Enter' && !e.isComposing && e.target.matches('[data-rd-kpif] input[type="text"]')) { e.preventDefault(); applyKpiForm(); }   // 대화 상자에서 Enter = 적용 / Enter applies the KPI dialog
       if (e.key === 'Tab' && R.kpiEdit && e.target.closest && e.target.closest('[data-rd-kpif]')) kpiTrapTab(e);
+      // HTML 리포트: 도구 트리의 '데이터 조회' 줄은 Enter · Space 로도 열린다, 대화 상자 안에서 Tab 은 그 안을 돈다
+      // v3: the tool tree's data row also opens with Enter or Space; Tab cycles inside a dialog
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-rh="srcgo"]')) { e.preventDefault(); onClick3(e.target); }
+      if (e.key === 'Tab' && e.target.closest && e.target.closest('.ai365-rh-mbox')) rhTrapTab(e);
     });
   }
   function unmount() {
@@ -3355,7 +3559,7 @@
       chatOpen: false, expanded: '', preview: null, pvStash: null, readonly: false,
       dsrc: {}, dnone: {}, dbusy: '', dprobe: {},   // 서버에서 가져온 드릴다운 단계 · 안 되는 차트 · 가져오는 중 · 사전 확인(2026-09-30) / fetched drill levels, declined charts, in flight, probes
       stream: null, timing: null });   // HTML 리포트(v3): 도는 턴 · 마지막 실측 / v3: the running turn and the last timing
-    Object.assign(H, { tab: 'preview', sideAuto: true, vmenu: false, err: '', killed: '' });
+    Object.assign(H, { tab: 'preview', sideAuto: true, vmenu: false, err: '', killed: '', sideTab: 'chat', draft: '', dataOpen: {} });
   }
   function adopt(d) {
     R.session = d.session; R.loading = false;
@@ -3542,7 +3746,9 @@
     // v3: the version menu closes on an outside click; preview/code, versions, chat fold, stop, download and copy go to onClick3
     if (isV3()) {
       if (H.vmenu && !e.target.closest('[data-rh-vmenu],[data-rh="vermenu"]')) { H.vmenu = false; paintTop3(); }
-      if ((t = e.target.closest('[data-rh],[data-rh-tab],[data-rh-ver]'))) return onClick3(t);
+      if ((t = e.target.closest('[data-rh],[data-rh-tab],[data-rh-ver],[data-rh-stab]'))) return onClick3(t);
+      // 대화 상자 바깥(어두운 바탕)에서 누르고 뗀 클릭만 닫는다(안에서 끌어 나온 선택은 아니다) / only a click pressed and released on the dim backdrop closes a dialog, not a drag from inside
+      if (e.target.matches && e.target.matches('[data-rh-mback]')) { if (H.mbDown) onClick3(e.target); return; }
     }
     if ((t = e.target.closest('[data-rd-ver]'))) {   // 버전 칩: 미리보기 열기 · 같은 칩을 다시 누르면 닫기 / a version chip opens the preview; the same chip closes it
       const n = +t.dataset.rdVer;
@@ -3744,6 +3950,10 @@
     const bs = document.getElementById('ai365BsOv');
     if (bs && bs.classList.contains('show')) return;
     if (R.ask) { R.ask = null; return paintAsk(); }
+    if (H.pdf || H.table) { H.pdf = null; H.table = ''; return paintModal3(); }   // HTML 리포트의 대화 상자 / the v3 dialogs
+    if (H.fsCss) return rhFullExit();   // CSS 전체 화면(Fullscreen API 는 브라우저가 Esc 로 끝낸다) / the CSS full screen (the browser ends the API one)
+    // Fullscreen API 의 Esc 는 전체 화면만 끝낸다(미리보기 · 패널을 함께 닫지 않게) / an Esc that ends API full screen does nothing else
+    if (H.fs || document.fullscreenElement || Date.now() - (H.fsLeft || 0) < 600) return;
     if (H.vmenu) { H.vmenu = false; return paintTop3(); }   // HTML 리포트의 버전 메뉴 / the v3 version menu
     if (R.root.querySelector('[data-rd-smenu]')) return closeShareMenu();
     if (R.tmenu) return openToolsMenu(false);
@@ -3775,7 +3985,9 @@
      streamed HTML fills a separate preview iframe (without scripts) and the finished frame replaces it. A second load of an iframe
      (it navigated itself) removes it. Refresh posts only the data for a redraw (or rebuilds without a render function), and the
      tool tree stays under each chat answer. */
-  const H = { frame: null, live: null, liveHold: false, key: '', dkey: '', tab: 'preview', side: true, sideAuto: true, vmenu: false, err: '', killed: '', timer: 0 };
+  const H = { frame: null, live: null, liveHold: false, key: '', dkey: '', tab: 'preview', side: true, sideAuto: true, vmenu: false, err: '', killed: '', timer: 0,
+    // 오른쪽 칸 탭 · 데이터 탭 펼침 · 대화 상자(PDF · 표) · 인쇄 중 · 전체 화면 / the side tab, opened sources, dialogs, printing, full screen
+    sideTab: 'chat', draft: '', dataOpen: {}, pdf: null, table: '', back: '', mbDown: false, printing: false, printRec: null, fs: false, fsCss: false, fsLeft: 0 };
   function isV3() { return !!(R.session && R.session.state && R.session.state.v === 3); }
   function hasContent() { return isV3() ? !!R.state.html : !!(R.state.charts && R.state.charts.length); }
 
@@ -3809,6 +4021,8 @@
     const m = e.data;
     if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
     if (m.type === 'ai365-ready') { rec.ready = true; rec.render = m.render === true; if (rec.opts.onReady) rec.opts.onReady(rec); }
+    else if (m.type === 'ai365-tabs') { if (rec.onTabs) rec.onTabs(m); }   // 인쇄 대화 상자용 탭 목록 / the tab list for the print dialog
+    else if (m.type === 'ai365-print') { if (rec.opts.onPrint) rec.opts.onPrint(String(m.stage || '')); }
     else if (m.type === 'ai365-error') { if (rec.opts.onError) rec.opts.onError(String(m.message || '').slice(0, 300), rec); }
     else if (m.type === 'ai365-norender') {   // 방금 데이터를 보낸 프레임만 다시 만든다(끝없는 다시 만들기 방지) / only a frame we just posted data to
       if (!rec.expectData) return;
@@ -3819,7 +4033,8 @@
   function rhFrame(host, opts) {
     const ifr = document.createElement('iframe');
     ifr.className = 'ai365-rh-ifr';
-    ifr.setAttribute('sandbox', RH_SANDBOX);   // allow-same-origin · allow-forms · allow-popups · allow-top-navigation 없음 / none of those
+    // allow-same-origin · allow-forms · allow-popups · allow-top-navigation 없음. 인쇄 iframe 만 allow-modals 를 더한다 / none of those; the print frame alone adds allow-modals
+    ifr.setAttribute('sandbox', (opts && opts.sandbox === RH_SANDBOX_PRINT) ? RH_SANDBOX_PRINT : RH_SANDBOX);
     ifr.setAttribute('referrerpolicy', 'no-referrer');
     ifr.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; clipboard-read 'none'; clipboard-write 'none'; display-capture 'none'");
     ifr.setAttribute('title', T('리포트 미리보기'));
@@ -3829,7 +4044,7 @@
       // srcdoc 은 한 번만 load 된다 — 두 번째 load 는 결과물이 스스로 다른 곳으로 이동한 것이다 / srcdoc loads once; a second load is a self-navigation
       if (rec.loads > 1) return rhKill(rec, T('결과물이 다른 페이지로 이동해서 닫았습니다.'));
       rec.loaded = true;
-      rhFonts().then(function (list) { if (list.length) rhPost(rec, { type: 'ai365-fonts', fonts: list }); });
+      if (!rec.opts.fontCss) rhFonts().then(function (list) { if (list.length) rhPost(rec, { type: 'ai365-fonts', fonts: list }); });   // 글꼴을 문서에 박았으면 건너뛴다 / skipped when the fonts are inlined
       const q = rec.queue;
       rec.queue = [];
       q.forEach(function (m) { rhPost(rec, m); });
@@ -3843,8 +4058,8 @@
     };
     if (rec.opts.stream) go(rhStreamShell());
     else {
-      rhChartText().then(function (cj) { go(rhBuildDoc(rec.opts.html, rec.opts.data, { chartJs: cj })); }, function () {
-        go(rhBuildDoc(rec.opts.html, rec.opts.data, {}));
+      rhChartText().then(function (cj) { go(rhBuildDoc(rec.opts.html, rec.opts.data, { chartJs: cj, fontCss: rec.opts.fontCss })); }, function () {
+        go(rhBuildDoc(rec.opts.html, rec.opts.data, { fontCss: rec.opts.fontCss }));
         if (rec.opts.onError) rec.opts.onError(T('차트 라이브러리를 불러오지 못했습니다.'), rec);
       });
     }
@@ -3893,6 +4108,9 @@
     if (s) { R.stream = null; if (s.pend) clearTimeout(s.pend); if (s.ctrl) { try { s.ctrl.abort(); } catch (e) { /* noop */ } } }
     clearInterval(H.timer); H.timer = 0;
     rhDestroyFrames();
+    // 대화 상자 · 전체 화면도 걷는다(인쇄 iframe 은 제 할 일을 마치고 스스로 지워진다) / dialogs and full screen go too (a print frame removes itself when done)
+    H.pdf = null; H.table = '';
+    if (H.fs || H.fsCss) rhFullExit();
   }
   function rhHash(s) {
     let h = 5381;
@@ -3906,14 +4124,18 @@
     return '<div class="ai365-rh' + (H.side ? '' : ' side-off') + '" data-rh-root data-rh-sid="' + E(sid()) + '">'
       + '<section class="ai365-rh-art"><div class="ai365-rh-top" id="ai365RhTop"></div><div id="ai365RhPv"></div>'
       + '<div class="ai365-rh-stage" id="ai365RhStage"><div class="ai365-rh-frame" id="ai365RhFrame"></div><div class="ai365-rh-live" id="ai365RhLive" hidden></div>'
-      + '<div class="ai365-rh-code" id="ai365RhCode" hidden></div><div class="ai365-rh-over" id="ai365RhOver" hidden></div><div id="ai365RhErr"></div></div></section>'
-      + '<aside class="ai365-rh-side" id="ai365RhSide"></aside></div>';
+      + '<div class="ai365-rh-code" id="ai365RhCode" hidden></div><div class="ai365-rh-over" id="ai365RhOver" hidden></div><div id="ai365RhErr"></div>'
+      // 전체 화면에서만 보이는 [전체 화면 끝내기] / the exit button, shown only in full screen
+      + '<button type="button" class="ai365-rh-fsx" data-rh="fullexit" hidden>' + IC.x + '<span>' + T('전체 화면 끝내기') + '</span></button></div></section>'
+      + '<aside class="ai365-rh-side" id="ai365RhSide"></aside><div id="ai365RhModal"></div></div>';
   }
   function paint3() {
     if (!R.root) return;
     let root = R.root.querySelector('[data-rh-root]');
     if (!root || root.dataset.rhSid !== sid()) {
       rhDestroyFrames();
+      H.pdf = null; H.table = '';   // 새 뼈대: 대화 상자 · 전체 화면은 닫힌 채로 / a fresh skeleton starts with no dialog and no full screen
+      if (H.fs || H.fsCss) rhFullExit();
       if (H.sideAuto) H.side = (window.innerWidth || 1280) >= 1000;   // 좁은 화면이면 채팅을 접고 시작(패널이 열리는 중의 폭은 믿지 않는다) / narrow screens start folded; the panel's width while opening is not trusted
       R.root.innerHTML = headHtml() + skeleton3() + askHtml();
       root = R.root.querySelector('[data-rh-root]');
@@ -3956,6 +4178,9 @@
       + saveBtnHtml()
       + '<button type="button" class="ai365-rd-ib" data-rd="sharedash" title="' + E(T('대시보드 공유')) + '" aria-haspopup="true"' + (st.html && !pv && !busy ? '' : ' disabled') + '>' + IC.share + '</button>'
       + '<button type="button" class="ai365-rd-ib" data-rh="download" title="' + E(T('.html 내려받기')) + '"' + (st.html ? '' : ' disabled') + '>' + IC.down + '</button>'
+      // PDF 로 내보내기(인쇄 창 → 'PDF로 저장') · 전체 화면 보기(2026-12-05) / export to PDF through the print dialog, and full screen
+      + '<button type="button" class="ai365-rd-ib" data-rh="pdf" title="' + E(T('PDF로 내보내기')) + '" aria-label="' + E(T('PDF로 내보내기')) + '"' + (st.html && !H.printing ? '' : ' disabled') + '>' + IC.pdf + '</button>'
+      + '<button type="button" class="ai365-rd-ib" data-rh="full" title="' + E(T('전체 화면 보기')) + '" aria-label="' + E(T('전체 화면 보기')) + '"' + (st.html ? '' : ' disabled') + '>' + IC.full + '</button>'
       + (H.side ? '' : '<button type="button" class="ai365-rd-ib" data-rh="side" title="' + E(T('채팅 열기')) + '">' + IC.chat + '</button>');
   }
   /* 남이 만든 화면(게시판에서 가져온 글): 새로고침 · 새 데이터는 내 화면으로 다시 쓴 뒤에만(서버가 html_foreign 으로 알린다, 적대 검토 H1)
@@ -4052,14 +4277,242 @@
   function paintSide3(focusInput) {
     const el = document.getElementById('ai365RhSide');
     if (!el) return;
-    const keep = (document.getElementById('ai365RdInput') || {}).value || '';
-    el.innerHTML = '<div class="ai365-rh-shd"><b>' + T('대화') + '</b><span class="sp"></span><button type="button" class="ai365-rd-ib" data-rh="side" title="' + E(T('채팅 접기')) + '">' + IC.fold + '</button></div>'
-      + '<div class="ai365-rh-msgs" id="ai365RdChat"></div><div class="ai365-rd-dock" id="ai365RdDock"></div>';
+    const inp = document.getElementById('ai365RdInput'), was = document.getElementById('ai365RhData');
+    if (inp) H.draft = inp.value || '';   // 탭을 옮겨도 쓰던 글은 남긴다 / a half-written request survives a tab switch
+    const tab = H.sideTab === 'data' ? 'data' : 'chat', keepTop = (tab === 'data' && was) ? was.scrollTop : 0;
+    // 오른쪽 칸 = [대화 | 데이터](2026-12-05) / the right panel: [Chat | Data]
+    // 앱 사전의 '대화' 는 'Chats'(채팅 목록)라 탭 이름은 언어별로 직접 적는다 / the app dictionary maps '대화' to 'Chats', so the tab names are set per language
+    el.innerHTML = '<div class="ai365-rh-shd"><div class="ai365-rh-stabs" role="tablist">' + [['chat', '대화', 'Chat'], ['data', '데이터', 'Data']].map(function (x) {
+      return '<button type="button" role="tab" data-rh-stab="' + x[0] + '" class="' + (tab === x[0] ? 'on' : '') + '" aria-selected="' + (tab === x[0] ? 'true' : 'false') + '"><span data-i18n-skip>' + (isEn() ? x[2] : x[1]) + '</span></button>';
+    }).join('') + '</div><span class="sp"></span><button type="button" class="ai365-rd-ib" data-rh="side" title="' + E(T('채팅 접기')) + '">' + IC.fold + '</button></div>'
+      + (tab === 'chat' ? '<div class="ai365-rh-msgs" id="ai365RdChat"></div><div class="ai365-rd-dock" id="ai365RdDock"></div>'
+        : '<div class="ai365-rh-data" id="ai365RhData" role="tabpanel"></div>');
+    if (tab === 'data') {   // 다시 그려도 보던 자리는 그대로 / a repaint keeps the scroll position
+      paintData3();
+      const box = document.getElementById('ai365RhData');
+      if (box && keepTop) box.scrollTop = keepTop;
+      return;
+    }
     paintMsgs3(true);
     paintDock3(focusInput);
     const input = document.getElementById('ai365RdInput');
-    if (input && keep) input.value = keep;
+    if (input && H.draft) input.value = H.draft;
   }
+
+  /* ── 데이터 탭(2026-12-05): 이 리포트의 Source — 이름 · 행 · 열 · 조회 시각 · 출처, 누르면 컬럼과 종류 · 조회 SQL(읽기 전용, 복사) · [표 보기].
+     버전 미리보기 중에도 지금 데이터를 보인다. 남의 글에서 온 데이터도 v2 의 표 보기와 같은 규칙(행 · SQL 이 있으면 그대로).
+     The data tab: this report's sources (label, rows, columns, fetch time, origin); a click shows the columns with their kinds, the
+     query SQL read-only with copy, and [View table]. Version previews still show the current data; data from someone else's post
+     follows the v2 table view's rules (rows and SQL shown when present). ── */
+  function dataSources3() {
+    const sn = R.session && R.session.state;
+    return (((sn && sn.sources) || R.state.sources || [])).filter(function (s) { return !(s.origin && s.origin.clone_of); });
+  }
+  function hhmm(iso) { const m = /[T ](\d{2}):(\d{2})/.exec(String(iso || '')); return m ? m[1] + ':' + m[2] : ''; }
+  function originText3(s) {   // 출처 = 이 Source 를 가져온 길 / origin: how this source arrived
+    const o = s.origin || {}, k = { agent: '리포트 에이전트 조회', chat: '채팅 답변', legacy: '예전 저장분' }[o.kind] || '데이터';
+    return T(k) + (o.note ? ' · ' + String(o.note).slice(0, 80) : '');
+  }
+  function kindText3(s, c) {   // 컬럼 종류 = 기간(단위) · 숫자 · 글자 / the column kind: a period (with its unit), a number or text
+    const p = (s.periods || {})[c];
+    if (p) return T({ year: '기간(연)', quarter: '기간(분기)', month: '기간(월)', week: '기간(주)', date: '기간(일)' }[p] || '기간');
+    return T((s.types || {})[c] === 'number' ? '숫자' : '글자');
+  }
+  function srcName3(s) { return s.label || srcLabel(s) || s.name || s.id; }
+  function paintData3() {
+    const el = document.getElementById('ai365RhData');
+    if (!el) return;
+    const list = dataSources3(), last = list.reduce(function (a, s) { return (s.fetched_at || '') > a ? s.fetched_at : a; }, '');
+    const refresh = !R.preview && !R.busy && !foreign3() && list.some(function (s) { return s.sql; });
+    let h = '<div class="ai365-rh-dhead"><span>' + T('마지막 조회') + '</span><b data-i18n-skip>' + E(hhmm(last) || '-') + '</b><span class="sp"></span>'
+      + '<button type="button" class="ai365-rd-ib" data-rd="refresh" title="' + E(T('데이터 새로고침')) + '"' + (refresh ? '' : ' disabled') + '>' + IC.regen + '</button></div>';
+    if (!list.length) h += '<div class="ai365-rh-dempty">' + T('아직 이 리포트에 데이터가 없습니다.') + '</div>';
+    h += list.map(function (s) {
+      const open = !!(H.dataOpen || {})[s.id], rows = (s.rows || []).length, cols = (s.columns || []).length;
+      return '<div class="ai365-rh-dsrc' + (open ? ' open' : '') + '" data-rh-srcbox="' + E(s.id) + '">'
+        + '<button type="button" class="hd" data-rh="srctoggle" data-rh-src="' + E(s.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '">'
+        + '<span class="car">' + IC.caret + '</span><span class="tx"><b data-i18n-skip>' + E(srcName3(s)) + '</b>'
+        + '<span class="meta"><span data-i18n-skip>' + rows.toLocaleString('ko-KR') + '</span><span>' + T('행') + '</span><span data-i18n-skip>· ' + cols + '</span><span>' + T('열') + '</span>'
+        + '<span data-i18n-skip>· ' + E(when(s.fetched_at)) + '</span></span><span class="org" data-i18n-skip>' + E(originText3(s)) + '</span></span></button>'
+        + (open ? '<div class="bd">' + ((s.tables || []).length ? '<div class="tbls"><span>' + T('원본 테이블') + '</span> <span data-i18n-skip>' + E(s.tables.join(', ')) + '</span></div>' : '')
+          + '<div class="cols">' + (s.columns || []).map(function (c) {
+          return '<span class="col"><b data-i18n-skip>' + E(c) + '</b><i data-i18n-skip>' + E(kindText3(s, c)) + '</i></span>';
+        }).join('') + '</div>'
+          + (s.sql ? '<div class="sqlhd"><span>' + T('조회 SQL') + '</span><button type="button" class="ai365-rd-btn sm" data-rh="sqlcopy" data-rh-src="' + E(s.id) + '">' + IC.copy + '<span>' + T('복사') + '</span></button></div>'
+            + '<pre class="ai365-rd-sqlpre" data-i18n-skip>' + E(s.sql) + '</pre>' : '')
+          + '<button type="button" class="ai365-rd-btn sm tb" data-rh="srctable" data-rh-src="' + E(s.id) + '"' + (rows ? '' : ' disabled') + '>' + T('표 보기') + '</button></div>' : '')
+        + '</div>';
+    }).join('');
+    el.innerHTML = h;
+    translate(el);
+  }
+  function srcById3(id) { return dataSources3().find(function (s) { return s.id === id; }) || null; }
+  function copyText3(text) {
+    const done = function () { say(T('복사했습니다.')); };
+    const legacy = function () {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) { /* noop */ }
+      ta.remove(); done();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, legacy); else legacy();
+  }
+
+  /* ── 대화 상자(PDF 내보내기 · 표 보기) / dialogs (PDF export, table view) ── */
+  function paintModal3() {
+    const el = document.getElementById('ai365RhModal');
+    if (!el) return;
+    const act = document.activeElement, key = (act && act !== el && el.contains(act) && act.dataset && act.dataset.rh) ? act.dataset.rh + ':' + (act.value || '') : '';
+    if (H.pdf) {
+      const p = H.pdf;
+      el.innerHTML = '<div class="ai365-rh-modal" data-rh-mback><div class="ai365-rh-mbox" role="dialog" aria-modal="true" aria-labelledby="ai365RhPdfH">'
+        + '<b id="ai365RhPdfH">' + T('PDF로 내보내기') + '</b><span class="hint">' + T('인쇄 창이 열리면 대상에서 PDF로 저장을 고르세요.') + '</span>'
+        + [['all', '탭 전부'], ['current', '지금 보이는 탭만'], ['pick', '탭 골라서']].map(function (o) {
+          return '<label class="opt"><input type="radio" name="ai365RhPdf" value="' + o[0] + '" data-rh="pdfmode"' + (p.mode === o[0] ? ' checked' : '') + '><span>' + T(o[1]) + '</span></label>';
+        }).join('')
+        + '<div class="picks' + (p.mode === 'pick' ? '' : ' off') + '">' + p.tabs.map(function (t) {
+          return '<label class="opt sm"><input type="checkbox" data-rh="pdftab" value="' + t.i + '"' + (p.pick[t.i] ? ' checked' : '') + (p.mode === 'pick' ? '' : ' disabled') + '><span data-i18n-skip>' + E(t.label || ('#' + (t.i + 1))) + '</span></label>';
+        }).join('') + '</div>'
+        + '<div class="r"><button type="button" class="ai365-rd-btn" data-rh="pdfx">' + T('취소') + '</button>'
+        + '<button type="button" class="ai365-rd-btn pri" data-rh="pdfgo"' + (p.mode === 'pick' && !Object.keys(p.pick).some(function (k) { return p.pick[k]; }) ? ' disabled' : '') + '>' + T('인쇄 창 열기') + '</button></div></div></div>';
+    } else if (H.table) {
+      const s = srcById3(H.table);
+      if (!s) { H.table = ''; el.innerHTML = ''; return; }
+      const n = (s.rows || []).length;
+      el.innerHTML = '<div class="ai365-rh-modal" data-rh-mback><div class="ai365-rh-mbox wide" role="dialog" aria-modal="true" aria-labelledby="ai365RhTblH">'
+        + '<div class="mh"><b id="ai365RhTblH" data-i18n-skip>' + E(srcName3(s)) + '</b><span data-i18n-skip>' + n.toLocaleString('ko-KR') + '</span><span>' + T('행') + '</span>'
+        + '<span class="sp"></span><button type="button" class="ai365-rd-ib" data-rh="tablex" title="' + E(T('닫기')) + '" aria-label="' + E(T('닫기')) + '">' + IC.x + '</button></div>'
+        + (n > 200 ? '<div class="note">' + T('처음 200행만 보입니다.') + ' <span data-i18n-skip>(' + n.toLocaleString('ko-KR') + ')</span></div>' : '')
+        + dataTableHtml(s, s.rows || []) + '</div></div>';
+    } else el.innerHTML = '';
+    translate(el);
+    if (!H.pdf && !H.table) {   // 닫혔으면 초점을 연 버튼으로 돌려준다 / once closed, focus returns to the button that opened it
+      const back = (H.back && R.root) ? R.root.querySelector(H.back) : null;
+      H.back = '';
+      if (back && !back.disabled && (key || document.activeElement === document.body)) back.focus();
+      return;
+    }
+    // 다시 그려도 초점은 같은 칸에, 처음 열 때는 [인쇄 창 열기](또는 취소 · 닫기)에 / a repaint keeps focus on the same control; a fresh dialog focuses the main button
+    let f = key ? Array.prototype.find.call(el.querySelectorAll('[data-rh]'), function (x) { return (x.dataset.rh || '') + ':' + (x.value || '') === key; }) : null;
+    if (!f) f = el.querySelector('[data-rh="pdfgo"]:not(:disabled)') || el.querySelector('[data-rh="pdfx"],[data-rh="tablex"]');
+    if (f) f.focus();
+  }
+  function rhTrapTab(e) {   // 대화 상자 안에서만 초점이 돈다(고르지 않은 라디오는 건너뛴다) / focus cycles inside the dialog (unchecked radios are skipped)
+    const box = e.target.closest('.ai365-rh-mbox');
+    const list = Array.prototype.filter.call(box.querySelectorAll('button,input,select,textarea,[tabindex]'), function (el) {
+      return !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0 && !(el.type === 'radio' && !el.checked);
+    });
+    if (!list.length) return;
+    const first = list[0], last = list[list.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+
+  /* ── PDF 로 내보내기(2026-12-05): 잠깐 뜨는 인쇄 전용 iframe(sandbox = allow-scripts allow-modals, 같은 CSP · 런타임 · 글꼴 · Chart.js,
+     지금 데이터만)을 화면 밖에 인쇄 폭(A4 가로 1047px)으로 펼쳐 브라우저 인쇄 창을 연다. 탭이 있으면 대화 상자로 탭 전부 · 지금 탭 · 골라서.
+     Export to PDF: a short-lived print-only iframe (sandbox allow-scripts allow-modals; the same CSP, runtime, fonts and Chart.js,
+     the current data only) laid out off-screen at the print width (A4 landscape, 1047px) opens the browser print dialog. With tabs,
+     a dialog offers all tabs, the visible tab or a pick. ── */
+  function rhFontCss(list) {
+    return (list || []).map(function (f) {
+      return '@font-face{font-family:"Pretendard";font-style:normal;font-weight:' + f.weight + ';font-display:swap;src:url(data:font/woff2;base64,' + rhB64(f.data) + ') format("woff2");}';
+    }).join('');
+  }
+  function rhPdfStart() {
+    if (!R.state.html || H.printing) return;
+    const fr = H.frame;
+    const ask = (fr && !fr.dead && fr.loaded) ? new Promise(function (res) {
+      const timer = setTimeout(function () { fr.onTabs = null; res(null); }, 1500);
+      fr.onTabs = function (m) { clearTimeout(timer); fr.onTabs = null; res(m); };
+      rhPost(fr, { type: 'ai365-tabs' });
+    }) : Promise.resolve(null);
+    ask.then(function (m) {   // 결과물이 보낸 값이라 모양을 다시 맞춘다 / values from the page, so re-shaped here
+      const tabs = (m && Array.isArray(m.tabs) ? m.tabs : []).slice(0, 40).filter(function (t) { return t && typeof t.i === 'number'; })
+        .map(function (t) { return { i: t.i, label: String(t.label || '').slice(0, 60), selected: !!t.selected }; });
+      const controls = ((m && Array.isArray(m.controls)) ? m.controls.slice(0, 300) : []).map(function (c) {   // 번호 + 값 하나(글 500자 · 고르기 200개까지) / an index and one bounded value
+        if (!c || typeof c.i !== 'number' || c.i < 0 || c.i > 5000) return null;
+        if (typeof c.c === 'boolean') return { i: c.i, c: c.c };
+        if (Array.isArray(c.m)) return { i: c.i, m: c.m.slice(0, 200).map(function (x) { return x === true; }) };
+        if (typeof c.v === 'string') return { i: c.i, v: c.v.slice(0, 500) };
+        return null;
+      }).filter(Boolean);
+      if (!tabs.length) return rhPrintRun({ mode: 'page', tabs: [], controls: controls });
+      H.pdf = { tabs: tabs, controls: controls, mode: 'all', pick: {} };
+      tabs.forEach(function (t) { H.pdf.pick[t.i] = true; });
+      paintModal3();
+    });
+  }
+  function rhPdfGo() {
+    const p = H.pdf;
+    if (!p) return;
+    const tabs = p.mode === 'all' ? p.tabs.map(function (t) { return t.i; })
+      : p.mode === 'current' ? p.tabs.filter(function (t) { return t.selected; }).map(function (t) { return t.i; })
+        : p.tabs.filter(function (t) { return p.pick[t.i]; }).map(function (t) { return t.i; });
+    H.pdf = null; paintModal3();
+    rhPrintRun({ mode: p.mode, tabs: tabs, controls: p.controls });
+  }
+  function rhPrintRun(cfg) {
+    const st = R.state;
+    if (!st.html || H.printing) return;
+    H.printing = true; paintTop3();
+    const fail = T('인쇄 창을 열지 못했습니다. 브라우저에서 인쇄가 막혀 있지 않은지 확인하거나 .html 로 내려받아 인쇄해 주세요.');
+    rhFonts().then(function (fonts) {
+      const host = document.createElement('div');
+      host.className = 'ai365-rh-printhost';
+      host.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(host);
+      let started = false, timer = 0, rec = null;
+      const end = function (msg) {
+        clearTimeout(timer);
+        rhDestroy(rec); rec = null; H.printRec = null;
+        host.remove();
+        H.printing = false; paintTop3();
+        if (msg) say(msg);
+      };
+      rec = H.printRec = rhFrame(host, { html: st.html, data: Object.assign(rhDocData(st), { print: cfg }), sandbox: RH_SANDBOX_PRINT, fontCss: rhFontCss(fonts),
+        onPrint: function (stage) {
+          if (stage === 'start') { started = true; clearTimeout(timer); timer = setTimeout(function () { end(''); }, 600000); }   // 인쇄 창이 열렸다 / the dialog opened
+          else if (stage === 'done') end('');
+          else end(fail);
+        },
+        onKilled: function () { end(fail); } });
+      rec.ifr.setAttribute('tabindex', '-1');
+      timer = setTimeout(function () { if (!started) end(fail); }, 20000);
+    });
+  }
+
+  /* ── 전체 화면 보기(2026-12-05): 결과물만 화면 가득(Fullscreen API, 안 되면 CSS 고정 겹침). Esc · [전체 화면 끝내기] 로 돌아간다.
+     iframe 을 옮기지 않으므로 다시 불러오지 않고 필터 등 상태가 그대로다.
+     Full screen: only the report, filling the screen (the Fullscreen API, else a fixed CSS overlay). Esc or the exit button returns.
+     The iframe never moves, so it does not reload and keeps its state, filters included. ── */
+  function paintFs3() {
+    const stage = document.getElementById('ai365RhStage');
+    if (!stage) return;
+    stage.classList.toggle('ai365-rh-fs', !!H.fsCss);
+    const x = stage.querySelector('.ai365-rh-fsx');
+    if (x) x.hidden = !H.fs;
+  }
+  function rhFullEnter() {
+    const stage = document.getElementById('ai365RhStage');
+    if (!stage || !R.state.html) return;
+    if (H.tab !== 'preview') { H.tab = 'preview'; paintTop3(); paintStage3(); }
+    H.fs = true;
+    const css = function () { H.fsCss = true; paintFs3(); };
+    paintFs3();
+    if (stage.requestFullscreen) {
+      try { stage.requestFullscreen().catch(css); } catch (e) { css(); }
+    } else css();
+  }
+  function rhFullExit() {
+    if (document.fullscreenElement && document.exitFullscreen) { try { document.exitFullscreen().catch(function () { /* noop */ }); } catch (e) { /* noop */ } }
+    H.fs = false; H.fsCss = false;
+    paintFs3();
+  }
+  document.addEventListener('fullscreenchange', function () {   // Esc 로 나온 경우도 / also when Esc left full screen
+    const stage = document.getElementById('ai365RhStage');
+    if (H.fs && !H.fsCss && (!stage || document.fullscreenElement !== stage)) { H.fs = false; H.fsLeft = Date.now(); paintFs3(); }
+  });
   function paintMsgs3(toEnd) {
     const chat = document.getElementById('ai365RdChat');
     if (!chat) return;
@@ -4193,7 +4646,10 @@
       }
     }
     render();
-    if (!r.done && s.msg) { const input = document.getElementById('ai365RdInput'); if (input && !input.value) input.value = s.msg; }   // 못 보낸 요청은 입력창으로 / an unsent request returns to the input
+    if (!r.done && s.msg) {   // 못 보낸 요청은 입력창으로(데이터 탭을 보는 중이면 대화 탭에 돌아올 때) / an unsent request returns to the input (on the data tab: when the chat tab returns)
+      const input = document.getElementById('ai365RdInput');
+      if (input) { if (!input.value) input.value = s.msg; } else if (!H.draft) H.draft = s.msg;
+    }
   }
 
   /* ── 동작 / actions ── */
@@ -4209,10 +4665,7 @@
     const st = R.state;
     if (!st.html) return;
     Promise.all([rhChartText(), rhFonts()]).then(function (r) {
-      const fontCss = r[1].map(function (f) {
-        return '@font-face{font-family:"Pretendard";font-style:normal;font-weight:' + f.weight + ';font-display:swap;src:url(data:font/woff2;base64,' + rhB64(f.data) + ') format("woff2");}';
-      }).join('');
-      const doc = rhBuildDoc(st.html, rhDocData(st), { chartJs: r[0], fontCss: fontCss });
+      const doc = rhBuildDoc(st.html, rhDocData(st), { chartJs: r[0], fontCss: rhFontCss(r[1]) });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([doc], { type: 'text/html;charset=utf-8' }));
       a.download = (st.title || 'report').replace(/[\\/:*?"<>|]+/g, '_') + '.html';
@@ -4222,19 +4675,12 @@
   }
   function rhCopy() {
     const text = (R.stream && R.stream.text) || R.state.html || '';
-    if (!text) return;
-    const done = function () { say(T('복사했습니다.')); };
-    const legacy = function () {
-      const ta = document.createElement('textarea');
-      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); } catch (e) { /* noop */ }
-      ta.remove(); done();
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, legacy); else legacy();
+    if (text) copyText3(text);
   }
   function onClick3(t) {
     if (t.dataset.rhTab) { H.tab = t.dataset.rhTab === 'code' ? 'code' : 'preview'; paintTop3(); paintStage3(); return; }
+    if (t.dataset.rhStab) { H.sideTab = t.dataset.rhStab === 'data' ? 'data' : 'chat'; return paintSide3(H.sideTab === 'chat'); }   // [대화 | 데이터]
+    if (t.dataset.rhMback !== undefined) { H.pdf = null; H.table = ''; return paintModal3(); }   // 대화 상자 바깥 = 닫기 / outside the dialog closes it
     if (t.dataset.rhVer !== undefined) {
       const n = +t.dataset.rhVer;
       H.vmenu = false; paintTop3();
@@ -4253,6 +4699,34 @@
       return;
     }
     if (a === 'stop') { if (R.stream && R.stream.ctrl) R.stream.ctrl.abort(); return; }
+    if (a === 'pdf') { H.back = '[data-rh="pdf"]'; return rhPdfStart(); }
+    if (a === 'pdfmode' && H.pdf) { H.pdf.mode = t.value === 'current' ? 'current' : (t.value === 'pick' ? 'pick' : 'all'); return paintModal3(); }
+    if (a === 'pdftab' && H.pdf) { H.pdf.pick[+t.value] = !!t.checked; return paintModal3(); }
+    if (a === 'pdfgo') return rhPdfGo();
+    if (a === 'pdfx') { H.pdf = null; return paintModal3(); }
+    if (a === 'full') return rhFullEnter();
+    if (a === 'fullexit') return rhFullExit();
+    if (a === 'srctoggle' || a === 'srcgo') {   // 데이터 탭의 Source 펼치기 · 도구 트리의 '데이터 조회' 줄 / a source row, or the tool tree's data row
+      const id = t.dataset.rhSrc || '';
+      H.dataOpen = H.dataOpen || {};
+      if (a === 'srctoggle') H.dataOpen[id] = !H.dataOpen[id];
+      else {
+        if (id) H.dataOpen[id] = true;
+        H.sideTab = 'data';
+        if (!H.side) { H.side = true; H.sideAuto = false; const root = R.root.querySelector('[data-rh-root]'); if (root) root.classList.remove('side-off'); paintTop3(); }
+      }
+      if (a === 'srcgo') paintSide3(); else paintData3();
+      const box = id ? R.root.querySelector('[data-rh-srcbox="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]') : null;
+      if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (a === 'sqlcopy') { const s = srcById3(t.dataset.rhSrc || ''); if (s && s.sql) copyText3(s.sql); return; }
+    if (a === 'srctable') {
+      H.table = t.dataset.rhSrc || '';
+      H.back = '[data-rh="srctable"][data-rh-src="' + (window.CSS && CSS.escape ? CSS.escape(H.table) : H.table) + '"]';
+      return paintModal3();
+    }
+    if (a === 'tablex') { H.table = ''; return paintModal3(); }
     if (a === 'download') return rhDownload();
     if (a === 'copy') return rhCopy();
     if (a === 'retry' || a === 'rebuild') { R.err = ''; return send3('', { auto: true }); }

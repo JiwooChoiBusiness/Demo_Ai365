@@ -362,6 +362,11 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(failed, ["<p>없는 글</p>"])
         self.assertEqual(rh.repair_seams("<script>\n<script>var a=1;</script><style><style>.a{}</style>"), "<script>var a=1;</script><style>.a{}</style>")
 
+    def test_the_writer_asks_for_aria_tabs_whose_panels_stay_in_the_dom(self):
+        # PDF 인쇄가 ARIA 탭 표시로 패널을 찾아 펼친다(2026-12-05) / the PDF print finds and expands panels through the ARIA tab markers
+        for want in ('role="tablist"', 'role="tab"', "aria-controls", 'role="tabpanel"', "hidden 속성이나 클래스로만 숨긴다", "패널을 지우거나 다시 만들지 않는다"):
+            self.assertIn(want, rh.WRITER_SYSTEM)
+
 
 class TurnTests(unittest.TestCase):
     def test_auto_writes_the_first_page_without_planning_and_streams_events(self):
@@ -454,6 +459,9 @@ class TurnTests(unittest.TestCase):
         self.assertEqual([s["label"] for s in out["state"]["sources"]], ["지점 매출", "주문"])
         self.assertEqual([(t["tool"], t["agent"]) for t in out["trace"]][:2], [("query_data", "Data Agent"), ("write_html", "Visualize Agent")])
         self.assertEqual(rh.version_label(out["trace"]), "데이터 조회 · HTML 작성")
+        # 대화 탭의 '데이터 조회' 줄이 데이터 탭의 그 Source 를 열 수 있게 새 Source id 를 싣는다 / the trace row carries the new source id
+        self.assertEqual(out["trace"][0]["source"], out["state"]["sources"][1]["id"])
+        self.assertNotIn("source", out["trace"][1])
 
     def test_a_question_only_answers_and_the_first_page_survives_a_down_model(self):
         with patch("app.llm.generate_calls", return_value=calls(text="강남의 매출이 더 큽니다.")), patch("app.llm.stream", side_effect=AssertionError("no write")):
