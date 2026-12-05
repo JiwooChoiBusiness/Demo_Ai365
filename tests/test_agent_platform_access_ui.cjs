@@ -394,9 +394,10 @@ test('the platform follows the role from the server: menus per role, read-only r
     assert.deepEqual([roleCalls, await page.evaluate(() => document.getElementById('inav').hidden)], [[], true]);
     await page.close();
   }
-  // 개발자의 화면 코딩 에이전트 호출에 보기 사용자 번호가 실린다 / the developer's screen agent call carries the view-as number
+  // 개발자의 화면 코딩 에이전트 호출에 보기 사용자 번호가 실린다(2026-12-04 부터 코딩 플랫폼 #dev/<id> 의 오른쪽 칸)
+  // the developer's screen agent call carries the view-as number (since 2026-12-04 the right panel of the coding platform #dev/<id>)
   {
-    const { page, saBodies } = await open(t, '/agent-platform?as=5#dev/ship-check?sec=screen');
+    const { page, saBodies } = await open(t, '/agent-platform?as=5#dev/ship-check');
     await page.waitForSelector('#saIn');
     await page.fill('#saIn', '합계 줄을 넣어 줘');
     await page.click('#saGo');

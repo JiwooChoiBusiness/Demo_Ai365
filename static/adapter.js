@@ -16338,6 +16338,10 @@ body.ai365-gwset-on .hdr-fixed{display:none;}
       if (v) v.classList.toggle('active', on);
       // embed=1: 플랫폼이 자체 경로 줄 · [홈]을 숨긴다, as = 보기 사용자 번호(슈퍼관리자는 없음) / embed=1 hides the platform's own trail and [Home]; as = the view-as user (none for the super admin)
       if (on) setSrc(frame(), frameSrc());
+      // 새로 들어올 때는 늘 플랫폼 홈(공통 채팅)에서 시작(2026-12-04 사용자 지시): 이미 읽힌 틀은 #home 으로 보낸다. 새로 읽는 틀은 플랫폼이 임베드에서 마지막 주소를 되살리지 않는다
+      // a fresh entry always starts at the platform home, the shared chat (user request 2026-12-04): an already loaded frame is sent to #home;
+      // a frame that loads anew starts there because the platform skips restoring its last address when embedded
+      if (on && !was) { const f = frame(); try { if (f && f.contentWindow && f.getAttribute('src') === frameSrc()) f.contentWindow.postMessage({ type: 'ai365-ap-go', hash: '#home' }, location.origin); } catch (e) { /* 틀이 아직 없음 / no frame yet */ } }
       if (on && !was) sbEnter(); else if (!on && was) sbLeave();
       return r;
     };

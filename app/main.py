@@ -238,6 +238,12 @@ app.include_router(schedules_api.router)  # 컬렉션 예약 — CRUD·지금 �
 app.include_router(agentic_api.router)  # Agentic 모드(2026-10-19): 세션 · 메시지 · 승인 · 이벤트 SSE · 파일 · 작업 · 설정 / sessions, messages, approvals, event SSE, files, tasks, settings
 app.include_router(home_widgets_api.router)  # 홈 대시보드(2026-11-13): 배치 저장 · 만든 위젯 만들기 · 고치기 · 지우기 · 데이터(/api/home) / home dashboard layout and made widgets
 app.include_router(agent_platform_screen.router)  # AI Agent 플랫폼 데모 · 화면 코딩 에이전트(2026-12-03, 상태 없음 · DB 없음) / the AI Agent platform demo's screen coding agent (stateless, no DB)
+from app import agent_platform_runtime  # noqa: E402
+app.include_router(agent_platform_runtime.router)  # AI Agent 플랫폼 데모 · 에이전트 실행 엔진(2026-12-04, LLM 판단 · 모의 도구 · 상태 없음 · DB 없음) / the agent runtime (LLM-driven, mock tools, stateless, no DB)
+from app import agent_platform_tools  # noqa: E402
+app.include_router(agent_platform_tools.router)  # AI Agent 플랫폼 데모 · 붙일 수 있는 API 목록 = 업무 자동화 등록 · 사용 중 도구(2026-12-04, 읽기만) / attachable APIs = enabled work-automation tools (read-only)
+from app import agent_platform_orchestrator  # noqa: E402
+app.include_router(agent_platform_orchestrator.router)  # AI Agent 플랫폼 데모 · 홈 오케스트레이터(2026-12-04, 에이전트를 도구로 중첩 실행 · 쓰기는 handoff · 상태 없음) / the home orchestrator (agents as nested tools, writes hand off, stateless)
 
 
 @app.get("/", response_class=HTMLResponse)
