@@ -266,116 +266,159 @@
   /* 중간 폭(앱 iframe 임베드)에서는 2열(좌·중 나란히, 우열 전폭) → 좁으면 1열 / mid width (app iframe): two columns with the right column full-width below → one column when narrow */
   @media (max-width:1100px){.dash{grid-template-columns:1fr 1fr;} .dash .col[data-col="r"]{grid-column:1/-1;}}
   @media (max-width:760px){.dash{grid-template-columns:1fr;} .dash .col[data-col="r"]{grid-column:auto;}}
-  /* 위젯 카드 = Dev .gw-card(1px #CDD1DC · 모서리 16 · 흰색 · 그림자 없음) + 머리 41(좌우 14 · 아래 선 #E1E4E9 · 제목 16/600 #30343B), 본문 안쪽은 위젯마다
-     widget card = Dev .gw-card (1px #CDD1DC, radius 16, white, no shadow) with a 41 head (14 sides, an #E1E4E9 rule, a 16/600 #30343B title); each widget sets its body padding */
-  .wg{background:#fff;border:1px solid var(--border);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;position:relative;min-width:0;}
-  .wg-head{flex:none;height:41px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid #E1E4E9;font-size:16px;font-weight:600;color:#30343B;white-space:nowrap;}
+  /* 위젯 카드(2026-12-07 사용자가 준 참조 화면에 맞춤, 크기 · 격자는 그대로): 1px #CDD1DC · 모서리 12 · 흰색 · 그림자 없음.
+     머리 44 = 좌우 13 · 아래 선 #CDD1DC(카드 테두리와 같은 색) · 제목 12/600 #21242C(작고 조용하게). 본문 안쪽은 위젯마다.
+     제목은 머리의 맨 앞 글자 노드로 둔다(위젯 에이전트 askName · EN 사전 · 테스트가 그 글자를 읽는다)
+     widget card (2026-12-07, matched to the user's reference screen; sizes and the grid unchanged): 1px #CDD1DC, radius 12, white, no shadow.
+     A 44 head: 13 sides, an #CDD1DC rule (the card border colour) and a quiet 12/600 #21242C title. Each widget sets its body padding.
+     The title stays the head's first text node (the widget agent's askName, the EN dictionary and the tests read that text) */
+  .wg{background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;position:relative;min-width:0;}
+  .wg-head{flex:none;height:44px;display:flex;align-items:center;gap:6px;padding:0 13px;border-bottom:1px solid var(--border);font-size:12px;line-height:18px;font-weight:600;color:var(--ink);white-space:nowrap;}
   .wg-head .sp{flex:1;}
-  .wg-sub{font-size:12px;font-weight:400;color:var(--muted);white-space:nowrap;}
+  .wg-sub{font-size:11px;font-weight:400;color:var(--muted-2);white-space:nowrap;}
   /* 머리줄 도구 = Dev .gw-iconbtn(26 · 모서리 6 · #8A8C99, hover #F3F3F8 + #52545F) / head tools = Dev .gw-iconbtn */
   .hd-btn{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#8A8C99;}
   .hd-btn:hover{background:#F3F3F8;color:#52545F;}
   .hd-btn svg{width:14px;height:14px;}
-  /* 일정 범위 알약 = Dev .schedule-scope-pill(26 · 알약 · 1px #E2E5EA · 11.5/500 #52545F · 셰브런 13)
-     the schedule scope pill = Dev .schedule-scope-pill (26, pill, 1px #E2E5EA, 11.5/500 #52545F, a 13 chevron) */
-  .hd-pill{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;background:#fff;border:1px solid #E2E5EA;border-radius:9999px;font-size:11.5px;font-weight:500;color:#52545F;}
-  .hd-pill svg{width:13px;height:13px;}
-  /* 글자 버튼 = Dev .gw-textbtn(12/600 #6C4DFF · 더하기 13) / text button = Dev .gw-textbtn (12/600 #6C4DFF, a 13 plus) */
-  .hd-link{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:#6C4DFF;}
-  .hd-link svg{width:13px;height:13px;}
+  /* 우리에게만 있는 머리줄 도구(✧ 위젯에 묻기 · 일정과 전자결재의 › · 날씨 출처)는 카드에 마우스를 올리거나 초점이 카드 안에 있을 때만 보인다.
+     opacity 만 바꾸므로 자리 · 기능 · 키보드 접근은 그대로(Tab 으로 들어오면 :focus-within 으로 보인다), 터치 화면(hover 없음)에서는 늘 보인다.
+     위젯 에이전트가 고치는 위젯(.hd-wa-on)의 ✧ 는 켜진 표시라 늘 보인다. 되돌리려면 이 세 줄만 지우면 된다.
+     늘 보이는 머리줄 단추(일정 범위 알약 · 새 컬렉션 추가 = .hd-keep)는 오른쪽 끝에 둔다(✧ 는 static/home_dash.js 가 그 앞에 넣는다)
+     head tools only we have (the ✧ ask icon, the › of the schedule and e-Approval, the weather source) show only while the card is hovered or has
+     focus inside. Only opacity changes, so their place, function and keyboard access stay (tabbing in reveals them through :focus-within); touch
+     screens (no hover) always show them. The ✧ of the widget the widget agent edits (.hd-wa-on) is an on-state and stays visible. Deleting these
+     three lines reverts it. Always-visible head controls (the schedule scope pill, New collection = .hd-keep) sit at the right end (static/home_dash.js
+     puts the ✧ before them) */
+  .wg > .wg-head :is(.hd-hov,.hd-wa){opacity:0;transition:opacity .15s ease;}
+  .wg:is(:hover,:focus-within) > .wg-head :is(.hd-hov,.hd-wa),.wg.hd-wa-on > .wg-head .hd-wa{opacity:1;}
+  @media (hover:none){.wg > .wg-head :is(.hd-hov,.hd-wa){opacity:1;}}
+  /* 배치 편집 중에는 머리줄 오른쪽 단추를 감춘다(덮개의 ✕ 와 겹치지 않게, 안은 어차피 눌리지 않는다) / while editing the layout the head's right-hand controls hide (no overlap with the cover's ✕; the inside is inert anyway) */
+  body.hd-edit .wg > .wg-head :is(.hd-hov,.hd-keep){visibility:hidden;}
+  /* 일정 범위 알약 = 24 · 알약 · 1px #DCE0EB · 11.5/500 #52545F · 셰브런 12 / the schedule scope pill = 24, pill, 1px #DCE0EB, 11.5/500 #52545F, a 12 chevron */
+  .hd-pill{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px 0 10px;background:#fff;border:1px solid var(--border-2);border-radius:9999px;font-size:11.5px;font-weight:500;color:#52545F;}
+  .hd-pill svg{width:12px;height:12px;}
+  /* 글자 버튼(+ 새 컬렉션 추가) = 작고 조용하게 11/400 브랜드색 · 더하기 11 / text button (+ New collection) = small and quiet, 11/400 brand colour, an 11 plus */
+  .hd-link{display:inline-flex;align-items:center;gap:3px;height:24px;font-size:11px;font-weight:400;color:var(--primary);}
+  .hd-link:hover{text-decoration:underline;text-underline-offset:2px;}
+  .hd-link svg{width:11px;height:11px;}
 
 
-  /* 오늘의 날씨 = Dev .weather-*(안쪽 20/16, 도시 알약 #F6F8FD 14/20 · 핀 20, 기온 48/600, 그림 100 칸, 설명 16/22 #5D616A).
-     최고/최저는 데모 전용(Dev .weather-range 모양 16/22 600 #6C707A)
-     today's weather = Dev .weather-* (20/16 padding; a #F6F8FD 14/20 city pill with a 20 pin; a 48/600 temperature; a 100 picture box; 16/22 #5D616A text).
-     High / low is demo only (in the Dev .weather-range look, 16/22 600 #6C707A) */
-  .wx-body{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 16px;}
-  .wx-info{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;min-width:0;}
-  .wx-loc{display:inline-flex;align-items:center;gap:4px;margin-bottom:12px;padding:4px 16px 4px 5px;border-radius:9999px;background:var(--sidebar-bg);color:var(--ink-2);font-size:14px;line-height:20px;white-space:nowrap;}
-  .wx-loc svg{width:20px;height:20px;}
-  .wx-temp{font-size:48px;line-height:.9;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;}
-  .wx-hilo{display:flex;align-items:center;gap:6px;font-size:16px;line-height:22px;font-weight:600;color:var(--muted);white-space:nowrap;}
-  .wx-hilo b{font-weight:600;}
-  .wx-icol{display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-end;flex-shrink:0;color:var(--ink-3);font-size:16px;}
-  .wx-emoji{width:100px;height:100px;display:flex;align-items:center;justify-content:center;font-size:76px;line-height:1;}   /* 그림 글자(데이터) / a picture glyph (data) */
-  .wx-desc{align-self:center;padding-top:14px;font-size:16px;line-height:22px;font-weight:400;color:var(--ink-3);white-space:nowrap;}
+  /* 오늘의 날씨(2026-12-07 참조 화면): 도시 알약 #F6F8FD 13/18 · 핀 16, 기온 38/600, 오른쪽 = 평면 SVG 그림(72 칸, 이모지 대신 WX_SVG) + 설명 13/600 #5D616A.
+     최고/최저는 참조 화면에 없지만 데이터라 남기고 11.5/400 #9FA3AD 의 조용한 한 줄로 낮췄다(데모 전용). 본문은 카드 높이 안에서 세로 가운데
+     today's weather (2026-12-07 reference screen): a #F6F8FD 13/18 city pill with a 16 pin, a 38/600 temperature; on the right a flat SVG picture
+     (a 72 box, WX_SVG instead of emoji) over a 13/600 #5D616A description. High / low is not in the reference, but it is data, so it stays as one
+     quiet 11.5/400 #9FA3AD line (demo only). The body sits vertically centred in the card */
+  .wx-body{flex:1 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px 14px 13px;}
+  .wx-info{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0;}
+  .wx-loc{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 14px 0 7px;border-radius:9999px;background:var(--sidebar-bg);color:var(--ink-2);font-size:13px;line-height:18px;white-space:nowrap;}
+  .wx-loc svg{width:16px;height:16px;}
+  .wx-temp{margin-top:12px;font-size:38px;line-height:1;font-weight:600;color:var(--ink);letter-spacing:-0.5px;}
+  .wx-hilo{display:flex;align-items:center;gap:3px;margin-top:8px;font-size:11.5px;line-height:16px;font-weight:400;color:var(--muted-2);white-space:nowrap;}
+  .wx-hilo b{font-weight:400;color:var(--muted);}
+  .wx-icol{display:flex;flex-direction:column;align-items:center;flex-shrink:0;}
+  .wx-ic{width:72px;height:72px;display:flex;align-items:center;justify-content:center;}
+  .wx-ic svg{width:72px;height:72px;}
+  .wx-desc{margin-top:4px;font-size:13px;line-height:18px;font-weight:600;color:var(--ink-3);white-space:nowrap;}
 
-  /* 일정 = Dev .schedule-card(머리 41 · 좌우 12 · 아래 선 #E5E7EB · 제목 13/600, 달 막대 35 · 제목 11/600 #454A53 · « ‹ 왼쪽 · › » 오른쪽,
-     요일 24 · 10/500, 날짜 칸 25 · 10px, 선택 = 19 원 #5363D7, 오늘 = 700 #5363D7, 점 3 #6674D9, 선 #E8EAEF,
-     일정 = 시각 36 · 막대 3 #5868DB · 제목 11/600 · 장소 10px)
-     schedule = Dev .schedule-card (a 41 head, 12 sides, an #E5E7EB rule, a 13/600 title; a 35 month bar with an 11/600 #454A53 title, « ‹ at the left
-     and › » at the right; a 24 weekday row at 10/500; 25 day cells at 10px; the selected day = a 19 #5363D7 circle, today = 700 #5363D7;
-     a 3 #6674D9 dot; an #E8EAEF rule; events = a 36 time, a 3 #5868DB bar, an 11/600 title and a 10px place) */
-  .wg[data-wg="cal"] .wg-head{padding:0 12px;border-bottom-color:#E5E7EB;font-size:13px;}
-  .cal-nav{position:relative;display:flex;align-items:center;justify-content:center;height:35px;padding:0 10px;}
-  .cal-nav b{font-size:11px;font-weight:600;color:#454A53;}
-  .cal-nb{position:absolute;top:50%;transform:translateY(-50%);display:flex;}
-  .cal-nb.l{left:10px;} .cal-nb.r{right:10px;}
-  .cal-nb button{width:14px;height:22px;display:flex;align-items:center;justify-content:center;color:#8A9099;}
-  .cal-nb button:hover{color:#4D535D;}
+  /* 일정(2026-12-07 참조 화면): 머리 제목 13/600 · 아래 선 #E5E7EB, 달 막대 40 · 제목 11.5/600 #454A53 · « ‹ 왼쪽 · › » 오른쪽(22 칸),
+     요일 26 · 11/500 #9FA6AD(일 빨강 · 토 파랑), 날짜 칸 28 · 12/400(가볍고 조금 크게, 일 빨강 · 토 파랑), 선택한 날 = 20 꽉 찬 #4450CE 원
+     (처음엔 오늘), 다른 날을 고르면 오늘은 700 #4450CE 글자, 일정이 있는 날 = 아래 4 점 #6174F5(원 안에서는 3 점 #8EA0FF), 선 #E8EAEF,
+     고른 날 = 2026-12-07 꼴 11.5/700, 일정 = 시각 10/700 · 막대 2 #5868DB · 제목 11/600 · 장소 10 #A6AAB2
+     schedule (2026-12-07 reference screen): a 13/600 head title over an #E5E7EB rule; a 40 month bar with an 11.5/600 #454A53 title, « ‹ at the left
+     and › » at the right (22 cells); a 26 weekday row at 11/500 #9FA6AD (Sunday red, Saturday blue); 28 day cells at 12/400 (lighter and a little
+     larger, Sunday red, Saturday blue); the selected day = a filled 20 #4450CE circle (today at first), and today turns 700 #4450CE text once another
+     day is picked; days with events get a 4 #6174F5 dot below (a 3 #8EA0FF dot inside the circle); an #E8EAEF rule; the picked day as 2026-12-07
+     at 11.5/700; events = a 10/700 time, a 2 #5868DB bar, an 11/600 title and a 10 #A6AAB2 place */
+  .wg[data-wg="cal"] .wg-head{border-bottom-color:#E5E7EB;font-size:13px;}
+  .cal-nav{position:relative;display:flex;align-items:center;justify-content:center;height:40px;padding:0 10px;}
+  .cal-nav b{font-size:11.5px;font-weight:600;color:#454A53;}
+  .cal-nb{position:absolute;top:50%;transform:translateY(-50%);display:flex;gap:2px;}
+  .cal-nb.l{left:9px;} .cal-nb.r{right:9px;}
+  .cal-nb button{width:22px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#8A9099;}
+  .cal-nb button:hover{background:#F3F3F8;color:#4D535D;}
   .cal-nb svg{width:14px;height:14px;}
   .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);margin:0 12px;text-align:center;}
-  .cal-wd{height:24px;display:flex;align-items:center;justify-content:center;font-size:10px;line-height:16px;font-weight:500;color:#999EA7;}
+  .cal-wd{height:26px;display:flex;align-items:center;justify-content:center;font-size:11px;line-height:16px;font-weight:500;color:#9FA6AD;}
   .cal-wd.sun{color:#E35B62;} .cal-wd.sat{color:#6674D9;}
-  .cal-d{position:relative;height:25px;padding:3px 0;display:flex;align-items:center;justify-content:center;font-size:10px;line-height:19px;font-weight:400;color:#4F545C;}
+  .cal-d{position:relative;height:28px;display:flex;align-items:center;justify-content:center;font-size:12px;line-height:20px;font-weight:400;color:#4F545C;font-variant-numeric:tabular-nums;}
   .cal-d.sun{color:#E05259;} .cal-d.sat{color:#6674D9;}
   .cal-d.blank{pointer-events:none;}
-  .cal-d .n{position:relative;z-index:1;}
-  .cal-d.today:not(.sel){font-weight:700;color:#5363D7;}
-  .cal-d.sel .n{width:19px;height:19px;border-radius:50%;background:#5363D7;color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center;}
-  .cal-d .dot{position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:3px;height:3px;border-radius:50%;background:#6674D9;}
-  .cal-d.sel .dot{bottom:4px;}
-  .cal-div{height:1px;margin:10px 12px 0;background:#E8EAEF;}
-  .cal-sel-t{margin:12px 12px 10px;font-size:11px;line-height:16px;font-weight:700;color:#454A53;}
-  .cal-list{display:flex;flex-direction:column;gap:9px;margin:0 12px 14px;}
-  .ev-row{display:grid;grid-template-columns:36px 3px minmax(0,1fr);align-items:stretch;gap:8px;min-height:31px;}
-  .ev-t{padding-top:1px;font-size:10.5px;line-height:15px;font-weight:700;color:#505660;}
-  .ev-bar{width:3px;min-height:31px;align-self:stretch;background:#5868DB;border-radius:2px;}
+  .cal-d .n{position:relative;z-index:1;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;}
+  .cal-d.today:not(.sel){font-weight:700;color:var(--primary);}
+  .cal-d.sel .n{background:var(--primary);color:#fff;font-weight:700;}
+  .cal-d .dot{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:4px;height:4px;border-radius:50%;background:#6174F5;}
+  .cal-d.sel .dot{z-index:2;bottom:5px;width:3px;height:3px;background:#8EA0FF;}
+  .cal-div{height:1px;margin:10px 13px 0;background:#E8EAEF;}
+  .cal-sel-t{margin:13px 13px 10px;font-size:11.5px;line-height:16px;font-weight:700;color:#3E424B;font-variant-numeric:tabular-nums;}
+  .cal-list{display:flex;flex-direction:column;gap:10px;margin:0 13px 14px;}
+  .ev-row{display:grid;grid-template-columns:34px 2px minmax(0,1fr);align-items:stretch;gap:8px;min-height:29px;}
+  .ev-t{padding-top:1px;font-size:10px;line-height:14px;font-weight:700;color:#505660;font-variant-numeric:tabular-nums;}
+  .ev-bar{width:2px;min-height:29px;align-self:stretch;background:#5868DB;border-radius:1px;}
   .ev-c{min-width:0;}
   .ev-n{font-size:11px;line-height:15px;font-weight:600;color:#363B43;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .ev-p{margin-top:1px;font-size:10px;line-height:14px;color:#9A9FA8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .ev-p{margin-top:1px;font-size:10px;line-height:14px;color:#A6AAB2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .ev-p[data-teams]{color:var(--primary);cursor:pointer;}   /* Teams 회의 열기(데모 동작) / opens the Teams meeting (demo behaviour) */
-  .ev-empty{min-height:78px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#A8ADB5;}
+  .ev-empty{min-height:60px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#A8ADB5;}
 
-  /* 토큰 사용량 = Dev .token-*(안쪽 16, 줄 #F8F9FA · 모서리 8 · 안쪽 12/14, 라벨 12.5 #6B6D79, 값 13/700 #33343E + /한도 12/500 #8A8C99, 막대 6 #5363D7 / #EFEFF5)
-     token usage = Dev .token-* (16 padding; #F8F9FA rows, radius 8, 12/14 padding; 12.5 #6B6D79 labels; 13/700 #33343E values with a 12/500 #8A8C99 /limit; a 6 #5363D7 bar on #EFEFF5) */
-  .tok-body{padding:16px;}
-  .cr-row{background:#F8F9FA;border-radius:8px;padding:12px 14px;margin-bottom:8px;}
-  .cr-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;color:#6B6D79;}
-  .cr-v{font-size:13px;font-weight:700;color:#33343E;font-variant-numeric:tabular-nums;white-space:nowrap;}
-  .cr-sub{font-size:12px;font-weight:500;color:#8A8C99;}
-  .cr-bar{height:6px;margin-top:8px;border-radius:999px;background:#EFEFF5;overflow:hidden;}
-  .cr-fill{height:100%;border-radius:999px;background:#5363D7;}
-  .cr-note{margin-top:10px;text-align:right;font-size:11px;color:#9A9FA8;}
+  /* 토큰 사용량(2026-12-07 참조 화면): 옅은 회색 줄 2개(#F6F8FD · 모서리 8 · 높이 37 · 간격 6), 왼쪽 라벨 12 #6C707A, 오른쪽 값 13/700 #3E424B,
+     막대 없음. 한도(/30,000)는 지우지 않고 값 뒤의 조용한 11/400 #9FA3AD 글자로, 오른쪽 아래 작은 회색 각주(예시 데이터 표시)는 그대로
+     token usage (2026-12-07 reference screen): two light grey rows (#F6F8FD, radius 8, 37 high, 6 apart), a 12 #6C707A label at the left and a
+     13/700 #3E424B value at the right, no bar. The limit (/30,000) is kept as quiet 11/400 #9FA3AD text after the value, and the small grey footnote
+     at the bottom right (marking it as sample data) stays */
+  .tok-body{padding:13px 13px 12px;}
+  .cr-row{display:flex;align-items:center;min-height:37px;padding:6px 13px;border-radius:8px;background:var(--sidebar-bg);}
+  .cr-row + .cr-row{margin-top:6px;}
+  .cr-top{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;line-height:18px;color:var(--muted);}
+  .cr-v{font-size:13px;font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .cr-sub{margin-left:2px;font-size:11px;font-weight:400;color:var(--muted-2);}
+  .cr-note{margin-top:8px;text-align:right;font-size:10.5px;line-height:14px;color:var(--muted-2);}
 
-  /* AI 질문 = Dev 위젯 안의 채팅 입력(ChatInput: 안쪽 16 · 줄 간격 10 · 모서리 24, 위젯에서는 선 #E4E5EC · 그림자 없음; + 40 원 · 범위 알약 40(16/600) ·
-     마이크 40 · 보내기 40 원 #4450CE). 고른 분야는 Dev 처럼 입력칸 앞 글자 칩(16/600 #7186FF)
-     Ask AI = the chat input inside the Dev widget (ChatInput: 16 padding, a 10 row gap, radius 24; in the widget an #E4E5EC line and no shadow;
-     a 40 + circle, a 40 scope pill at 16/600, a 40 mic, a 40 #4450CE send circle). The picked field sits before the input as a text chip (16/600 #7186FF), as in Dev */
-  .ask-body{padding:16px;display:flex;flex-direction:column;gap:12px;}
-  .ask-box{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid #E4E5EC;border-radius:24px;background:#fff;}
-  .ask-top{display:flex;align-items:center;gap:6px;min-width:0;}
-  .ask-box input{flex:1;min-width:0;width:100%;border:none;outline:none;background:transparent;font-size:16px;line-height:24px;color:var(--ink);}
-  .ask-box input::placeholder{color:var(--muted-2);}
-  .ask-row{display:flex;align-items:center;gap:8px;}
+  /* AI 질문(2026-12-07 참조 화면): 테두리 상자 없이 카드 본문에 바로 입력 줄(13px · 안내 #8A8C93) + 한 줄 단추 = [+] 32 원 · [사내 ▾] 32 알약(13/600) ·
+     고른 분야 칩(32 알약 · #F2F6FF 바탕 · 1px #CDD1DC · 그림 17 + 13/700 #4450CE) … 마이크 32 · 보내기 32 꽉 찬 #4450CE 원(오른쪽 종이비행기).
+     분야 해제 ✕ 는 칩에 올리거나 초점이 칩 안에 있을 때 칩 끝에 펼쳐진다(키보드로도 닿는다, 터치 화면은 늘 보임). + 메뉴에서 같은 분야를 다시 눌러도 풀린다
+     Ask AI (2026-12-07 reference screen): no bordered box; the input line sits right in the card body (13px, an #8A8C93 placeholder) over one row of
+     buttons = a 32 [+] circle, a 32 [Internal ▾] pill (13/600), the picked-field chip (a 32 pill, #F2F6FF fill, 1px #CDD1DC, a 17 glyph plus 13/700
+     #4450CE) … a 32 mic and a filled 32 #4450CE send circle (a paper plane pointing right). The clear-field ✕ unfolds at the chip's end while the chip
+     is hovered or has focus inside (reachable by keyboard; always shown on touch screens); picking the same field again in the + menu also clears it */
+  /* 칸을 채우는 입력 상자(2026-12-07 사용자 "조금 깨져 보인다"): 본문이 카드 남은 높이를 다 쓰고, 여러 줄 입력칸(textarea)이 늘어나 빈 곳을 채우며
+     단추 줄은 카드 바닥에 붙는다. 입력칸에 초점이 오면 아주 옅은 바탕만(테두리 상자 없음). 아주 좁으면(본문 232 미만) 줄이 접히되 마이크 · 보내기는 오른쪽에 남는다
+     a composer that fills its cell (2026-12-07, the user: "looks a bit broken"): the body takes the card's remaining height, a multi-line field
+     (textarea) grows into the empty space and the button row sits at the card's bottom. A focused field only gets a very light ground (no bordered
+     box). When very narrow (a body under 232) the row wraps, with the mic and send kept at the right */
+  .ask-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding:12px 13px 13px;container-type:inline-size;}
+  .ask-in{flex:1 1 auto;align-self:stretch;display:block;width:auto;min-width:0;min-height:44px;margin:0 -3px;padding:8px 6px;border:none;border-radius:8px;outline:none;background:transparent;resize:none;overflow-y:auto;font-size:13px;line-height:20px;color:var(--ink);transition:background-color .15s ease;}
+  .ask-in::placeholder{color:#8A8C93;}
+  .ask-in:focus{background:#F8F9FD;}
+  .ask-in::-webkit-scrollbar{width:6px;} .ask-in::-webkit-scrollbar-thumb{background:#D9DCE6;border-radius:4px;}
+  .ask-row{flex:none;display:flex;align-items:center;gap:6px;min-width:0;}
   .ask-row .sp{flex:1;}
-  .circle-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:#fff;display:flex;align-items:center;justify-content:center;color:var(--ink);flex-shrink:0;}
-  .circle-btn svg{width:24px;height:24px;}
-  .pill-btn{height:40px;min-width:68px;padding:8px 12px;border:1px solid var(--border);border-radius:9999px;background:#fff;display:flex;align-items:center;justify-content:center;gap:6px;font-size:16px;font-weight:600;color:var(--ink);white-space:nowrap;flex-shrink:0;}
-  .pill-btn .chev{display:flex;}
-  .pill-btn .chev svg{width:16px;height:16px;}
+  @container (max-width:231px){
+    .ask-row{flex-wrap:wrap;row-gap:8px;}
+    .ask-row .sp{display:none;}
+    .ask-row .mic-btn{margin-left:auto;}
+  }
+  .circle-btn{width:32px;height:32px;border-radius:50%;border:1px solid var(--border);background:#fff;display:flex;align-items:center;justify-content:center;color:var(--ink);flex-shrink:0;}
+  .circle-btn svg{width:18px;height:18px;}
+  .pill-btn{height:32px;padding:0 10px 0 13px;border:1px solid var(--border);border-radius:9999px;background:#fff;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;flex-shrink:0;}
+  .pill-btn .chev{display:flex;color:var(--muted-2);}
+  .pill-btn .chev svg{width:12px;height:12px;}
   .circle-btn:hover,.pill-btn:hover{background:#EDF1FA;border-color:#C3C7D2;}
-  .mic-btn{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink-3);flex-shrink:0;}
+  .mic-btn{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink-2);flex-shrink:0;}
   .mic-btn:hover{background:#EDF1FA;color:var(--ink);}
-  .mic-btn svg{width:20px;height:20px;}
-  .mini-send{width:40px;height:40px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .mic-btn svg{width:18px;height:18px;}
+  .mini-send{width:32px;height:32px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
   .mini-send:hover{background:var(--primary-hover);}
   .mini-send:active{background:var(--primary-active);}
-  .mini-send svg{width:20px;height:20px;}
-  .mini-chip{display:inline-flex;align-items:center;gap:6px;font-size:16px;line-height:24px;font-weight:600;color:var(--primary-mid);white-space:nowrap;flex-shrink:0;}
-  .mini-chip button{display:flex;padding:2px;border-radius:4px;color:var(--ink-3);}
-  .mini-chip button:hover{color:var(--ink);}
+  .mini-send svg{width:18px;height:18px;margin-left:2px;}
+  .mini-chip{display:inline-flex;align-items:center;gap:6px;height:32px;min-width:40px;padding:0 12px 0 9px;border:1px solid var(--border);border-radius:9999px;background:var(--primary-soft);font-size:13px;line-height:18px;font-weight:700;color:var(--primary);white-space:nowrap;flex-shrink:1;}
+  .mini-chip .mc-ic{display:flex;flex-shrink:0;}
+  .mini-chip .mc-ic svg{width:17px;height:17px;}
+  #miniChipTx{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+  .mini-chip button{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:0;height:18px;margin-left:-6px;border-radius:50%;color:var(--primary);opacity:0;overflow:hidden;transition:opacity .15s ease,width .15s ease,margin .15s ease;}
+  .mini-chip:is(:hover,:focus-within) button{width:18px;margin:0 -5px 0 -2px;opacity:1;}
+  .mini-chip button:hover{background:rgba(68,80,206,.12);}
   .mini-chip button svg{width:12px;height:12px;}
+  @media (hover:none){.mini-chip button{width:18px;margin:0 -5px 0 -2px;opacity:1;}}
 
   /* 플로팅 메뉴 (＋ 분야 / 검색 방식) = Dev PopUpDialog(모서리 12 · 안쪽 4 · 간격 2 · 항목 32 · 모서리 6 · 14 #3E424B · hover #F6F8FD, 그림자 0 8 16)
      floating menus (+ field / search scope) = Dev PopUpDialog (radius 12, 4 padding, 2 gaps; 32 items, radius 6, 14 #3E424B, hover #F6F8FD; a 0 8 16 shadow) */
@@ -390,97 +433,104 @@
   .pop-it.on .ck{visibility:visible;}
   .pop-div{height:1px;background:var(--border-2);margin:4px -4px;}
 
-  /* 바로가기 = Dev .quicklink-*(3열 · 간격 10 · 안쪽 16; 칸 = #F8F9FD · 1px #F0F2F7 · 모서리 14 · 안쪽 15/8 · 12/600 #4A4D57 · hover #E7EBF6;
-     아이콘 = Dev 단색 글리프 22 #7186FF). .act-btn 클래스는 쓰지 않는다(home-live.js Teams 제거 대상 회피)
-     shortcuts = Dev .quicklink-* (3 columns, 10 gaps, 16 padding; #F8F9FD tiles, 1px #F0F2F7, radius 14, 15/8 padding, 12/600 #4A4D57, hover #E7EBF6;
-     icons = the Dev 22 #7186FF glyphs). Deliberately NOT .act-btn (home-live.js removes .act-btn[data-ns=teams]) */
-  .sc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:16px;}
-  .sc-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:15px 8px;border:1px solid #F0F2F7;border-radius:14px;background:#F8F9FD;font-size:12px;font-weight:600;color:#4A4D57;text-align:center;word-break:keep-all;transition:background-color .2s ease;}
+  /* 바로가기(2026-12-07 참조 화면): 3열 · 간격 8 · 안쪽 13; 칸 = 옅은 회색 #F8F9FD · 1px #F0F2F7 · 모서리 10 · 높이 66 이상 · 10.5/600 #4A4D57 · hover #E7EBF6;
+     아이콘 = 단색 글리프 18 #7186FF. .act-btn 클래스는 쓰지 않는다(home-live.js Teams 제거 대상 회피)
+     shortcuts (2026-12-07 reference screen): 3 columns, 8 gaps, 13 padding; light grey #F8F9FD tiles, 1px #F0F2F7, radius 10, at least 66 high,
+     10.5/600 #4A4D57, hover #E7EBF6; icons = 18 #7186FF glyphs. Deliberately NOT .act-btn (home-live.js removes .act-btn[data-ns=teams]) */
+  .sc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:13px;}
+  .sc-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:66px;padding:10px 6px;border:1px solid #F0F2F7;border-radius:10px;background:#F8F9FD;font-size:10.5px;line-height:15px;font-weight:600;color:#4A4D57;text-align:center;word-break:keep-all;transition:background-color .2s ease;}
   .sc-tile:hover{background:var(--soft-3);}
   .sc-ic{display:flex;align-items:center;justify-content:center;color:var(--primary-mid);}
-  .sc-ic svg{width:22px;height:22px;}
+  .sc-ic svg{width:18px;height:18px;}
 
-  /* 컬렉션 = Dev .collection-*(줄 안쪽 8/6 · 모서리 8 · 12.5px · hover #F7F7FB, 아이콘 = Dev 컬렉션 원 30, 오른쪽 셰브런 13 #9698A3, 목록 최대 320).
+  /* 컬렉션(2026-12-07 참조 화면): 촘촘한 줄(높이 35 · 안쪽 5/9/5/8 · 모서리 8 · 12px #21242C · hover #F7F7FB), 아이콘 = 24 의 아주 옅은 #F2F6FF 원 +
+     꽉 찬 파란 폴더 #7186FF(참조 화면을 확대하면 옅은 원이 있다), 오른쪽 회색 셰브런 12 #9698A3, 목록 최대 320.
      누르면 그 컬렉션으로 간다(데모 동작 유지. Dev 의 펼침 → 최근 대화는 남은 구조 차이)
-     collections = Dev .collection-* (8/6 rows, radius 8, 12.5px, hover #F7F7FB; the Dev 30 collection circle; a 13 #9698A3 chevron; list max 320).
+     collections (2026-12-07 reference screen): dense rows (35 high, 5/9/5/8 padding, radius 8, 12px #21242C, hover #F7F7FB); the icon = a very light
+     24 #F2F6FF circle around a filled blue #7186FF folder (zooming into the reference shows that faint circle); a 12 grey #9698A3 chevron; list max 320.
      A click opens the collection (demo behaviour kept; Dev's expand-to-recent-chats is a remaining structural difference) */
-  .cl-list{display:flex;flex-direction:column;gap:2px;max-height:320px;overflow-y:auto;overflow-x:hidden;}
-  .cl-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 6px;border-radius:8px;font-size:12.5px;color:#111;text-align:left;}
+  .cl-list{display:flex;flex-direction:column;max-height:320px;overflow-y:auto;overflow-x:hidden;padding:5px 6px 8px;}
+  .cl-row{width:100%;min-height:35px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px 5px 8px;border-radius:8px;font-size:12px;line-height:18px;color:var(--ink);text-align:left;}
   .cl-row:hover{background:#F7F7FB;}
-  .cl-l{display:flex;align-items:center;gap:8px;min-width:0;}
-  .cl-l svg{width:30px;height:30px;}
+  .cl-l{display:flex;align-items:center;gap:7px;min-width:0;}
+  .cl-l svg{width:24px;height:24px;}
   .cl-row .t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .cl-row .chev{display:flex;color:#9698A3;flex-shrink:0;}
-  .cl-row .chev svg{width:13px;height:13px;}
+  .cl-row .chev svg{width:12px;height:12px;}
   .cl-empty{padding:24px 0;text-align:center;font-size:12px;color:#ABADB8;}
 
-  /* 조직도 = Dev .org*(검색 #EFF2FA · 모서리 8 · 안쪽 6/12 · 바깥 12/16 · 13px, 트리 최대 200 · 본부 13/600 #21242C · 파트 12 #5D616A 왼쪽 36 ·
-     선택 #EBEFFE + #4450CE · 인원 11/600 #4450CE, 선 #DCE0EB 12/16, 구성원 제목 14/700 + 수 13/600 #6174F5, 표 머리 #F6F8FD 11/500 #6C707A ·
-     칸 8/12 · 아바타 32 #E2E6F1). 영문 이름 · 파트장 배지는 데모 전용
-     org chart = Dev .org* (an #EFF2FA search, radius 8, 6/12 inside, 12/16 outside, 13px; a 200-max tree with 13/600 #21242C divisions and 12 #5D616A
-     parts at 36 left; #EBEFFE + #4450CE selection; 11/600 #4450CE counts; an #DCE0EB 12/16 rule; a 14/700 member title with a 13/600 #6174F5 count;
-     an #F6F8FD 11/500 #6C707A table head, 8/12 cells, 32 #E2E6F1 avatars). English names and the part-lead badge are demo only */
-  .op-sbox{display:flex;align-items:center;gap:8px;margin:12px 16px;padding:6px 12px;border-radius:8px;background:var(--table-head);color:var(--ink-3);}
-  .op-sbox svg{width:13px;height:13px;}
-  .op-search{flex:1;min-width:0;width:100%;border:none;outline:none;background:transparent;font-size:13px;color:var(--ink-2);}
-  .op-search::placeholder{color:#9EA4B3;}
-  .og-tree{display:flex;flex-direction:column;gap:2px;max-height:200px;overflow-y:auto;padding:0 12px 0 16px;}
+  /* 조직도(2026-12-07 참조 화면): 회색 검색칸(#EFF2FA · 높이 26 · 모서리 6 · 12px), 트리 최대 200 · 줄 27 · 본부 12/400 #21242C + 셰브런 11 ›(펼치면 ⌄) ·
+     파트 11.5 #5D616A 왼쪽 32 · 선택 #EBEFFE + #4450CE · 오른쪽 인원 10.5 파랑 #4450CE, 선 #DCE0EB, 구성원 제목 13/700 + 수 13/400 #6174F5,
+     표 머리 = 옅은 회색 #F6F8FD 줄(30 · 11/400 #6C707A), 줄 39 · 아바타 25 원(사진이 없어 이니셜, #E7EBF6) · 이름 11.5/700 · 부서 · 직위 회색.
+     영문 이름 · 파트장 배지는 데모 전용. 처음에 고른 파트 · 펼친 본부는 그대로(동작)
+     org chart (2026-12-07 reference screen): a grey search field (#EFF2FA, 26 high, radius 6, 12px); a 200-max tree of 27 rows with 12/400 #21242C
+     divisions behind an 11 › chevron (⌄ when open), 11.5 #5D616A parts at 32 left, #EBEFFE + #4450CE selection and 10.5 blue #4450CE counts at the
+     right; an #DCE0EB rule; a 13/700 member title with a 13/400 #6174F5 count; the table head as a light grey #F6F8FD band (30, 11/400 #6C707A);
+     39 rows with 25 avatar circles (initials, as there are no photos, on #E7EBF6), 11.5/700 names and grey department and title.
+     English names and the part-lead badge are demo only. The part picked at first and the open divisions stay as they were (behaviour) */
+  .op-sbox{display:flex;align-items:center;gap:7px;height:26px;margin:10px 13px 8px;padding:0 10px;border-radius:6px;background:var(--table-head);color:var(--ink-2);}
+  .op-sbox svg{width:12px;height:12px;}
+  .op-search{flex:1;min-width:0;width:100%;border:none;outline:none;background:transparent;font-size:12px;color:var(--ink-2);}
+  .op-search::placeholder{color:#9EA7B5;}
+  .og-tree{display:flex;flex-direction:column;max-height:200px;overflow-y:auto;padding:0 10px 0 13px;}
   .og-tree::-webkit-scrollbar,.og-scroll::-webkit-scrollbar{width:6px;} .og-tree::-webkit-scrollbar-thumb,.og-scroll::-webkit-scrollbar-thumb{background:#E2E6F1;border-radius:9999px;}
-  .ot-grp,.ot-kids{display:flex;flex-direction:column;gap:2px;}
-  .ot-row{display:flex;align-items:center;gap:6px;min-height:32px;border-radius:6px;cursor:pointer;}
-  .ot-row.h{padding:0 8px 0 0;font-size:13px;font-weight:600;color:var(--ink);}
-  .ot-row.p{justify-content:space-between;padding:0 12px 0 36px;font-size:12px;color:var(--ink-3);transition:background-color .15s ease;}
+  .ot-grp,.ot-kids{display:flex;flex-direction:column;}
+  .ot-row{display:flex;align-items:center;gap:6px;min-height:27px;border-radius:6px;cursor:pointer;}
+  .ot-row.h{padding:0 6px 0 0;font-size:12px;font-weight:400;color:var(--ink);}
+  .ot-row.p{justify-content:space-between;padding:0 6px 0 32px;font-size:11.5px;color:var(--ink-3);transition:background-color .15s ease;}
   .ot-row.p:hover{background:#F4F6FB;}
   .ot-row.sel{background:#EBEFFE;color:var(--primary);font-weight:600;}
-  .ot-caret{display:flex;transition:transform .12s;}
-  .ot-caret svg{width:13px;height:13px;}
+  .ot-caret{display:flex;align-items:center;justify-content:center;width:13px;color:#61646A;transition:transform .12s;}
+  .ot-caret svg{width:11px;height:11px;}
   .ot-grp.closed .ot-caret{transform:rotate(-90deg);}
   .ot-grp.closed .ot-kids{display:none;}
-  .ot-cnt{margin-left:auto;padding:0 2px;font-size:11px;font-weight:600;color:var(--primary);flex-shrink:0;}
+  .ot-cnt{margin-left:auto;padding:0 2px;font-size:10.5px;font-weight:400;color:var(--primary);flex-shrink:0;font-variant-numeric:tabular-nums;}
   .op-empty{padding:16px 8px;font-size:12px;color:var(--muted);text-align:center;display:none;}
-  .og-div{height:1px;margin:12px 16px;background:var(--border-2);}
-  .og-tt{display:flex;align-items:center;gap:6px;padding:0 16px;margin-bottom:12px;}
-  .og-tt .t{font-size:14px;font-weight:700;color:var(--ink);}
-  .og-tt .c{font-size:13px;font-weight:600;color:#6174F5;font-variant-numeric:tabular-nums;}
+  .og-div{height:1px;margin:10px 13px 13px;background:var(--border-2);}
+  .og-tt{display:flex;align-items:baseline;gap:6px;padding:0 13px;margin-bottom:10px;}
+  .og-tt .t{font-size:13px;font-weight:700;color:var(--ink);}
+  .og-tt .c{font-size:13px;font-weight:400;color:#6174F5;font-variant-numeric:tabular-nums;}
   .og-scroll{max-height:200px;overflow:auto;width:100%;}
-  .og-tbl{width:100%;min-width:320px;border-collapse:collapse;font-size:12px;}
-  .og-tbl th{position:sticky;top:0;z-index:1;padding:8px 12px;background:var(--sidebar-bg);border-bottom:1px solid var(--border-2);text-align:left;font-size:11px;font-weight:500;color:var(--muted);}
-  .og-tbl td{padding:8px 12px;border-bottom:1px solid var(--border-2);color:var(--ink-3);vertical-align:middle;}
-  .og-nm{display:flex;align-items:center;gap:10px;}
-  .op-av{width:32px;height:32px;border-radius:50%;background:#E2E6F1;color:var(--ink-3);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
-  .og-nm b{font-size:12px;font-weight:600;color:var(--ink);}
-  .og-en{font-size:11px;color:var(--muted-2);}
-  .op-lead{display:inline-flex;align-items:center;height:16px;padding:0 6px;margin-left:6px;border-radius:9999px;background:var(--primary-soft);color:var(--primary);font-size:10px;font-weight:700;vertical-align:1px;}
+  .og-tbl{width:100%;min-width:320px;border-collapse:collapse;font-size:11.5px;}
+  .og-tbl th{position:sticky;top:0;z-index:1;height:30px;padding:0 10px;background:var(--sidebar-bg);border-bottom:1px solid var(--border-2);text-align:left;font-size:11px;font-weight:400;color:var(--muted);}
+  .og-tbl td{height:39px;padding:0 10px;border-bottom:1px solid var(--border-2);color:var(--ink-3);vertical-align:middle;}
+  .og-nm{display:flex;align-items:center;gap:8px;}
+  .op-av{width:25px;height:25px;border-radius:50%;background:#E7EBF6;color:var(--ink-3);font-size:10.5px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .og-nm b{font-size:11.5px;font-weight:700;color:var(--ink);}
+  .og-en{font-size:10.5px;color:var(--muted-2);}
+  .op-lead{display:inline-flex;align-items:center;height:15px;padding:0 5px;margin-left:5px;border-radius:9999px;background:var(--primary-soft);color:var(--primary);font-size:9.5px;font-weight:700;vertical-align:1px;}
 
   /* 목록 행(.gb-item): 그룹웨어 게시판 위젯(2026-09-18)이 쓰던 행 모양으로, 지금은 전자결재 위젯의 '결재할 문서' 행이 쓴다(게시판 · 근태관리 위젯은
-     2026-12-04 사용자 지시로 없앴다). 모양 = Dev .list-plain: 줄 6/4 · 12.5px #33343E · 날짜 11px #ABADB8 · hover #F8F9FD + #5363D7
+     2026-12-04 사용자 지시로 없앴다). 모양(2026-12-07 참조 화면 말투) = 줄 31 · 12px #3E424B · 기안자 · 날짜 11px #9FA3AD · hover #F8F9FD + #4450CE
      List rows (.gb-item): the row look of the groupware board widget (2026-09-18), now used by the e-Approval widget's documents to approve
-     (the board and attendance widgets went on 2026-12-04, user request). Look = Dev .list-plain: 6/4 rows, 12.5px #33343E, 11px #ABADB8
-     dates, hover #F8F9FD + #5363D7 */
-  .gb-item{width:100%;display:flex;align-items:center;gap:10px;padding:6px 4px;border-radius:6px;text-align:left;transition:background-color .15s ease;}
+     (the board and attendance widgets went on 2026-12-04, user request). Look (2026-12-07, the reference screen's language) = 31-high rows,
+     12px #3E424B, 11px #9FA3AD drafter and date, hover #F8F9FD + #4450CE */
+  .gb-item{width:100%;display:flex;align-items:center;gap:8px;min-height:31px;padding:0 5px;border-radius:6px;text-align:left;transition:background-color .15s ease;}
   .gb-item:hover{background:#F8F9FD;}
-  .gb-item .t{flex:1;min-width:0;font-size:12.5px;line-height:1.4;color:#33343E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .gb-item:hover .t{color:#5363D7;}
-  .gb-item .a{flex-shrink:0;width:48px;font-size:11px;color:#8A8C99;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .gb-item .d{flex-shrink:0;font-size:11px;color:#ABADB8;font-variant-numeric:tabular-nums;}
+  .gb-item .t{flex:1;min-width:0;font-size:12px;line-height:1.4;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .gb-item:hover .t{color:var(--primary);}
+  .gb-item .a{flex-shrink:0;width:48px;font-size:11px;color:var(--muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .gb-item .d{flex-shrink:0;font-size:11px;color:var(--muted-2);font-variant-numeric:tabular-nums;}
 
-  /* 전자결재 위젯(2026-12-01 사용자 지시, 기본 위젯): 건수 4칸(옛 근태 칸과 같은 #F8F9FA 칸) + '결재할 문서' 5건(.gb-item 행 모양) +
-     [전자결재 전체 보기]. 데이터는 데모 시드 EA_SEED(API 없음). 전자결재 탭은 2026-12-04 에 없앴고 이 위젯은 그대로다.
-     e-Approval widget (2026-12-01 user request, a built-in): four counts (#F8F9FA, as the former attendance tiles) and five documents to approve
-     (the .gb-item rows) plus [Open e-Approval]; the data is the demo seed EA_SEED (no API). The e-Approval tab went on 2026-12-04; this
-     widget stays as it was. */
-  .eap-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:12px 14px 4px;}
-  .eap-k{background:#F8F9FA;border-radius:8px;padding:8px 10px;min-width:0;text-align:left;transition:background-color .15s ease;}
-  .eap-k:hover{background:#F0F2F7;}
-  .eap-k .lb{display:block;font-size:11.5px;color:#6B6D79;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .eap-k .v{display:block;margin-top:2px;font-size:18px;font-weight:700;color:#33343E;font-variant-numeric:tabular-nums;}
+  /* 전자결재 위젯(2026-12-01 사용자 지시, 기본 위젯): 건수 4칸 + '결재할 문서' 5건(.gb-item 행 모양) + [전자결재 전체 보기]. 데이터는 데모 시드 EA_SEED(API 없음).
+     전자결재 탭은 2026-12-04 에 없앴고 이 위젯은 그대로다. 2026-12-07 참조 화면의 카드 말투로 맞춤(참조 화면에는 없는 위젯): 건수 칸 = 토큰 줄과 같은
+     옅은 회색 #F6F8FD · 모서리 8 · 라벨 11 #6C707A · 수 16/700, 소제목 = 조직도 구성원 제목처럼 13/700 + 수 #6174F5, 문서 줄 31 · 12px
+     e-Approval widget (2026-12-01 user request, a built-in): four counts and five documents to approve (the .gb-item rows) plus [Open e-Approval]; the
+     data is the demo seed EA_SEED (no API). The e-Approval tab went on 2026-12-04; this widget stays. On 2026-12-07 it took the reference screen's card
+     language (the reference has no such widget): count tiles in the token rows' light grey #F6F8FD, radius 8, 11 #6C707A labels and 16/700 numbers; the
+     subtitle like the org chart's member title, 13/700 with a #6174F5 count; 31-high 12px document rows */
+  .eap-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:13px 13px 2px;}
+  .eap-k{background:var(--sidebar-bg);border-radius:8px;padding:8px 10px 9px;min-width:0;text-align:left;transition:background-color .15s ease;}
+  .eap-k:hover{background:#EEF1F9;}
+  .eap-k .lb{display:block;font-size:11px;line-height:15px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .eap-k .v{display:block;margin-top:2px;font-size:16px;line-height:22px;font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums;}
   .eap-k.pending .v{color:var(--primary);}
-  .eap-sub{display:flex;align-items:center;gap:6px;padding:10px 14px 0;font-size:12px;font-weight:600;color:#6B6D79;}
-  .eap-sub b{font-weight:700;color:var(--primary);font-variant-numeric:tabular-nums;}
-  #eapList{display:flex;flex-direction:column;gap:4px;padding:6px 14px 12px;min-height:0;overflow:hidden;}
-  #eapList .gb-item .dot{width:6px;height:6px;border-radius:50%;background:#6174F5;flex-shrink:0;}
+  .eap-sub{display:flex;align-items:baseline;gap:6px;padding:14px 13px 4px;font-size:13px;font-weight:700;color:var(--ink);}
+  .eap-sub b{font-weight:400;color:#6174F5;font-variant-numeric:tabular-nums;}
+  #eapList{display:flex;flex-direction:column;padding:2px 8px 10px;min-height:0;overflow:hidden;}
+  #eapList .gb-item .dot{width:5px;height:5px;border-radius:50%;background:#6174F5;flex-shrink:0;}
   #eapList .gb-item .a{width:44px;}
-  .eap-none{padding:16px 4px;font-size:12.5px;color:#8A8C99;}
+  .eap-none{padding:16px 5px;font-size:12px;color:var(--muted);}
 
   .toast{position:fixed;left:50%;transform:translateX(-50%);top:24px;min-width:292px;background:#fff;color:var(--ink);font-size:14px;line-height:20px;font-weight:600;
     border-radius:8px;padding:12px;box-shadow:var(--shadow-pop);opacity:0;pointer-events:none;transition:opacity .18s;z-index:200;}
@@ -568,22 +618,24 @@
           <div class="col" data-col="l">
             <!-- 오늘의 날씨 / today's weather -->
             <div class="wg" data-wg="wx">
-              <div class="wg-head">오늘의 날씨<span class="sp"></span><span class="wg-sub" id="wxSrc">불러오는 중…</span></div>
+              <div class="wg-head">오늘의 날씨<span class="sp"></span><span class="wg-sub hd-hov" id="wxSrc">불러오는 중…</span></div>
               <div class="wx-body">
                 <div class="wx-info">
                   <span class="wx-loc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>서울</span>
                   <div class="wx-temp" id="wxTemp">--°</div>
                   <div class="wx-hilo"><span>최고</span> <b id="wxHi">--°</b><span class="sep"> / </span><span>최저</span> <b id="wxLo">--°</b></div><!-- 데모 전용 · 라벨을 단독 텍스트 노드로 분리(EN 사전 exact 매치) / demo only; labels split into standalone nodes for the EN dictionary -->
                 </div>
-                <div class="wx-icol"><span class="wx-emoji" id="wxEmoji">⛅</span><span class="wx-desc" id="wxDesc">잠시만요…</span></div>
+                <div class="wx-icol"><span class="wx-ic" id="wxEmoji" aria-hidden="true"></span><span class="wx-desc" id="wxDesc">잠시만요…</span></div><!-- 그림 = WX_SVG 의 평면 SVG(이모지 없음) / the picture = a flat SVG from WX_SVG (no emoji) -->
               </div>
             </div>
 
             <!-- 일정 / schedule -->
             <div class="wg" data-wg="cal">
+              <!-- 머리줄 차례(2026-12-07): 마우스를 올릴 때만 보이는 › (.hd-hov) 다음에 늘 보이는 알약(.hd-keep)을 오른쪽 끝에, ✧ 는 home_dash.js 가 알약 앞에 넣는다
+                   head order (2026-12-07): the hover-only › (.hd-hov), then the always-visible pill (.hd-keep) at the right end; home_dash.js puts the ✧ before the pill -->
               <div class="wg-head">일정<span class="sp"></span>
-                <span class="hd-pill">전체 일정<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
-                <button class="hd-btn" id="calOpen" title="Outlook 일정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+                <button class="hd-btn hd-hov" id="calOpen" title="Outlook 일정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+                <span class="hd-pill hd-keep">전체 일정<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
               </div>
               <div class="cal-nav">
                 <span class="cal-nb l"><button data-cal="py" title="이전 해"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg></button><button data-cal="pm" title="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button></span>
@@ -600,13 +652,12 @@
             <div class="wg" data-wg="tok">
               <div class="wg-head">토큰 사용량</div>
               <div class="tok-body">
+                <!-- 막대는 2026-12-07 참조 화면에 맞춰 뺐다(값 · 한도 · 각주는 그대로) / the bars went on 2026-12-07 to match the reference (values, limits and the footnote stay) -->
                 <div class="cr-row">
                   <div class="cr-top"><span>내 토큰 사용량</span><span class="cr-v">12,400<span class="cr-sub">/30,000</span></span></div>
-                  <div class="cr-bar"><div class="cr-fill" style="width:41%"></div></div>
                 </div>
                 <div class="cr-row">
                   <div class="cr-top"><span>팀 토큰 사용량</span><span class="cr-v">84,200<span class="cr-sub">/200,000</span></span></div>
-                  <div class="cr-bar"><div class="cr-fill" style="width:42%"></div></div>
                 </div>
                 <div class="cr-note">한도는 관리 센터 › 토큰 설정 기준 · 예시 데이터</div>
               </div>
@@ -618,19 +669,21 @@
             <!-- AI 질문 — 미니 컴포저(기존 id·동작 유지) / Ask AI — mini composer (ids & behavior preserved) -->
             <div class="wg" data-wg="ask">
               <div class="wg-head">AI 질문</div>
+              <!-- 2026-12-07 참조 화면: 입력칸이 카드 본문에 바로(여러 줄, 남은 높이를 채운다), 바닥에 한 줄 = [+] [사내 ▾] [분야 칩] … [마이크] [보내기].
+                   분야 칩(#miniChip)은 입력칸 앞에서 이 줄로 옮겼고, 칩 끝의 ✕(#miniChipX)는 칩에 올리거나 초점이 들어오면 펼쳐진다. id · 처리기는 그대로
+                   (#miniInput 은 input 에서 textarea 로: Enter = 보내기, Shift+Enter = 새 줄, 한글 조합 중에는 보내지 않는다)
+                   2026-12-07 reference screen: the field right in the card body (multi-line, filling the height left) over one bottom row = [+] [Internal ▾]
+                   [field chip] … [mic] [send]. The field chip (#miniChip) moved from before the input into this row; its ✕ (#miniChipX) unfolds on hover or
+                   focus. Ids and handlers unchanged (#miniInput went from input to textarea: Enter sends, Shift+Enter adds a line, no send while composing) -->
               <div class="ask-body">
-                <div class="ask-box">
-                  <div class="ask-top">
-                    <span class="mini-chip" id="miniChip" style="display:none"><span id="miniChipTx"></span><button id="miniChipX"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></span>
-                    <input id="miniInput" type="text" placeholder="무엇을 도와드릴까요?">
-                  </div>
-                  <div class="ask-row">
-                    <button class="circle-btn" id="plusBtn" title="분야 선택·첨부"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
-                    <button class="pill-btn" id="scopeBtn2"><span id="scopeTx">사내</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button>
-                    <span class="sp"></span>
-                    <button class="mic-btn" id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/></svg></button>
-                    <button class="mini-send" id="miniSend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg></button>
-                  </div>
+                <textarea class="ask-in" id="miniInput" rows="2" placeholder="어떤 업무를 도와드릴까요?"></textarea>
+                <div class="ask-row">
+                  <button class="circle-btn" id="plusBtn" title="분야 선택·첨부"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+                  <button class="pill-btn" id="scopeBtn2"><span id="scopeTx">사내</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button>
+                  <span class="mini-chip" id="miniChip" style="display:none"><span class="mc-ic" id="miniChipIc" aria-hidden="true"></span><span id="miniChipTx"></span><button id="miniChipX" title="분야 해제"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></span>
+                  <span class="sp"></span>
+                  <button class="mic-btn" id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/></svg></button>
+                  <button class="mini-send" id="miniSend"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 20.85 12.92a1 1 0 0 0 0-1.84L3.4 3.6a.99.99 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/></svg></button>
                 </div>
               </div>
             </div>
@@ -649,7 +702,7 @@
 
             <!-- 컬렉션 / collections -->
             <div class="wg" data-wg="coll">
-              <div class="wg-head">컬렉션<span class="sp"></span><button class="hd-link" id="collNewBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>새 컬렉션 추가</button></div>
+              <div class="wg-head">컬렉션<span class="sp"></span><button class="hd-link hd-keep" id="collNewBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>새 컬렉션 추가</button></div>
               <div class="cl-list" id="collList"><div class="cl-empty">불러오는 중…</div></div>
             </div>
             <!-- 근태관리 위젯은 2026-12-04 사용자 지시로 없앴다 / the attendance widget went on 2026-12-04 (user request) -->
@@ -674,7 +727,7 @@
             <!-- 전자결재 — 건수 4칸 + 결재할 문서 5건(2026-12-01, 데모 시드 EA_SEED · API 없음) -->
             <!-- e-Approval — four counts and five documents to approve (2026-12-01, the demo seed EA_SEED, no API) -->
             <div class="wg" data-wg="eap">
-              <div class="wg-head">전자결재<span class="sp"></span><button class="hd-btn" id="eapOpen" title="전자결재 전체 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></div>
+              <div class="wg-head">전자결재<span class="sp"></span><button class="hd-btn hd-hov" id="eapOpen" title="전자결재 전체 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></div>
               <div class="eap-kpis" id="eapKpis"></div>
               <div class="eap-sub"><span>결재할 문서</span><b id="eapCnt"></b></div>
               <div id="eapList"></div>
@@ -902,16 +955,39 @@
 
   /* ── 날씨: Open-Meteo 무료 API 실연동 + 실패 시 예시 폴백 ── */
   /* ── Weather: Open-Meteo free API, sample fallback on failure ── */
-  var WMO={0:['맑음','☀️'],1:['대체로 맑음','🌤️'],2:['구름 조금','⛅'],3:['흐림','☁️'],45:['안개','🌫️'],48:['안개','🌫️'],
-    51:['이슬비','🌦️'],53:['이슬비','🌦️'],55:['이슬비','🌧️'],61:['비','🌧️'],63:['비','🌧️'],65:['강한 비','🌧️'],
-    71:['눈','🌨️'],73:['눈','🌨️'],75:['폭설','❄️'],80:['소나기','🌦️'],81:['소나기','🌧️'],82:['강한 소나기','⛈️'],
-    95:['뇌우','⛈️'],96:['뇌우','⛈️'],99:['뇌우','⛈️']};
+  /* 날씨 그림(2026-12-07 참조 화면): OS 이모지(3D 그림) 대신 평면 SVG, 참조의 옅은 파랑 #82B7FF 우산처럼 단색 면, 해 · 번개만 옅은 주황 #FFC24A.
+     맑음 · 구름 조금 · 흐림 · 안개 · 비(이슬비 포함 = 우산) · 눈 · 뇌우 일곱 가지. WMO 코드 → [설명, 그림 키]
+     weather pictures (2026-12-07 reference screen): flat SVG instead of OS emoji (3D pictures), single-tone fills like the reference's light blue #82B7FF
+     umbrella, with only the sun and the bolt in a soft amber #FFC24A. Seven states: clear, partly cloudy, cloudy, fog, rain (drizzle too = umbrella),
+     snow and thunder. WMO code → [description, picture key] */
+  var WX_CLOUD=function(c, fill, halo){   // 평평한 바닥의 구름(원 셋 + 바닥 사각형), halo = 뒤에 흰 테두리 / a flat-bottomed cloud (three circles and a base), halo = a white rim behind it
+    var s='<circle cx="'+c[0]+'" cy="'+c[1]+'" r="'+c[2]+'"/><circle cx="'+c[3]+'" cy="'+c[4]+'" r="'+c[5]+'"/><circle cx="'+c[6]+'" cy="'+c[7]+'" r="'+c[8]+'"/><rect x="'+c[0]+'" y="'+c[1]+'" width="'+(c[6]-c[0])+'" height="'+c[2]+'"/>';
+    return (halo?'<g fill="#fff" stroke="#fff" stroke-width="5">'+s+'</g>':'')+'<g fill="'+fill+'">'+s+'</g>';
+  };
+  var WX_ARM='<path d="M32 9v46M26 12.5l6 5 6-5M26 51.5l6-5 6 5"/>';
+  var WX_SVG={
+    sun:'<circle cx="32" cy="32" r="12" fill="#FFC24A"/><path d="M32 7v7M32 50v7M7 32h7M50 32h7M14.3 14.3l5 5M44.7 44.7l5 5M14.3 49.7l5-5M44.7 19.3l5-5" stroke="#FFC24A" stroke-width="4" stroke-linecap="round"/>',
+    partly:'<circle cx="24" cy="24" r="9" fill="#FFC24A"/><path d="M24 7v4M7 24h4M37 24h4M12 12l2.8 2.8M36 12l-2.8 2.8M12 36l2.8-2.8" stroke="#FFC24A" stroke-width="3.5" stroke-linecap="round"/>'+WX_CLOUD([27,43,9,39,36,12,50,44,8],'#A9CBFF',1),
+    cloud:'<g transform="translate(-3 2)">'+WX_CLOUD([35,26,8,45,21,10,54,27,7],'#D3E5FF')+WX_CLOUD([19,40,9,31,33,12,43,41,8],'#A9CBFF',1)+'</g>',
+    fog:WX_CLOUD([21,30,9,33,23,12,45,31,8],'#A9CBFF')+'<path d="M12 47h40M18 55h28" stroke="#82B7FF" stroke-width="4" stroke-linecap="round"/>',
+    rain:'<path d="M32 9C19.3 9 8.9 18.6 7 31c2.4-1.9 5.1-2.9 8.2-2.9s5.8 1 8.3 2.9c2.4-1.9 5.2-2.9 8.5-2.9s6.1 1 8.5 2.9c2.4-1.9 5.2-2.9 8.3-2.9s5.8 1 8.2 2.9C55.1 18.6 44.7 9 32 9z" fill="#82B7FF"/>'
+      +'<path d="M32 6v4" stroke="#82B7FF" stroke-width="3" stroke-linecap="round"/><path d="M32 30v20a5 5 0 0 1-10 0" fill="none" stroke="#82B7FF" stroke-width="3.4" stroke-linecap="round"/>',
+    snow:'<g fill="none" stroke="#82B7FF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">'+WX_ARM+'<g transform="rotate(60 32 32)">'+WX_ARM+'</g><g transform="rotate(-60 32 32)">'+WX_ARM+'</g></g>',
+    storm:'<path d="M36 30 23.5 48.5H32L28 61l15.5-20.5H35l4-10.5z" fill="#FFC24A"/>'+WX_CLOUD([21,28,9,33,21,12,45,29,8],'#A9CBFF')
+  };
+  var WMO={0:['맑음','sun'],1:['대체로 맑음','partly'],2:['구름 조금','partly'],3:['흐림','cloud'],45:['안개','fog'],48:['안개','fog'],
+    51:['이슬비','rain'],53:['이슬비','rain'],55:['이슬비','rain'],61:['비','rain'],63:['비','rain'],65:['강한 비','rain'],
+    71:['눈','snow'],73:['눈','snow'],75:['폭설','snow'],80:['소나기','rain'],81:['소나기','rain'],82:['강한 소나기','rain'],
+    95:['뇌우','storm'],96:['뇌우','storm'],99:['뇌우','storm']};
   var WX_NOW=null;
   function wxSet(t, code, hi, lo, rain, hum, src){
-    var w=WMO[code]||['흐림','☁️'];
+    var w=WMO[code]||['흐림','cloud'];
     WX_NOW={위치:'서울', 현재기온:Math.round(t)+'°C', 날씨:w[0], 최고:Math.round(hi)+'°C', 최저:Math.round(lo)+'°C', 강수확률:rain+'%', 습도:hum+'%'};
     WX_NOW.출처=src;
-    setTx('wxEmoji', w[1]);
+    var ic=document.getElementById('wxEmoji');
+    if(ic) ic.innerHTML='<svg viewBox="0 0 64 64" aria-hidden="true">'+(WX_SVG[w[1]]||WX_SVG.cloud)+'</svg>';
+    // 실시간 출처는 마우스를 올릴 때만, 예시(오프라인) 표시는 늘 보인다 / the live source shows on hover only; the sample (offline) label always shows
+    var srcEl=document.getElementById('wxSrc'); if(srcEl) srcEl.classList.toggle('hd-hov', String(src).indexOf('Open-Meteo')===0);
     setTx('wxTemp', Math.round(t)+'°');
     setTx('wxDesc', w[0]);
     setTx('wxHi', Math.round(hi)+'°');
@@ -936,11 +1012,7 @@
   var MON_EN=['January','February','March','April','May','June','July','August','September','October','November','December'];
   function dkey(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
   function monthLabel(y,m){ return isEn()? MON_EN[m]+' '+y : y+'년 '+(m+1)+'월'; }
-  function dateLabel(d){
-    var wd=(isEn()?WD_EN:WD_KO)[d.getDay()];
-    return isEn()? MON_EN[d.getMonth()].slice(0,3)+' '+d.getDate()+', '+d.getFullYear()+' ('+wd+')'
-                 : d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일 ('+wd+')';
-  }
+  // 고른 날의 표기는 2026-12-07 참조 화면처럼 언어와 상관없이 2026-12-07 꼴(dkey) / the picked day reads 2026-12-07 in both languages, as in the reference (dkey)
 
   /* ── 일정: 월 달력 + 선택일 목록. 오늘 일정은 종전 날씨 카드의 캘린더 브리핑 시드 재사용 ── */
   /* ── Schedule: month calendar + selected-day list. Today's events reuse the old weather-card briefing seed ── */
@@ -964,7 +1036,7 @@
       h+='<button class="'+cls+'" data-day="'+k+'"><span class="n">'+d+'</span>'+(EVENTS[k]?'<span class="dot"></span>':'')+'</button>';
     }
     calGrid.innerHTML=h;
-    setTx('calSelT', dateLabel(calSel));
+    setTx('calSelT', dkey(calSel));
     var ev=EVENTS[dkey(calSel)]||[];
     calList.innerHTML=ev.length
       ? ev.map(function(e){ return '<div class="ev-row"><span class="ev-t">'+esc(e.t)+'</span><span class="ev-bar"></span><div class="ev-c"><div class="ev-n">'+esc(e.n)+'</div><div class="ev-p"'+(e.teams?' data-teams="1"':'')+'>'+esc(e.p)+'</div></div></div>'; }).join('')
@@ -1033,25 +1105,40 @@
     }).join('');
     openPop(this, h);
   });
+  /* 분야 칩(2026-12-07 참조 화면): 옅은 파랑 알약 안의 그림 + 이름. 그룹웨어는 참조처럼 꽉 찬 격자 + 반짝임, 다른 분야는 + 메뉴와 같은 그림
+     the field chip (2026-12-07 reference screen): a glyph and the name in a tinted blue pill; groupware gets the reference's filled grid with a sparkle,
+     other fields the same glyph as in the + menu */
+  var CHIP_IC={'그룹웨어':'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/><path d="M17 2.2c.35 2.3 1.5 3.45 3.8 3.8-2.3.35-3.45 1.5-3.8 3.8-.35-2.3-1.5-3.45-3.8-3.8 2.3-.35 3.45-1.5 3.8-3.8z"/></svg>'};
+  function showChip(){
+    var chip=document.getElementById('miniChip');
+    if(!miniField){ chip.style.display='none'; return; }
+    document.getElementById('miniChipTx').textContent=miniField;
+    var ic=document.getElementById('miniChipIc'); if(ic) ic.innerHTML=CHIP_IC[miniField]||FIELD_IC[miniField]||'';
+    chip.style.display='inline-flex';
+  }
   pop.addEventListener('click', function(e){
     var b=e.target.closest('.pop-it'); if(!b) return;
     if(b.dataset.field){
       miniField = (miniField===b.dataset.field)? null : b.dataset.field;
-      var chip=document.getElementById('miniChip');
-      if(miniField){ document.getElementById('miniChipTx').textContent=miniField; chip.style.display='inline-flex'; }
-      else chip.style.display='none';
+      showChip();
     }
     else if(b.dataset.scope){ scope=b.dataset.scope; document.getElementById('scopeTx').textContent=scope; }
     else if(b.dataset.file){ toast('파일 첨부는 예시입니다 — 실서비스에서 연결됩니다'); }
     closePop();
   });
-  document.getElementById('miniChipX').addEventListener('click', function(){ miniField=null; document.getElementById('miniChip').style.display='none'; });
-  if(miniField){ document.getElementById('miniChipTx').textContent=miniField; document.getElementById('miniChip').style.display='inline-flex'; }   // 기본 분야 칩 표시 / show the default domain chip
+  document.getElementById('miniChipX').addEventListener('click', function(){ miniField=null; showChip(); });
+  showChip();   // 기본 분야 칩 표시 / show the default domain chip
   document.getElementById('micBtn').addEventListener('click', function(){ toast('음성 입력은 예시입니다'); });
 
   var mi=document.getElementById('miniInput');
   function goSend(){ var v=mi.value.trim(); if(!v) return; mi.value=''; goWorkspace(v); }
-  mi.addEventListener('keydown', function(e){ if(e.key==='Enter') goSend(); });
+  // 여러 줄 입력칸(2026-12-07): Enter = 보내기, Shift+Enter = 새 줄, 한글 조합 중의 Enter(isComposing · 229)는 보내지 않는다(조합을 끝내는 키라 글자가 겹친다)
+  // multi-line field (2026-12-07): Enter sends, Shift+Enter adds a line, and an Enter while composing (isComposing, 229) never sends (it only ends the Korean composition)
+  mi.addEventListener('keydown', function(e){
+    if(e.key!=='Enter' || e.shiftKey) return;
+    if(e.isComposing || e.keyCode===229) return;
+    e.preventDefault(); goSend();
+  });
   document.getElementById('miniSend').addEventListener('click', goSend);
 
   /* ── 바로가기(2026-09-15 사용자 지시): 모든 타일이 해당 앱(Outlook 메일·일정, SharePoint, Teams, To Do)을 새 탭으로 연다 — @토큰 삽입 폐지 ── */

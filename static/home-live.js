@@ -82,6 +82,9 @@
     '토큰 사용 현황': 'Token usage',
     '내가 사용한 토큰': 'Tokens I used', '팀이 사용한 토큰': 'Team tokens used',
     'AI 질문': 'Ask AI', '무엇을 도와드릴까요?': 'How can I help?',
+    /* 2026-12-07 AI 질문 위젯을 참조 화면에 맞춤: 새 안내 문구(앱 본체 사전 static/adapter.js 와 같은 EN) · 분야 칩 ✕ 이름. EN 값은 겹치지 않는다(역사전)
+       2026-12-07 Ask AI widget matched to the reference: the new placeholder (same EN as the app's dictionary in static/adapter.js) and the field chip ✕ name; EN values stay unique (reverse map) */
+    '어떤 업무를 도와드릴까요?': 'How can I help you?', '분야 해제': 'Clear field',
     '바로가기': 'Shortcuts',
     '새 컬렉션 추가': 'New collection', '＋ 새 컬렉션 추가': '＋ New collection',
     '이름, 부서 검색': 'Search name, department',

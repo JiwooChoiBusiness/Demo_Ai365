@@ -495,8 +495,10 @@
        a made widget's head: the name (ellipsis) and [Edit with the Widget Agent]; the widget being edited gets a blue ring, a widget not made yet a dashed spot */
     '.hd-cw > .wg-head .hd-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;}',
     '.hd-cw > .wg-head .hd-wa{flex-shrink:0;margin-right:-6px;}',
-    /* 기본 위젯의 묻기 아이콘(2026-12-01, 15절): 머리 오른쪽 끝, 배치 편집 중에는 숨김 / the built-ins' ask icon: at the head's right end, hidden while editing */
-    '#dash > .wg:not(.hd-cw) > .wg-head .hd-wa-q{flex-shrink:0;margin-left:auto;margin-right:-6px;}',
+    /* 기본 위젯의 묻기 아이콘(2026-12-01, 15절): 머리 오른쪽 끝(늘 보이는 단추가 있으면 그 앞), 배치 편집 중에는 숨김. -6 오른쪽 맞춤은 맨 끝일 때만(2026-12-07)
+       the built-ins' ask icon: at the head's right end (before an always-visible control if any), hidden while editing; the -6 edge alignment only when last (2026-12-07) */
+    '#dash > .wg:not(.hd-cw) > .wg-head .hd-wa-q{flex-shrink:0;margin-left:auto;}',
+    '#dash > .wg:not(.hd-cw) > .wg-head .hd-wa-q:last-child{margin-right:-6px;}',
     '#dash > .wg:not(.hd-cw) > .wg-head .sp ~ .hd-wa-q{margin-left:0;}',
     'body.hd-edit .hd-wa-q{display:none !important;}',
     '#dash > .wg.hd-wa-on:not(.hd-cw){border-color:var(--primary);box-shadow:0 0 0 3px rgba(68,80,206,.16);}',
@@ -556,19 +558,19 @@
     /* 편집 중 위젯 = 덮개(점선 · 끌기 · 칸 수 · ✕ · 크기 손잡이). 안의 버튼은 눌리지 않는다 / while editing each widget wears a cover; its own buttons are inert */
     '#dash.hd-editing{min-width:880px;}',
     '#dash.hd-editing > .wg{overflow:hidden;}',
-    '.hd-cover{position:absolute;inset:0;z-index:6;border:1.5px dashed #AEB6D2;border-radius:15px;background:rgba(68,80,206,.03);cursor:grab;touch-action:none;}',
+    '.hd-cover{position:absolute;inset:0;z-index:6;border:1.5px dashed #AEB6D2;border-radius:11px;background:rgba(68,80,206,.03);cursor:grab;touch-action:none;}',
     '.hd-cover:hover{border-color:var(--primary);background:rgba(68,80,206,.06);}',
     '.hd-cover .sz{position:absolute;left:10px;bottom:10px;padding:1px 8px;border-radius:9999px;background:#fff;border:1px solid var(--border);font-size:11px;line-height:17px;font-weight:600;color:var(--ink-3);font-variant-numeric:tabular-nums;}',
     '.hd-cover .rm{position:absolute;top:7px;right:8px;width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fff;border:1px solid var(--border);color:#6B6D79;}',
     '.hd-cover .rm:hover{color:#E35B62;border-color:#F3B9BD;}',
     '.hd-cover .rm svg{width:14px;height:14px;}',
-    '.hd-cover .rz{position:absolute;right:-1px;bottom:-1px;width:26px;height:26px;border-radius:7px 0 14px 0;background:#fff;border:1px solid var(--border);cursor:nwse-resize;display:flex;align-items:center;justify-content:center;}',
+    '.hd-cover .rz{position:absolute;right:-1px;bottom:-1px;width:26px;height:26px;border-radius:7px 0 10px 0;background:#fff;border:1px solid var(--border);cursor:nwse-resize;display:flex;align-items:center;justify-content:center;}',
     '.hd-cover .rz i{width:8px;height:8px;border-right:2px solid #8A8C99;border-bottom:2px solid #8A8C99;}',
     '.hd-cover .rz:hover i{border-color:var(--primary);}',
     /* 점선 칸은 끄는 위젯 위에 그린다(손 밑에 가려 놓을 자리 · 안내가 안 보이지 않게) / the dashed cell sits above the dragged widget so the spot and notice stay visible */
     '.wg.hd-moving{z-index:30;opacity:.9;box-shadow:var(--shadow-pop);}',
     '.wg.hd-sizing{z-index:30;justify-self:start;align-self:start;box-shadow:var(--shadow-pop);}',
-    '.hd-cell{z-index:35;pointer-events:none;border:2px dashed var(--primary);border-radius:16px;background:rgba(68,80,206,.06);display:flex;align-items:flex-end;justify-content:flex-end;padding:10px;}',
+    '.hd-cell{z-index:35;pointer-events:none;border:2px dashed var(--primary);border-radius:12px;background:rgba(68,80,206,.06);display:flex;align-items:flex-end;justify-content:flex-end;padding:10px;}',
     '.hd-cell span{padding:2px 10px;border-radius:9999px;background:var(--primary);font-size:12px;line-height:18px;font-weight:600;color:#fff;white-space:nowrap;}',
     '.hd-float{position:fixed;left:0;top:0;z-index:300;display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:#F6F8FD;border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-pop);font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;pointer-events:none;}',
     'body.hd-dragging,body.hd-dragging *{cursor:grabbing !important;user-select:none !important;}',
@@ -1310,10 +1312,14 @@
   dash.querySelectorAll('.wg[data-wg]').forEach(el => { builtinEl[el.dataset.wg] = el; });
   // 기본 위젯 묻기 아이콘(2026-12-01, docs/widget-agent.md 15절): 위젯 에이전트 패널을 그 위젯의 '질문' 모드로 연다
   // the built-ins' ask icon (2026-12-01, section 15) opens the widget agent panel in ask mode for that widget
+  // 늘 보이는 머리줄 단추(.hd-keep: 일정 범위 알약 · 새 컬렉션 추가)가 있으면 그 앞에 넣어 그 단추가 오른쪽 끝에 남게 한다(2026-12-07 참조 화면)
+  // with an always-visible head control (.hd-keep: the schedule scope pill, New collection) the icon goes before it, so that control stays at the right end (2026-12-07 reference)
   Object.keys(builtinEl).forEach(k => {
     const head = builtinEl[k].querySelector(':scope > .wg-head');
     if (k === 'ask' || !head || head.querySelector('.hd-wa-q')) return;
-    head.insertAdjacentHTML('beforeend', '<button type="button" class="hd-btn hd-wa hd-wa-q" data-hd-wa="' + hdEsc(k) + '" title="' + TX.agentAsk + '">' + SVG_SPARK + '</button>');
+    const keep = head.querySelector(':scope > .hd-keep');
+    const btn = '<button type="button" class="hd-btn hd-wa hd-wa-q" data-hd-wa="' + hdEsc(k) + '" title="' + TX.agentAsk + '">' + SVG_SPARK + '</button>';
+    if (keep) keep.insertAdjacentHTML('beforebegin', btn); else head.insertAdjacentHTML('beforeend', btn);
   });
 
   if (gear) {
