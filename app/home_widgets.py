@@ -31,6 +31,7 @@ import json
 import math
 import re
 import secrets
+import sqlite3
 
 from app import db, kst, report_dash as rd
 
@@ -185,6 +186,22 @@ def init_home_widgets() -> None:
               chat TEXT NOT NULL,               -- 정규화된 대화 저장본 JSON / the normalized conversation as JSON
               updated_at TEXT NOT NULL,
               PRIMARY KEY(owner, widget)
+            );
+            -- 기본 위젯 바꾸기(2026-12-07, 문서 18절 · app/home_builtins.py): 사람마다 기본 위젯 하나의 설정 또는 통째로 바꾼 정의.
+            -- 줄이 없거나 mode 'none'(되돌린 표식 — rev 가 줄지 않게 남긴다)이면 원래 기본 위젯이다. 있던 표 · 줄은 건드리지 않는 새 표다
+            -- changed built-ins (2026-12-07, section 18, app/home_builtins.py): per person, one built-in's settings or its replacing
+            -- definition. No row, or mode 'none' (a reset marker kept so the rev never drops), = the original built-in. A new table;
+            -- existing tables and rows are untouched
+            CREATE TABLE IF NOT EXISTS home_builtin_overrides(
+              owner TEXT NOT NULL,
+              key TEXT NOT NULL,                -- 기본 위젯 키(BUILTIN_KEYS) / a built-in key
+              mode TEXT NOT NULL,               -- 'settings' | 'replace' | 'none'(되돌림 표식 / reset marker)
+              settings TEXT NOT NULL,           -- 정규화된 설정 JSON(기본값과 다른 것만) / normalized settings JSON (non-defaults only)
+              spec TEXT,                        -- replace 일 때 정의 v2 JSON / the v2 definition JSON when replaced
+              model TEXT,                       -- replace 일 때 표시 모델 JSON / the display model JSON when replaced
+              rev INTEGER NOT NULL DEFAULT 1,   -- 고칠 때마다 1 씩(턴이 그 사이 바뀐 줄을 덮지 않게) / +1 per change (a turn never overwrites a row changed meanwhile)
+              updated_at TEXT NOT NULL,
+              PRIMARY KEY(owner, key)
             );
             """
         )
@@ -482,6 +499,7 @@ def get_dashboard(owner: str) -> dict:
         rows = conn.execute("SELECT * FROM home_widgets WHERE owner = ? ORDER BY created_at ASC, rowid ASC",
                             (owner,)).fetchall()
         saved = conn.execute("SELECT layout_type, columns FROM home_dash_config WHERE owner = ?", (owner,)).fetchone()
+        changed = _builtin_overrides(conn, owner)
     # 홈은 모델만 그린다: 정의(spec, 표 전체가 들어 있다)는 싣지 않는다(GET /api/home/widgets 가 준다)
     # the home only draws models, so the definition (spec, which holds the whole table) is left out (GET /api/home/widgets has it)
     mine = [{**{k: v for k, v in _row_to_widget(r).items() if k != "spec"}, "size": size_of(r["id"], _loads(r["model"], {}))} for r in rows]
@@ -494,8 +512,35 @@ def get_dashboard(owner: str) -> dict:
         config["items"] = _upgrade_old_default(place_new_builtins(config["items"], known, sizes), known)
     return {"layout_options": [{"value": o["value"], "ratios": list(o["ratios"])} for o in LAYOUT_OPTIONS],
             "config": config,
-            "widgets": [{"key": b["key"], "kind": "builtin", "name": b["name"], "locked": b["locked"], "size": size_of(b["key"])} for b in BUILTIN]
-            + mine}
+            "widgets": [_builtin_entry(b, changed.get(b["key"])) for b in BUILTIN] + mine}
+
+
+def _builtin_entry(b: dict, override: dict | None) -> dict:
+    """대시보드의 기본 위젯 한 줄. 이 사람이 바꾼 기본 위젯(2026-12-07, 18절)이면 override = {mode, settings, model(통째로 바꾼 때), updated_at}
+    — 정의(spec)는 싣지 않는다(GET /api/home/builtins/{key} 가 준다). 바꾸지 않았으면 예전 모양 그대로.
+    One built-in row of the dashboard; a built-in this person changed (2026-12-07, section 18) carries override = {mode, settings, model
+    when replaced, updated_at} without the definition (GET /api/home/builtins/{key} has it); an unchanged one keeps the older shape."""
+    out = {"key": b["key"], "kind": "builtin", "name": b["name"], "locked": b["locked"], "size": size_of(b["key"])}
+    if override:
+        out["override"] = override
+    return out
+
+
+def _builtin_overrides(conn, owner: str) -> dict[str, dict]:
+    """이 사람이 바꾼 기본 위젯 {키: {mode, settings, model?, updated_at}}(정의 없이). 표가 아직 없으면(옛 DB) {} / this person's changed built-ins"""
+    try:
+        rows = conn.execute("SELECT key, mode, settings, model, updated_at FROM home_builtin_overrides WHERE owner = ?", (owner,)).fetchall()
+    except sqlite3.OperationalError:   # init_home_widgets 전 / before init_home_widgets
+        return {}
+    out: dict[str, dict] = {}
+    for r in rows:
+        if r["key"] not in BUILTIN_KEYS or r["mode"] not in ("settings", "replace"):
+            continue
+        item = {"mode": r["mode"], "settings": _loads(r["settings"], {}), "updated_at": r["updated_at"]}
+        if r["mode"] == "replace":
+            item["model"] = _loads(r["model"], {})
+        out[r["key"]] = item
+    return out
 
 
 def save_dashboard(owner: str, raw: dict) -> dict:
@@ -1328,13 +1373,16 @@ def _chat_text(chat: dict) -> str:
     return json.dumps(chat, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 
 
-def normalize_chat(raw) -> dict:
+def normalize_chat(raw, key: str = "") -> dict:
     """대화 저장본 정리: {v: 1, msgs, hist, label, at}. msgs = 화면이 그린 대화(dict 목록, 마지막 MAX_CHAT_MSGS 개 — 화면이 이스케이프해
     그린다), hist = 변경 기록(마지막 MAX_CHAT_HIST 개, 정의는 작업본 규칙으로 정규화하고 틀린 것은 버린다), label · at = 지금 모습의 이름 · 시각.
-    틀린 모양이나 MAX_CHAT_CHARS 를 넘으면 WidgetError.
+    틀린 모양이나 MAX_CHAT_CHARS 를 넘으면 WidgetError. key 가 기본 위젯이면(2026-12-07, 18절) 변경 기록은 정의 대신 그때의 바꾼 모습 ov
+    ({mode, settings, spec?} 또는 None = 원래 기본 위젯)를 담는다 — 되돌릴 때 서버가 다시 검사한다.
     Cleans a saved conversation: msgs = the drawn conversation (dicts, the last MAX_CHAT_MSGS; the screen escapes what it draws),
     hist = the history states (the last MAX_CHAT_HIST, definitions normalized as drafts, broken ones dropped), label and at = the
-    current state's name and time. A wrong shape or more than MAX_CHAT_CHARS raises WidgetError."""
+    current state's name and time. A wrong shape or more than MAX_CHAT_CHARS raises WidgetError. For a built-in key (2026-12-07,
+    section 18) history states hold the change ov ({mode, settings, spec?} or None = the original built-in) instead of a definition;
+    the server checks it again on restore."""
     if not isinstance(raw, dict) or not isinstance(raw.get("msgs"), list) or not all(isinstance(m, dict) for m in raw["msgs"]):
         raise WidgetError("대화 기록 형식이 올바르지 않습니다")
     # 역할이 사용자 · 에이전트이고 글이 글자인 줄만(화면은 다시 그릴 때 칸마다 다시 짓는다 — 독립 검토 2026-11-19)
@@ -1344,11 +1392,21 @@ def normalize_chat(raw) -> dict:
     for h in (raw.get("hist") if isinstance(raw.get("hist"), list) else [])[-MAX_CHAT_HIST:]:
         if not isinstance(h, dict):
             continue
+        head = {"id": _txt(h.get("id"), 40), "label": _txt(h.get("label"), MAX_CHAT_LABEL), "at": _txt(h.get("at"), 40)}
+        if key in BUILTIN_KEYS:
+            from app import home_builtins   # 순환 가져오기를 피해 쓸 때만 / imported on use (it imports this module)
+            if "ov" not in h:
+                continue
+            try:
+                hist.append({**head, "ov": home_builtins.normalize_override(key, h["ov"])})
+            except (home_builtins.BuiltinError, SpecError):
+                continue
+            continue
         try:
             spec = normalize_spec(h.get("widget"), draft=True)
         except SpecError:
             continue
-        hist.append({"id": _txt(h.get("id"), 40), "label": _txt(h.get("label"), MAX_CHAT_LABEL), "at": _txt(h.get("at"), 40), "widget": spec})
+        hist.append({**head, "widget": spec})
     chat = {"v": 1, "msgs": msgs[-MAX_CHAT_MSGS:], "hist": hist, "label": _txt(raw.get("label"), MAX_CHAT_LABEL), "at": _txt(raw.get("at"), 40)}
     try:
         text = _chat_text(chat)
@@ -1374,7 +1432,7 @@ def save_chat(owner: str, key: str, raw) -> dict | None:
     """대화 저장(덮어쓰기) → {key, updated_at}. 없거나 남의 위젯이면 None, 틀린 저장본은 WidgetError.
     Saves (replaces) the conversation → {key, updated_at}; None for a missing or foreign widget, WidgetError for a wrong one."""
     owner = _own(owner)
-    chat = normalize_chat(raw)
+    chat = normalize_chat(raw, key)
     now = kst.now_iso()
     with db._conn() as conn:  # noqa: SLF001
         conn.execute("BEGIN IMMEDIATE")   # 위젯 확인과 저장을 한 번에(그 사이 지워진 위젯에 남지 않게) / check and write at once

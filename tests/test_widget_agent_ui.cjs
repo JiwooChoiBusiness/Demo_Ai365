@@ -89,6 +89,10 @@ const FX_EVENTS = [['plan', { sources: ['data'], view: 'kpi', forced: false }], 
   ['stage', { source: 'web', label: '웹 검색', fallback: true }],
   ['branch', { source: 'web', label: '웹 검색', ok: true, kind: 'numbers', count: 1, refs: [WEBREF], live: true }], ['picked', { source: 'web' }], ['tool', FX_TRACE]];
 const sse = (kind, d) => 'event: ' + kind + '\ndata: ' + JSON.stringify(d) + '\n\n';
+// 기본 위젯 바꾸기(2026-12-07, 18절): 대시보드에 싣는 모양(정의 없이)과 통째로 바꾼 모델 / changing built-ins: the dashboard shape (no definition) and a replacing model
+const bslim = ov => (ov ? Object.assign({ mode: ov.mode, settings: ov.settings || {}, updated_at: ov.updated_at || '' }, ov.mode === 'replace' ? { model: ov.model } : {}) : null);
+const REP_MODEL = { v: 2, title: '이번 주 일정 목록', kpis: [], chart: null, theme: null, insight: '', insight_wait: false, refs: [], origins: [], refresh: false, needs_data: false, empty: false,
+  blocks: [{ type: 'list', items: [{ title: '주간 업무 회의', sub: '12/07 10:00 · Teams', url: '' }] }] };
 const TOOLS = [{ agent: 'Visualize Agent', groups: [{ group: '리포트', tools: [{ name: 'update_chart', label: '차트 수정', description: 'x' }] },
   { group: '기준선', tools: [{ name: 'add_reference_line', label: '기준선 추가', description: 'x' }] }] },
   { agent: 'Data Agent', groups: [{ group: '데이터', tools: [{ name: 'ask_data', label: '데이터 질문', description: 'x' }] }] }];
@@ -125,7 +129,17 @@ test('작업본 · 변경 여부 · 대화 기록 / drafts, dirtiness and histor
   // 2026-12-01 사용자 지시: KPI 되묻기 · 웹 · 지식 관리 · 데이터 분석 대시보드 / the KPI question, web, knowledge management and a data-analysis dashboard
   assert.deepEqual(PURE.STARTERS, ['KPI 카드 위젯을 만들어줘', '웹에서 오늘 원달러 환율을 찾아 위젯으로 만들어줘', 'Alpha Vantage API로 주가 위젯을 만들어줘',
     '데이터 분석 에이전트로 지점별 매출 대시보드 위젯을 만들어줘(차트와 합계 KPI 카드)']);
-  assert.deepEqual(PURE.ASKABLE, ['wx', 'cal', 'tok', 'sc', 'coll', 'org', 'eap']);   // 'AI 질문'은 입력창이라 없다, 근태 · 게시판은 2026-12-04 없앰 / no AI question input; att and gwb are gone
+  // 2026-12-07(18절): 'AI 질문'도 설정을 바꿀 수 있어 들어왔다, 근태 · 게시판은 2026-12-04 없앰 / AI ask joined for its settings (section 18); att and gwb are gone
+  assert.deepEqual(PURE.ASKABLE, ['wx', 'cal', 'tok', 'ask', 'sc', 'coll', 'org', 'eap']);
+  assert.deepEqual(Object.keys(PURE.ASK_EX).sort(), PURE.ASKABLE.slice().sort());   // 기본 위젯마다 첫 화면 예 / first-screen examples for every built-in
+  // 기본 위젯 기록 = 그때 모습(정의 · 설정만, 표시 모델은 싣지 않는다) / built-in history keeps the state (definition and settings, never the model)
+  assert.deepEqual(PURE.waOvSlim({ key: 'cal', mode: 'replace', settings: { title: 'x' }, spec: { v: 2 }, model: { v: 2 }, rev: 3 }), { mode: 'replace', settings: { title: 'x' }, spec: { v: 2 } });
+  assert.deepEqual([PURE.waOvSlim(null), PURE.waOvSlim({ mode: 'other' }), PURE.waOvSlim({ mode: 'settings', settings: 5 })], [null, null, { mode: 'settings', settings: {} }]);
+  assert.deepEqual(PURE.waChatPayload([], [{ id: 'h1', label: 'turn:x', at: 't', ov: { mode: 'settings', settings: { city: '부산' }, model: 1 } }], '', '').hist,
+    [{ id: 'h1', label: 'turn:x', at: 't', ov: { mode: 'settings', settings: { city: '부산' } } }]);
+  // 통째로 바꾸기 확인 카드는 정해 둔 칸만 / the replacement card keeps known fields only
+  assert.deepEqual(PURE.waCleanAsk({ kind: 'replace', question: 'q', done: 'replaced', replace: { request: 'r', view: 'nope', agent: 'evil', x: 1 } }),
+    { kind: 'replace', question: 'q', cards: [], need: '', hint: '', done: 'replaced', replace: { request: 'r', view: '', agent: 'auto' } });
   assert.equal(['att', 'gwb'].some(k => k in PURE.ASK_EX), false);
   for (const k of PURE.ASKABLE) assert.ok(PURE.ASK_EX[k] && PURE.ASK_EX[k].length && PURE.ASK_EX[k].every(q => q.length === 2), k);
 });
@@ -268,7 +282,9 @@ async function fixture(t, opts) {
   const db = { turns: (opts.turns || []).slice(), turnBodies: [], posts: [], puts: [], deletes: [], gets: 0, mineGets: 0, made: 0, known: KNOWN.slice(),
     mine: JSON.parse(JSON.stringify(opts.mine || [])), layout: layoutOf(opts.layout || ROWS), held: [], hold: !!opts.holdTurn,
     chats: Object.assign({}, opts.chats || {}), chatGets: [], chatPuts: [], models: [], refreshes: [], dashPuts: [], holdChat: !!opts.holdChat, heldChat: [],
-    failSave: !!opts.failSave, failDash: !!opts.failDash, holdSave: !!opts.holdSave, heldSaves: [], holdDash: !!opts.holdDash, heldDash: [] };
+    failSave: !!opts.failSave, failDash: !!opts.failDash, holdSave: !!opts.holdSave, heldSaves: [], holdDash: !!opts.holdDash, heldDash: [],
+    // 기본 위젯 바꾸기(2026-12-07, 18절): 키 → 서버의 전체 모습 · 받은 턴 · 읽기 · 되돌리기 / changing built-ins: key → the full change, turns, reads and restores
+    bov: JSON.parse(JSON.stringify(opts.bov || {})), bturns: [], bgets: [], bputs: [], bresets: [] };
   db.mine.forEach(w => db.known.push([w.spec, w.model]));
   if (opts.refresh && opts.refresh.widget) db.known.push([opts.refresh.widget, opts.refresh.model]);
   const page = await browser.newPage({ viewport: { width: opts.width || 1500, height: 900 }, reducedMotion: 'reduce' });
@@ -300,7 +316,39 @@ async function fixture(t, opts) {
     }
     if (u.pathname === '/api/home/dashboard') {
       db.gets++;
-      return json({ layout_options: [], config: Object.assign({ saved: true }, JSON.parse(JSON.stringify(db.layout))), widgets: BUILTIN.concat(db.mine.map(homeRow)) });
+      // 바뀐 기본 위젯(2026-12-07, 18절)은 서버처럼 정의 없이 override 로 / changed built-ins carry override without the definition, like the server
+      const builtins = BUILTIN.map(b => (db.bov[b.key] ? Object.assign({}, b, { override: bslim(db.bov[b.key]) }) : b));
+      return json({ layout_options: [], config: Object.assign({ saved: true }, JSON.parse(JSON.stringify(db.layout))), widgets: builtins.concat(db.mine.map(homeRow)) });
+    }
+    // 기본 위젯 턴(18절) = 서버처럼: 바뀌면(changed) 저장된 모습을 바꾸고 앞 모습(before)을 돌려준다. opts.bturns 의 항목 = done 의 일부 · {status, detail} · {events, done}
+    // a built-in turn, like the server: a change replaces the stored state and returns the earlier one; opts.bturns items = part of done, {status, detail} or {events, done}
+    if (u.pathname === '/api/home/agent/builtin/turn/stream') {
+      const body = JSON.parse(req.postData());
+      db.bturns.push(body);
+      const next = (opts.bturns || []).shift() || { reply: '답입니다.' };
+      const stream = text => route.fulfill({ status: 200, contentType: 'text/event-stream', body: text });
+      if (next.status === 422) return json({ detail: next.detail }, 422);
+      if (next.status) return stream(sse('error', { status: next.status, detail: next.detail }));
+      const part = next.done || next, before = db.bov[body.key] || null;
+      const done = Object.assign({ key: body.key, before: before, changed: false, reply: '', answerable: true, trace: [], ask: null }, part);
+      done.override = part.changed ? part.override : before;
+      if (part.changed) db.bov[body.key] = part.override;
+      return stream((next.events || []).map(e => sse(e[0], e[1])).join('') + sse('done', done));
+    }
+    const bi = u.pathname.match(/^\/api\/home\/builtins\/([^/]+)$/);
+    if (bi && req.method() === 'GET') { db.bgets.push(bi[1]); return json({ key: bi[1], override: db.bov[bi[1]] || null }); }
+    if (bi && req.method() === 'PUT') {   // 기록에서 되돌리기 = 그때 모습을 다시 저장 / restoring from the history saves that state again
+      const body = JSON.parse(req.postData());
+      db.bputs.push({ key: bi[1], body: body });
+      const ov = body.override;
+      db.bov[bi[1]] = ov ? Object.assign({ key: bi[1], rev: db.bputs.length + 1, updated_at: '2026-12-07T11:0' + db.bputs.length + ':00' }, ov, ov.mode === 'replace' ? { model: REP_MODEL } : {}) : null;
+      return json({ key: bi[1], override: db.bov[bi[1]] });
+    }
+    if (bi && req.method() === 'DELETE') {
+      db.bresets.push(bi[1]);
+      const removed = db.bov[bi[1]] || null;
+      db.bov[bi[1]] = null;
+      return json({ ok: true, key: bi[1], removed: removed });
     }
     if (u.pathname === '/api/home/agent/turn/stream') {
       // = 서버의 스트림 턴: 본문이 틀리면 422 JSON, 그 밖의 실패는 error 이벤트, 성공은 (진행 이벤트 …) + done
@@ -1383,11 +1431,12 @@ test('저장된 대화에 위험한 값이 있어도 스크립트가 돌지 않�
 test('만든 위젯 머리의 아이콘 = 그 위젯과 대화를 패널에 연다(기본 위젯의 아이콘은 2026-12-01 부터 질문용), 잇달아 누르면 마지막 것만, 같은 위젯은 다시 읽지 않고, 일하는 동안은 다른 위젯을 열지 않는다 / the icon on a made widget opens it with its conversation (built-ins have an ask icon since 2026-12-01); quick clicks open only the last one, the same widget is not read again, and nothing else opens while working', async t => {
   const { page, db } = await fixture(t, { turns: [TURN2], holdTurn: true, mine: [SAVED, FXW], chats: { cw_55555555: OLD },
     layout: ROWS.concat(['cw_55555555 0 4 1 2', 'cw_66666666 1 4 1 1']) });
-  // 고치기 아이콘은 놓인 만든 위젯에, 기본 위젯에는 묻기 아이콘('AI 질문' 위젯은 빼고, 2026-12-01) / the edit icon on placed made widgets; built-ins carry an ask icon (not the AI question widget)
+  // 고치기 아이콘은 놓인 만든 위젯에, 기본 위젯에는 묻거나 바꾸는 아이콘(2026-12-01 묻기, 2026-12-07 바꾸기 · 'AI 질문'에도)
+  // the edit icon on placed made widgets; built-ins carry an ask-or-change icon (asking since 2026-12-01, changing and AI ask since 2026-12-07)
   assert.deepEqual(await page.locator('#dash > .hd-cw [data-hd-wa]').evaluateAll(b => b.map(x => [x.dataset.hdWa, x.title, x.closest('.wg').dataset.wg])),
     [['cw_55555555', '위젯 에이전트로 고치기', 'cw_55555555'], ['cw_66666666', '위젯 에이전트로 고치기', 'cw_66666666']]);
-  assert.deepEqual(await page.locator('#dash > .wg:not(.hd-cw) [data-hd-wa]').evaluateAll(b => b.map(x => x.title).filter((v, i, a) => a.indexOf(v) === i)), ['위젯 에이전트에게 묻기']);
-  assert.equal(await page.locator('#dash > .wg[data-wg="ask"] [data-hd-wa]').count(), 0);
+  assert.deepEqual(await page.locator('#dash > .wg:not(.hd-cw) [data-hd-wa]').evaluateAll(b => b.map(x => x.title).filter((v, i, a) => a.indexOf(v) === i)), ['위젯 에이전트에게 묻거나 바꾸기']);
+  assert.equal(await page.locator('#dash > .wg[data-wg="ask"] [data-hd-wa]').count(), 1);
   assert.deepEqual(await cell(page, 'cw_55555555').locator('.wg-head > *').evaluateAll(e => e.map(x => x.className)), ['hd-nm', 'sp', 'hd-btn hd-wa']);
   assert.equal(await cell(page, 'cw_55555555').locator('.wg-head .hd-nm').innerText(), '지점별 매출');
   assert.equal(await page.locator('#waView').count(), 0);
@@ -1879,7 +1928,7 @@ test('이름 바꾸기와 턴이 겹치면: 턴이 도는 중에 끝낸 이름�
   assert.deepEqual([db.turnBodies.length, db.turnBodies[3].message], [4, '다음 요청']);   // 닫히자 이어서 갔다 / sent once it closed
 });
 
-test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 상대를 바꾼다(2026-11-21): 닫혀 있으면 아무 일 없고, 지금 고치는 위젯 · AI 질문 위젯 · 카드 안의 링크는 바꾸지 않으며(다른 기본 위젯은 2026-12-01 부터 질문 모드로), 일하는 동안은 알리기만 / with the panel open a click on a made widget card switches the conversation: nothing while closed; the edited widget, the AI question widget and links inside a card never switch (other built-ins switch to ask mode since 2026-12-01); while busy it only says so', async t => {
+test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 상대를 바꾼다(2026-11-21): 닫혀 있으면 아무 일 없고, 지금 고치는 위젯 · AI 질문 위젯의 입력창 · 카드 안의 링크는 바꾸지 않으며(기본 위젯은 2026-12-01 부터 질문 모드로, AI 질문도 2026-12-07 부터), 일하는 동안은 알리기만 / with the panel open a click on a made widget card switches the conversation: nothing while closed; the edited widget, the AI question input and links inside a card never switch (built-ins switch to ask mode since 2026-12-01, AI ask too since 2026-12-07); while busy it only says so', async t => {
   const { page, db } = await fixture(t, { turns: [TURN2], holdTurn: true, mine: [SAVED, FXW], chats: { cw_55555555: OLD },
     layout: ROWS.concat(['cw_55555555 0 4 1 2', 'cw_66666666 1 4 1 1']) });
   // 패널이 닫혀 있으면 카드를 눌러도 열리지 않는다(머리의 아이콘만 연다) / with the panel closed a card click opens nothing (only the head icon does)
@@ -1890,9 +1939,10 @@ test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 �
   await openAgent(page);
   // 첫 화면에 알림 한 줄, 만든 위젯 카드는 손가락 커서 / a hint on the first screen; made widget cards take a pointer cursor
   assert.equal(await page.locator('.wa-hello .h').innerText(), '홈에 있는 내 위젯을 누르면 그 위젯과 대화합니다');
-  // 기본 위젯도 고를 수 있다(2026-12-01 질문 모드), AI 질문 위젯(입력창)만 아니다 / built-ins are picks too since 2026-12-01 (ask mode), except the AI question input
+  // 기본 위젯도 고를 수 있다(2026-12-01 질문 모드). 2026-12-07(18절): AI 질문 위젯도(설정을 바꿀 수 있다) — 입력창을 누른 것만 빼고
+  // built-ins are picks too since 2026-12-01 (ask mode); since 2026-12-07 (section 18) AI ask too (its settings change), except clicks in its input
   assert.deepEqual([await cell(page, 'cw_55555555').evaluate(el => getComputedStyle(el).cursor), await cell(page, 'wx').evaluate(el => getComputedStyle(el).cursor),
-    await cell(page, 'ask').evaluate(el => getComputedStyle(el).cursor)], ['pointer', 'pointer', 'auto']);
+    await cell(page, 'ask').evaluate(el => getComputedStyle(el).cursor)], ['pointer', 'pointer', 'pointer']);
   // 카드 본문을 누르면 그 위젯과 저장된 대화가 열린다 / a click on the card body opens that widget with its saved conversation
   await cell(page, 'cw_55555555').locator('.hd-body').click();
   await page.waitForFunction(() => window.AI365_widgetAgent.state().key === 'cw_55555555' && window.AI365_widgetAgent.state().msgs.length === 2 && !window.AI365_widgetAgent.state().busy);
@@ -1908,7 +1958,7 @@ test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 �
   // no switch for the edited widget, the AI question widget (an input) or a link inside a card; other built-ins switch to ask mode since 2026-12-01 (the ask test)
   const gets = db.mineGets;
   await cell(page, 'cw_66666666').locator('.hd-nm').click();
-  await cell(page, 'ask').locator('.wg-head').click();
+  await cell(page, 'ask').locator('#miniInput').click();   // AI 질문의 입력창(2026-12-07 부터 카드는 고를 수 있다) / AI ask's input (its card is a pick since 2026-12-07)
   await page.evaluate(() => {
     const a = document.createElement('a');
     a.href = '#x'; a.id = 'tLink'; a.textContent = '링크';
@@ -1936,43 +1986,46 @@ test('패널이 열려 있으면 홈의 만든 위젯 카드를 눌러 대화 �
 });
 
 // 기본 위젯 질문 모드(2026-12-01 사용자 지시 "기본 제공 위젯에 대해서 질문할 수 있게", docs/widget-agent.md 15절): 머리 아이콘 · 카드 클릭으로 열고,
-// 그 위젯의 스냅숏만 보내 묻는다. 고치기 도구 · 탭 없음, 답할 수 없으면 [메인 채팅에서 이어 묻기](제안만), 대화는 그 위젯 키로 저장
-// Ask mode for built-in widgets (2026-12-01 user request, section 15): opened from the head icon or a card click; only that widget's snapshot
-// is sent. No edit tools or tabs; an unanswerable question gets [Continue in the main chat] (suggest only); the conversation is saved under the key
-test('기본 위젯에 묻기: 스냅숏만 보내고 고치지 않으며, 답할 수 없으면 메인 채팅으로 이어 묻기 / asking a built-in widget', async t => {
+// 그 위젯의 스냅숏을 보내 묻는다. 답할 수 없으면 [메인 채팅에서 이어 묻기](제안만), 대화는 그 위젯 키로 저장. 2026-12-07(18절)부터 같은 패널에서 바꾸기도 한다
+// (기본 위젯 턴 = POST /api/home/agent/builtin/turn/stream — 묻기만이면 바뀌지 않는다), 탭은 [대화 | 기록]
+// Ask mode for built-in widgets (2026-12-01 user request, section 15): opened from the head icon or a card click; the widget's snapshot is sent;
+// an unanswerable question gets [Continue in the main chat] (suggest only); the conversation is saved under the key. Since 2026-12-07 (section
+// 18) the same panel changes it too (the built-in turn; a pure question changes nothing) and the tabs are [Chat | History]
+test('기본 위젯에 묻기: 스냅숏을 보내 묻고 바뀌지 않으며, 답할 수 없으면 메인 채팅으로 이어 묻기 / asking a built-in widget', async t => {
   // 2026-12-04 까지는 근태관리(att) · 그룹웨어 게시판(gwb)으로 봤는데 두 위젯을 없애 전자결재 · 조직도로 본다
   // checked with attendance (att) and the groupware board (gwb) until 2026-12-04; both went, so e-Approval and the org chart stand in
-  const { page, db } = await fixture(t, { asks: [{ reply: "가장 오래된 결재 대기 문서는 '데이터 분석 도구 구독 연장'(7/1)입니다. (예시 데이터 기준)", answerable: true },
+  const { page, db } = await fixture(t, { bturns: [{ reply: "가장 오래된 결재 대기 문서는 '데이터 분석 도구 구독 연장'(7/1)입니다. (예시 데이터 기준)", answerable: true },
     { reply: '이 위젯에는 그 정보가 없습니다. 메인 채팅의 그룹웨어 에이전트에 이어서 물어보세요.', answerable: false }] });
   await page.evaluate(() => { window.__go = []; window.AI365_homeGoChat = q => window.__go.push(q); });
-  // 'AI 질문' 위젯에는 아이콘이 없다 / the AI question widget has no icon
-  assert.equal(await page.locator('#dash [data-wg="ask"] .hd-wa-q').count(), 0);
+  // 2026-12-07: 'AI 질문' 위젯에도 아이콘(설정을 바꿀 수 있다) / AI ask carries the icon too since 2026-12-07 (its settings change)
+  assert.equal(await page.locator('#dash [data-wg="ask"] .hd-wa-q').count(), 1);
   await page.click('#dash [data-wg="eap"] .hd-wa-q');
   await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'eap' && !window.AI365_widgetAgent.state().busy));
   const v = await page.evaluate(() => ({
-    nm: document.querySelector('#waNm').innerText.replace(/\s+/g, ' ').trim(), tabs: getComputedStyle(document.querySelector('.wa-tabs')).display,
+    nm: document.querySelector('#waNm').innerText.replace(/\s+/g, ' ').trim(), tabs: [].map.call(document.querySelectorAll('.wa-tab'), b => getComputedStyle(b).display !== 'none' ? b.textContent : '').filter(Boolean),
     plus: getComputedStyle(document.querySelector('[data-wa="plus"]')).display, hello: document.querySelector('.wa-hello .t').textContent,
     ex: [...document.querySelectorAll('.wa-ex .q')].map(e => e.textContent), ring: document.querySelector('#dash [data-wg="eap"]').classList.contains('hd-wa-on'),
     ph: document.getElementById('waIn').placeholder,
   }));
-  assert.deepEqual(v, { nm: '전자결재 질문', tabs: 'none', plus: 'none', hello: '전자결재 위젯에 물어보세요', ex: ['결재할 문서 중 가장 오래된 건?', '부서별 결재 대기 건수는?'],
-    ring: true, ph: '전자결재 위젯에 물어보세요' });
-  assert.deepEqual(db.chatGets, ['eap']);
+  assert.deepEqual(v, { nm: '전자결재 기본 위젯', tabs: ['대화', '기록'], plus: 'none', hello: '전자결재 위젯에 묻거나 바꿔 보세요',
+    ex: ['결재할 문서 중 가장 오래된 건?', '부서별 결재 대기 건수는?', '결재할 문서를 8건까지 보여줘'], ring: true, ph: '전자결재 위젯에 묻거나 바꿀 점을 적어 주세요' });
+  assert.deepEqual([db.chatGets, db.bgets], [['eap'], ['eap']]);
   // 예를 누르면 채우기만, 보내면 스냅숏과 함께 / an example only fills; sending carries the snapshot
   await page.click('.wa-ex [data-wa-ex] >> nth=0');
   assert.equal(await page.inputValue('#waIn'), '결재할 문서 중 가장 오래된 건?');
   await page.press('#waIn', 'Enter');
   await until(() => page.evaluate(() => window.AI365_widgetAgent.state().msgs.length === 2 && !window.AI365_widgetAgent.state().busy));
-  const a = db.asks[0];
-  assert.deepEqual([a.key, a.name, a.message, a.messages], ['eap', '전자결재', '결재할 문서 중 가장 오래된 건?', []]);
+  const a = db.bturns[0];
+  assert.deepEqual([a.key, a.name, a.message, a.messages, 'replace' in a], ['eap', '전자결재', '결재할 문서 중 가장 오래된 건?', [], false]);
   assert.deepEqual([a.snapshot.source, a.snapshot.data.건수], ['예시 데이터(전자결재 연동 전)', { '결재 대기': 12, '진행 중': 12, '완료': 10, '반려 문서': 4 }]);
-  assert.equal(db.turnBodies.length, 0);   // 위젯 턴(고치기)은 돌지 않는다 / no widget (edit) turn runs
-  assert.equal(db.posts.length + db.puts.length, 0);   // 위젯은 저장되지 않는다 / no widget is saved
+  assert.equal(db.turnBodies.length, 0);   // 만든 위젯 턴은 돌지 않는다 / no made-widget turn runs
+  assert.equal(db.posts.length + db.puts.length + db.bputs.length, 0);   // 아무것도 저장되지 않는다 / nothing is saved
+  assert.deepEqual([(await state(page)).undo, await page.locator('#dash [data-hd-rst]').count()], [0, 0]);   // 바뀌지 않았다 / unchanged
   // 데이터 밖 → 이어 묻기 단추(제안만), 누르면 그 질문으로 메인 채팅 / outside the data → the hand-off button; a click hands the question to the main chat
   await page.fill('#waIn', '내 남은 연차는 며칠이야?');
   await page.press('#waIn', 'Enter');
   await until(() => page.evaluate(() => !!document.querySelector('[data-wa-act="handoff"]')));
-  assert.deepEqual(db.asks[1].messages, [{ role: 'user', text: '결재할 문서 중 가장 오래된 건?' },
+  assert.deepEqual(db.bturns[1].messages, [{ role: 'user', text: '결재할 문서 중 가장 오래된 건?' },
     { role: 'agent', text: "가장 오래된 결재 대기 문서는 '데이터 분석 도구 구독 연장'(7/1)입니다. (예시 데이터 기준)" }]);
   await page.click('[data-wa-act="handoff"]');
   assert.deepEqual(await page.evaluate(() => window.__go), ['내 남은 연차는 며칠이야?']);
@@ -1983,9 +2036,138 @@ test('기본 위젯에 묻기: 스냅숏만 보내고 고치지 않으며, 답�
   await page.click('#dash [data-wg="org"] .wg-head', { position: { x: 30, y: 20 } });
   await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'org'));
   assert.equal(await page.evaluate(() => document.querySelector('#dash [data-wg="eap"]').classList.contains('hd-wa-on')), false);
-  // [새 위젯]은 질문 모드를 끝낸다 / [New widget] ends ask mode
+  // [새 위젯]은 질문 모드를 끝낸다(정보 탭이 다시 보인다) / [New widget] ends ask mode (the info tab shows again)
   await page.click('[data-wa="new"]');
-  assert.deepEqual(await page.evaluate(() => [window.AI365_widgetAgent.state().ask, getComputedStyle(document.querySelector('.wa-tabs')).display !== 'none']), ['', true]);
+  assert.deepEqual(await page.evaluate(() => [window.AI365_widgetAgent.state().ask, getComputedStyle(document.querySelector('[data-wa-tab="info"]')).display !== 'none']), ['', true]);
+});
+
+/* 기본 위젯 바꾸기(2026-12-07 사용자 결정, docs/widget-agent.md 18절): 설정 바꾸기는 서버가 저장하고 홈에 바로 그린다(↺ 도), 앞 모습은 기록에 남아 미리
+   보기 · 되돌리기 · [되돌리기] · [이 턴 되돌리기]가 된다(PUT). 카드의 ↺ 로 되돌리면 보고 있는 패널에 알림이 남는다. 처음 통째로 바꿀 때는 확인 카드
+   changing built-ins (2026-12-07, section 18): a settings change is saved by the server and drawn on Home at once (with the ↺); the earlier state
+   joins the history for preview, restore, [Undo] and [Undo this turn] (PUT); a ↺ reset on the card leaves a note in the open panel; the first
+   replacement asks first */
+const SC_TRACE = [{ agent: 'Visualize Agent', group: '기본 위젯', tool: 'set_builtin_settings', label: '설정 바꾸기', ok: true, detail: '설정 변경: 바로가기 타일 OneDrive 더함',
+  say: '설정을 바꿨습니다: 바로가기 타일 OneDrive 더함.', round: 1 }];
+const SC_OV = { key: 'sc', mode: 'settings', settings: { tiles: ['mail', 'calendar', 'sharepoint', 'teams', 'todo', 'onedrive'] }, rev: 1, updated_at: '2026-12-07T10:00:00' };
+const scTiles = page => page.evaluate(() => [].map.call(document.querySelectorAll('#dash [data-wg="sc"] .sc-tile'), b => b.dataset.sc));
+const FIVE = ['mail', 'calendar', 'sharepoint', 'teams', 'todo'];
+
+test('기본 위젯 설정 바꾸기: 턴이 바꾸면 홈에 바로(↺), 기록에서 미리 보기 · 되돌리기 · [되돌리기], 카드의 ↺ 는 패널에 알림 / changing a built-in\'s settings: Home at once (↺), history preview, restore and undo, and the card ↺ notes the panel', async t => {
+  const { page, db } = await fixture(t, { bturns: [{ changed: true, override: SC_OV, reply: '설정을 바꿨습니다: 바로가기 타일 OneDrive 더함.', trace: SC_TRACE }] });
+  await page.click('#dash [data-wg="sc"] .hd-wa-q');
+  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'sc' && !window.AI365_widgetAgent.state().busy));
+  await page.fill('#waIn', '바로가기에 OneDrive 추가해줘');
+  await page.press('#waIn', 'Enter');
+  await idle(page);
+  // 홈: OneDrive 타일 + ↺, 패널: 답 · [이 턴 되돌리기] · 기록 1칸(다시 시도는 없다 — 같은 요청이 두 번 적용되지 않게)
+  // Home: the OneDrive tile and the ↺; the panel: the reply, [Undo this turn] and one history entry (no retry, so a request is never applied twice)
+  assert.deepEqual(await scTiles(page), FIVE.concat(['onedrive']));
+  assert.equal(await page.locator('#dash [data-hd-rst="sc"]').count(), 1);
+  assert.deepEqual(await acts(page.locator('.wa-m.wa-a').last().locator('.wa-ft [data-wa-act]')), ['copy', 'undo-turn']);
+  assert.equal(await page.locator('.wa-m.wa-a').last().locator('.wa-tx').innerText(), '설정을 바꿨습니다: 바로가기 타일 OneDrive 더함.');
+  assert.equal((await state(page)).undo, 1);
+  const saved = db.chatPuts.filter(c => c.key === 'sc').pop().body.chat;
+  assert.deepEqual([saved.hist.length, saved.hist[0].ov, saved.msgs[1].changed], [1, null, true]);   // 앞 모습 = 원래 기본 위젯(null) / the earlier state = the original
+  // 기록: 지난 모습을 누르면 홈의 그 자리에 미리 보고(저장하지 않는다), [닫기]로 돌아온다 / history: preview in place (no save), [Close] returns
+  await tab(page, 'hist');
+  assert.deepEqual(await page.locator('#waHist [data-wa-hist]').count(), 2);
+  await page.click('#waHist [data-wa-hist]:not([data-wa-hist="now"])');
+  await page.waitForFunction(() => document.querySelectorAll('#dash [data-wg="sc"] .sc-tile').length === 5);
+  assert.equal(db.bputs.length, 0);
+  await page.click('[data-wa-act="peek-close"]');
+  await page.waitForFunction(() => document.querySelectorAll('#dash [data-wg="sc"] .sc-tile').length === 6);
+  // 그 모습으로 되돌리기 = PUT(원래 기본 위젯 = null) → 홈은 원래대로 · ↺ 없음, 지금 모습은 기록에 남는다 / restoring = PUT null → the original; the current state stays in the history
+  await page.click('#waHist [data-wa-hist]:not([data-wa-hist="now"])');
+  await page.click('[data-wa-act="restore"]');
+  await idle(page);
+  assert.deepEqual([db.bputs.length, db.bputs[0].body.override], [1, null]);
+  assert.deepEqual([await scTiles(page), await page.locator('#dash [data-hd-rst="sc"]').count(), (await state(page)).undo], [FIVE, 0, 2]);
+  // [되돌리기](머리) = 기록 맨 위 = OneDrive 를 더한 모습을 다시 저장 / [Undo] = the top of the history: the OneDrive state saved again
+  await page.click('[data-wa="undo"]');
+  await idle(page);
+  assert.deepEqual(db.bputs[1].body.override, { mode: 'settings', settings: SC_OV.settings });
+  await page.waitForFunction(() => document.querySelector('#dash [data-hd-rst="sc"]'));
+  assert.deepEqual([await scTiles(page), (await state(page)).undo], [FIVE.concat(['onedrive']), 1]);
+  // 카드의 ↺(확인 창 뒤 DELETE) → 패널은 기록에 앞 모습을 남기고 대화에 알린다 / the card ↺ (DELETE after a dialog) → the panel keeps the earlier state and notes it
+  await tab(page, 'chat');
+  await page.click('#dash [data-hd-rst="sc"]');
+  await page.click('#hdOv [data-hd-dlg="ok"]');
+  await page.waitForFunction(() => !document.querySelector('#dash [data-hd-rst="sc"]'));
+  assert.deepEqual([db.bresets, await scTiles(page)], [['sc'], FIVE]);
+  await page.waitForFunction(() => { const m = document.querySelectorAll('.wa-m.wa-a'); return m.length && m[m.length - 1].textContent.indexOf('카드의 ↺ 로 기본 위젯으로 되돌렸습니다') >= 0; });
+  assert.equal((await state(page)).undo, 2);
+  await until(() => db.chatPuts.some(c => c.key === 'sc' && c.body.chat.msgs.some(m => m.note === 'reset')));
+});
+
+test('기본 위젯 통째로 바꾸기: 처음에는 확인 카드(사라지는 기능), [통째로 바꾸기]를 눌러야 바꾸고 홈의 그 자리에 바꾼 카드, [취소]는 아무것도 보내지 않는다 / replacing a built-in: a confirmation card first; only [Replace it] replaces, drawing the new card in place; [Cancel] sends nothing', async t => {
+  const ASKR = { kind: 'replace', question: "'일정' 위젯을 통째로 바꿀까요?", hint: '통째로 바꾸면 달력 넘기기 · 날짜 고르기 · 일정 목록 고르기 같은 원래 기능은 카드의 ↺ 로 되돌리기 전까지 사라집니다.',
+    cards: [], need: '이번 주 일정 목록', replace: { request: '이번 주 일정 목록', view: 'list', agent: 'widget' } };
+  const REP = { key: 'cal', mode: 'replace', settings: {}, spec: { v: 2, title: '이번 주 일정 목록' }, model: REP_MODEL, rev: 1, updated_at: '2026-12-07T10:05:00' };
+  const RTRACE = [{ agent: 'Data Agent', group: '기본 위젯', tool: 'replace_builtin', label: '통째로 바꾸기', ok: true, detail: '통째로 바꿈', say: "'일정' 위젯을 통째로 바꿨습니다.", round: 1 }];
+  const { page, db } = await fixture(t, { bturns: [
+    { reply: '', ask: ASKR, trace: [Object.assign({}, RTRACE[0], { detail: '확인을 물었다', say: '' })] },
+    { reply: '', ask: Object.assign({}, ASKR, { question: "'일정' 위젯을 통째로 바꿀까요? (2)" }), trace: [] },
+    { changed: true, override: REP, reply: "'일정' 위젯을 통째로 바꿨습니다.", trace: RTRACE }] });
+  await page.click('#dash [data-wg="cal"] .hd-wa-q');
+  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'cal' && !window.AI365_widgetAgent.state().busy));
+  await page.fill('#waIn', '일정 위젯을 이번 주 일정 목록으로 통째로 바꿔줘');
+  await page.press('#waIn', 'Enter');
+  await idle(page);
+  // 확인 카드: 질문 · 요청 · 사라지는 기능 + [취소] [통째로 바꾸기]. 홈은 그대로 / the card: question, request, what goes away, [Cancel] [Replace it]; Home unchanged
+  const card = page.locator('.wa-rp');
+  assert.equal(await card.locator('.wa-cn-q').innerText(), "'일정' 위젯을 통째로 바꿀까요? · 이번 주 일정 목록");
+  assert.match(await card.locator('.wa-cn-h').innerText(), /원래 기능은 카드의 ↺ 로 되돌리기 전까지 사라집니다/);
+  assert.deepEqual(await card.locator('button').allInnerTexts(), ['취소', '통째로 바꾸기']);
+  assert.equal(await page.locator('#dash > .hd-rep').count(), 0);
+  // [취소] = 보내지 않고 카드에 결과만 / [Cancel] sends nothing and leaves the result on the card
+  await card.locator('[data-wa-act="rep-no"]').click();
+  assert.deepEqual([db.bturns.length, await card.locator('button').count(), await card.innerText().then(s => s.indexOf('바꾸지 않았습니다') >= 0)], [1, 0, true]);
+  // 다시 묻고 [통째로 바꾸기] → 확인한 바꾸기를 그대로 보낸다(메시지 없이 replace) → 홈의 일정 자리에 바꾼 카드 + ↺ / ask again, then the confirmed replacement goes as is
+  await page.fill('#waIn', '그래도 통째로 바꿔줘');
+  await page.press('#waIn', 'Enter');
+  await idle(page);
+  await page.locator('.wa-rp').last().locator('[data-wa-act="rep-go"]').click();
+  await idle(page);
+  const last = db.bturns[db.bturns.length - 1];
+  assert.deepEqual([last.message, last.replace], ['', ASKR.replace]);
+  await page.waitForFunction(() => document.querySelector('#dash > .hd-rep[data-wg="cal"]'));
+  const rep = await page.evaluate(() => { const el = document.querySelector('#dash > .wg[data-wg="cal"]'); return [el.querySelector('.hd-nm').textContent, !!el.querySelector('[data-hd-rst="cal"]'), el.style.gridRow]; });
+  assert.deepEqual(rep, ['이번 주 일정 목록', true, '2 / span 2']);
+  assert.equal((await state(page)).undo, 1);
+  // 처음 확인 카드는 결과로 남는다(다시 누를 수 없다) / the first card keeps its result (no buttons again)
+  assert.deepEqual(await page.locator('.wa-rp').evaluateAll(c => c.map(x => x.querySelectorAll('button').length)), [0, 0]);
+});
+
+test('AI 질문 위젯: 설정만 바꾸는 안내, 통째로 바꾸기는 서버가 막고 패널은 답만 보인다 / AI ask: the settings-only notice; replacing is refused and the panel shows the reply only', async t => {
+  const { page, db } = await fixture(t, { bturns: [{ reply: 'AI 질문 위젯은 홈의 입력창이라 통째로 바꿀 수 없습니다. 안내 문구 · 검색 방식 · 분야 칩은 바꿀 수 있습니다.' },
+    { changed: true, override: { key: 'ask', mode: 'settings', settings: { placeholder: '무엇이든 물어보세요' }, rev: 1, updated_at: 'x' }, reply: "설정을 바꿨습니다: 안내 문구 '무엇이든 물어보세요'." }] });
+  await page.click('#dash [data-wg="ask"] .hd-wa-q');
+  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'ask' && !window.AI365_widgetAgent.state().busy));
+  assert.equal(await page.locator('.wa-hello .s').innerText(), '이 홈에서만 안내 문구 · 검색 방식 · 분야 칩 같은 설정을 바꿉니다. 입력창이라 통째로 바꾸지는 않습니다. 카드의 ↺ 로 되돌립니다.');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.wa-ex .q')].map(e => e.textContent)), ["안내 문구를 '무엇이든 물어보세요'로 바꿔줘", '검색 방식을 자동으로 바꿔줘']);
+  await page.fill('#waIn', 'AI 질문을 통째로 다른 걸로 바꿔줘');
+  await page.press('#waIn', 'Enter');
+  await idle(page);
+  assert.equal(db.bturns[0].snapshot.data.안내_문구, '어떤 업무를 도와드릴까요?');   // AI 질문의 스냅숏 = 지금 설정 / AI ask's snapshot = its current settings
+  assert.deepEqual([await page.locator('#dash [data-hd-rst]').count(), (await state(page)).undo, await page.locator('.wa-rp').count()], [0, 0, 0]);
+  await page.fill('#waIn', "안내 문구를 '무엇이든 물어보세요'로 바꿔줘");
+  await page.press('#waIn', 'Enter');
+  await idle(page);
+  assert.deepEqual([await page.evaluate(() => document.getElementById('miniInput').placeholder), await page.locator('#dash [data-hd-rst="ask"]').count()], ['무엇이든 물어보세요', 1]);
+});
+
+test('영어: 기본 위젯 모드의 이름표 · 첫 화면 · 확인 카드 · 알림은 화면이 영어로 / English: the built-in badge, first screen, confirmation card and note are English', async t => {
+  const ASKR = { kind: 'replace', question: "'일정' 위젯을 통째로 바꿀까요?", hint: '…', cards: [], need: 'x', replace: { request: 'x', view: '', agent: 'auto' } };
+  const { page } = await fixture(t, { lang: 'en', bturns: [{ reply: '', ask: ASKR }] });
+  await page.click('#dash [data-wg="cal"] .hd-wa-q');
+  await until(() => page.evaluate(() => window.AI365_widgetAgent.state().ask === 'cal' && !window.AI365_widgetAgent.state().busy));
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('.wa-askb').textContent, document.querySelector('.wa-hello .s').textContent, document.getElementById('waIn').placeholder]),
+    ['Built-in', 'Answers use only the data it shows. Settings changes or a full rebuild apply to your home only; the ↺ on the card restores it.', 'Ask about Schedule or say what to change']);
+  await page.fill('#waIn', 'replace it');
+  await page.press('#waIn', 'Enter');
+  await idle(page);
+  assert.deepEqual(await page.locator('.wa-rp button').allInnerTexts(), ['Cancel', 'Replace it']);
+  assert.equal(await page.locator('.wa-rp .wa-cn-t').innerText(), 'Confirm the replacement');
 });
 
 

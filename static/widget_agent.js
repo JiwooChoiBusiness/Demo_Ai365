@@ -77,15 +77,20 @@
   // 기본 위젯 질문(2026-12-01, 15절): 묻을 수 있는 기본 위젯('AI 질문'은 입력창이라 뺀다)과 첫 화면 예 [한국어, 영어]
   // asking built-in widgets (2026-12-01, section 15): the askable built-ins (not the AI question input) and their first-screen examples [ko, en]
   // 2026-12-04 근태관리(att) · 그룹웨어 게시판(gwb) 위젯을 없애 목록 · 예에서도 뺐다 / attendance and the groupware board went on 2026-12-04
-  const ASKABLE = ['wx', 'cal', 'tok', 'sc', 'coll', 'org', 'eap'];
+  // 2026-12-07(18절): 기본 위젯은 묻기에 더해 바꿀 수 있다(이 사람의 홈에서만) — 'AI 질문'도 설정은 바꿀 수 있어 목록에 들어왔고, 예에 바꾸기 예를 더했다
+  // since 2026-12-07 (section 18) built-ins can also be changed (on this person's home only); 'AI ask' joins for its settings, and change examples were added
+  const ASKABLE = ['wx', 'cal', 'tok', 'ask', 'sc', 'coll', 'org', 'eap'];
   const ASK_EX = {
-    wx: [['오늘 우산이 필요할까?', 'Do I need an umbrella today?'], ['오늘 최고 · 최저 기온은?', "What are today's high and low?"]],
-    cal: [['오늘 남은 일정은?', 'What is left on my schedule today?'], ['Teams 회의는 몇 개야?', 'How many Teams meetings are there?']],
-    tok: [['내 크레딧은 한도의 몇 %야?', 'What share of my limit have I used?'], ['부서 사용량과 비교해줘', 'Compare it with my department']],
-    sc: [['어떤 바로가기가 있어?', 'Which shortcuts are there?']],
-    coll: [['내 컬렉션 목록을 알려줘', 'List my collections']],
-    org: [['AI 파트 구성원은 몇 명이야?', 'How many people are in the AI part?'], ['파트장 목록을 알려줘', 'List the part leads']],
-    eap: [['결재할 문서 중 가장 오래된 건?', 'Which document to approve is the oldest?'], ['부서별 결재 대기 건수는?', 'How many are pending per department?']],
+    wx: [['오늘 우산이 필요할까?', 'Do I need an umbrella today?'], ['오늘 최고 · 최저 기온은?', "What are today's high and low?"], ['날씨를 부산으로 바꿔줘', 'Switch the weather to Busan']],
+    cal: [['오늘 남은 일정은?', 'What is left on my schedule today?'], ['일정 목록은 Teams 회의만 보여줘', 'Show only Teams meetings in the list'],
+      ['일정 위젯을 이번 주 일정 목록으로 통째로 바꿔줘', "Replace the schedule widget with a list of this week's events"]],
+    tok: [['내 크레딧은 한도의 몇 %야?', 'What share of my limit have I used?'], ['토큰 사용량은 팀만 보여줘', 'Show only the team usage']],
+    ask: [["안내 문구를 '무엇이든 물어보세요'로 바꿔줘", "Change the hint to 'Ask me anything'"], ['검색 방식을 자동으로 바꿔줘', 'Set the search mode to Auto']],
+    sc: [['어떤 바로가기가 있어?', 'Which shortcuts are there?'], ['바로가기에 OneDrive 추가해줘', 'Add OneDrive to the shortcuts']],
+    coll: [['내 컬렉션 목록을 알려줘', 'List my collections'], ['컬렉션은 3개만 보여줘', 'Show only three collections']],
+    org: [['AI 파트 구성원은 몇 명이야?', 'How many people are in the AI part?'], ['조직도는 AI 파트부터 열어줘', 'Open the org chart at the AI part']],
+    eap: [['결재할 문서 중 가장 오래된 건?', 'Which document to approve is the oldest?'], ['부서별 결재 대기 건수는?', 'How many are pending per department?'],
+      ['결재할 문서를 8건까지 보여줘', 'Show up to eight documents to approve']],
   };
 
   function waBlank() { return { v: 2, title: NEW_TITLE, source: null, chart: null, kpis: [], theme: null, insight: '', blocks: [], origins: [] }; }
@@ -245,7 +250,8 @@
       trace: (Array.isArray(m.trace) ? m.trace : []).filter(t => t && typeof t === 'object').slice(0, 40).map(t => ({ agent: STR(t.agent, 40), group: STR(t.group, 40),
         tool: STR(t.tool, 40), label: STR(t.label, 80), ok: !!t.ok, detail: STR(t.detail, 300), say: STR(t.say, 200), round: Math.round(NUM(t.round)) })),
       ask: a,
-      frame: m.frame ? waCleanFrame(m.frame) : null, changes: waCleanChanges(m.changes), refs: waCleanRefs(m.refs), handoff: STR(m.handoff, 2000) };
+      frame: m.frame ? waCleanFrame(m.frame) : null, changes: waCleanChanges(m.changes), refs: waCleanRefs(m.refs), handoff: STR(m.handoff, 2000),
+      note: m.note === 'reset' ? 'reset' : '' };   // note = 카드의 ↺ 로 되돌렸다는 알림(2026-12-07) / note = restored with the card's ↺
   }
   /* 요청 카드(ask)의 모양(2026-12-02, 16절 · 2026-12-04 17절): data = 추가 확인 폼, connect = 비밀 입력 카드(connect.ref 가 있으면 다시 연결),
      permission = 권한 안내 카드(요청 버튼 없음), approval = 내 연결의 상태 카드(승인 대기 · 꺼짐 · 반려, 입력 없음).
@@ -254,11 +260,18 @@
      the request card (2026-12-02, section 16; 2026-12-04, section 17): data = the details form, connect = the secret card (reconnect when
      connect.ref is set), permission = a permission notice (no request button), approval = my connection's state card (pending, off or
      rejected; no input); done = 'connected' (usable) or 'pending' (saved, waiting for an admin). No key value lives anywhere in this shape. */
+  // replace(2026-12-07, 18절) = 기본 위젯을 처음 통째로 바꾸기 전의 확인 카드 {request, view, agent} — done = replaced(바꾸기를 골랐다) · cancelled
+  // replace (2026-12-07, section 18) = the confirmation before a built-in is first replaced {request, view, agent}; done = replaced or cancelled
   function waCleanAsk(a) {
     if (!a || typeof a !== 'object') return null;
-    const kind = ['data', 'connect', 'permission', 'approval'].indexOf(a.kind) >= 0 ? a.kind : 'data';
+    const kind = ['data', 'connect', 'permission', 'approval', 'replace'].indexOf(a.kind) >= 0 ? a.kind : 'data';
     const out = { kind: kind, question: STR(a.question, 200), cards: (Array.isArray(a.cards) ? a.cards : []).filter(c => typeof c === 'string').slice(0, 4).map(c => c.slice(0, 40)),
-      need: STR(a.need, 80), hint: STR(a.hint, 300), done: ['connected', 'pending'].indexOf(a.done) >= 0 ? a.done : '' };
+      need: STR(a.need, 80), hint: STR(a.hint, 300), done: ['connected', 'pending', 'replaced', 'cancelled'].indexOf(a.done) >= 0 ? a.done : '' };
+    if (kind === 'replace') {
+      const r = a.replace && typeof a.replace === 'object' ? a.replace : {};
+      out.replace = { request: STR(r.request, 300), view: ['kpi', 'chart', 'list', 'text'].indexOf(r.view) >= 0 ? r.view : '',
+        agent: ['widget', 'auto'].concat(SOURCES).indexOf(r.agent) >= 0 ? r.agent : 'auto' };
+    }
     if (kind === 'connect') {
       const c = a.connect && typeof a.connect === 'object' ? a.connect : {};
       out.connect = { name: STR(c.name, 40), url: /^https?:\/\//i.test(STR(c.url, 500)) ? STR(c.url, 500) : '', auth_type: AUTH_TYPES.indexOf(c.auth_type) >= 0 ? c.auth_type : '',
@@ -392,10 +405,19 @@
   function waLabel(kind, text) { return (kind + ':' + String(text == null ? '' : text)).slice(0, MAX_LABEL); }
   // 대화 저장본(서버 normalize_chat 이 받는 모양): 그리기 전용 칸(fold)은 빼고, 넘치면 오래된 변경 기록부터, 그다음 오래된 대화부터 버린다
   // the saved conversation: drawing-only fields (fold) left out; over budget, the oldest history goes first, then the oldest messages
+  // 기본 위젯(2026-12-07, 18절)의 기록 = 그때의 바뀐 모습 ov({mode, settings, spec?} 또는 null = 원래 기본 위젯, 표시 모델은 싣지 않는다)
+  // a built-in's history (2026-12-07, section 18) holds the change ov ({mode, settings, spec?} or null = the original), without the display model
+  function waOvSlim(ov) {
+    if (!ov || typeof ov !== 'object' || (ov.mode !== 'settings' && ov.mode !== 'replace')) return null;
+    const out = { mode: ov.mode, settings: ov.settings && typeof ov.settings === 'object' ? ov.settings : {} };
+    if (ov.mode === 'replace') out.spec = ov.spec;
+    return out;
+  }
   function waChatPayload(msgs, undo, label, at) {
     const keep = m => { const o = {}; Object.keys(m || {}).forEach(k => { if (k !== 'fold') o[k] = m[k]; }); return o; };
     const out = { v: 1, msgs: (msgs || []).slice(-MAX_SAVED_MSGS).map(keep),
-      hist: (undo || []).map(u => ({ id: u.id || '', label: u.label || '', at: u.at || '', widget: u.widget })), label: label || '', at: at || '' };
+      hist: (undo || []).map(u => (Object.prototype.hasOwnProperty.call(u, 'ov') ? { id: u.id || '', label: u.label || '', at: u.at || '', ov: waOvSlim(u.ov) }
+        : { id: u.id || '', label: u.label || '', at: u.at || '', widget: u.widget })), label: label || '', at: at || '' };
     const size = () => JSON.stringify(out).length;
     while (size() > CHAT_BUDGET && out.hist.length) out.hist.shift();
     while (size() > CHAT_BUDGET && out.msgs.length > 2) out.msgs.shift();
@@ -437,7 +459,7 @@
     waFrameFromTrace: waFrameFromTrace, waViewOf: waViewOf, waChanges: waChanges, waNext: waNext, waInfo: waInfo, waSizeOf: waSizeOf, waLabel: waLabel,
     waChatPayload: waChatPayload, waAskMessage: waAskMessage, waSourceOf: waSourceOf, waCleanMsg: waCleanMsg, waCleanFrame: waCleanFrame, CHAT_BUDGET: CHAT_BUDGET,
     waCleanAsk: waCleanAsk, waConnCheck: waConnCheck, waLooksSecret: waLooksSecret, waSecretTokens: waSecretTokens, SOURCES: SOURCES,
-    waConnState: waConnState, waIsSuper: waIsSuper, NEED_KINDS: NEED_KINDS };
+    waConnState: waConnState, waIsSuper: waIsSuper, NEED_KINDS: NEED_KINDS, waOvSlim: waOvSlim };
   if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
   if (typeof document === 'undefined') return;
 
@@ -575,11 +597,18 @@
     pt_chart: ['차트', 'Chart'], pt_cards: ['카드', 'Cards'], pt_text: ['글', 'Text'], pt_list: ['목록', 'List'], refsN: ['근거 {n}곳', '{n} passages'],
     previewFail: ['그 모습을 미리 보지 못했습니다', 'That state could not be previewed'],
     chatLoadFail: ['대화 기록을 불러오지 못해 이번 대화는 저장하지 않습니다', 'The saved conversation could not be loaded, so this one will not be saved'],
-    // 기본 위젯 질문(2026-12-01, 15절) / asking built-in widgets
-    askBadge: ['질문', 'Ask'], askHello: ['{name} 위젯에 물어보세요', 'Ask the {name} widget'],
-    askSub: ['이 위젯에 보이는 데이터로만 답합니다. 위젯은 바뀌지 않습니다.', 'Answers use only the data this widget shows; the widget does not change.'],
-    askPh: ['{name} 위젯에 물어보세요', 'Ask the {name} widget'], askSrc: ['데이터 · {s}', 'Data · {s}'],
+    // 기본 위젯 질문(2026-12-01, 15절) · 바꾸기(2026-12-07, 18절) / asking built-in widgets (section 15) and changing them (section 18)
+    askBadge: ['기본 위젯', 'Built-in'], askHello: ['{name} 위젯에 묻거나 바꿔 보세요', 'Ask about or change the {name} widget'],
+    askSub: ['보이는 데이터로 답하고, 이 홈에서만 설정을 바꾸거나 통째로 다시 만듭니다. 바꾼 위젯은 카드의 ↺ 로 되돌립니다.',
+      'Answers use only the data it shows. Settings changes or a full rebuild apply to your home only; the ↺ on the card restores it.'],
+    askSubAsk: ['이 홈에서만 안내 문구 · 검색 방식 · 분야 칩 같은 설정을 바꿉니다. 입력창이라 통째로 바꾸지는 않습니다. 카드의 ↺ 로 되돌립니다.',
+      'Changes settings such as the hint, search mode and field chip on your home only. As the input box it is never replaced; the ↺ on the card restores it.'],
+    askPh: ['{name} 위젯에 묻거나 바꿀 점을 적어 주세요', 'Ask about {name} or say what to change'], askSrc: ['데이터 · {s}', 'Data · {s}'],
     handoff: ['메인 채팅에서 이어 묻기', 'Continue in the main chat'],
+    repTitle: ['통째로 바꾸기 확인', 'Confirm the replacement'], repGo: ['통째로 바꾸기', 'Replace it'], repNo: ['취소', 'Cancel'],
+    repDone: ['통째로 바꾸기를 골랐습니다', 'You chose to replace it'], repCancelled: ['바꾸지 않았습니다', 'Not replaced'],
+    resetNote: ['카드의 ↺ 로 기본 위젯으로 되돌렸습니다', 'Restored to the built-in widget with the ↺ on the card'],
+    hReset: ['기본 위젯으로 되돌림', 'Restored to the built-in'],
   };
   function U(k, v) {
     const p = UI[k];
@@ -656,7 +685,8 @@
     'body.wa-open .wa{display:flex;}',
     /* 질문 모드(2026-12-01, 15절): 편집 도구 · 가져올 곳 고르기 없이, 머리줄에 '질문' 표, 답 아래 [메인 채팅에서 이어 묻기]
        ask mode (2026-12-01, section 15): no edit tools or source pickers, an 'Ask' tag in the head and [Continue in the main chat] under an answer */
-    '.wa.ask .wa-cb,.wa.ask .wa-pb,.wa.ask .wa-tabs{display:none !important;}',
+    /* 2026-12-07(18절): 기본 위젯도 바꾼 것이 기록에 남아 [대화 | 기록] 탭은 보이고 정보 탭만 숨긴다 / built-in changes are kept in the history, so only the info tab hides */
+    '.wa.ask .wa-cb,.wa.ask .wa-pb,.wa.ask [data-wa-tab="info"]{display:none !important;}',
     '.wa-askb{flex-shrink:0;margin-left:8px;padding:1px 8px;border-radius:9999px;background:var(--primary-soft,#F2F6FF);color:var(--primary,#4450CE);font-size:11.5px;line-height:18px;font-weight:600;}',
     '.wa-hand{margin-top:8px;}',
     '.wa-hand-b{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 12px;border:1px solid #CDD1DC;border-radius:9999px;background:#fff;font:inherit;font-size:12.5px;font-weight:600;color:#3E424B;cursor:pointer;}',
@@ -1097,6 +1127,7 @@
     if (kind === 'size') { const p = text.split('x'); return U('hSize', { w: p[0] || '', h: p[1] || '' }); }
     if (kind === 'refresh') return U('hRefresh');
     if (kind === 'restore') return U('hRestore', { l: labelText(text) });
+    if (kind === 'reset') return U('hReset');
     return text;
   }
 
@@ -1222,7 +1253,15 @@
   function paintHome() {
     const hd = HD();
     if (!hd || !hd.preview) return;
-    if (W.ask) { hd.ghost(null); hd.preview('', null); hd.focus(W.shown || W.busy ? W.key : ''); return; }
+    if (W.ask) {
+      hd.ghost(null); hd.preview('', null); hd.focus(W.shown || W.busy ? W.key : '');
+      // 기록 미리보기(2026-12-07, 18절): 고른 그때 모습을 홈의 그 자리에, 아니면 저장된 모습 / a history preview in place, else the saved look
+      if (hd.peekBuiltin) {
+        if (W.peek && W.peek.ready) hd.peekBuiltin(W.key, W.peek.ov);
+        else hd.peekBuiltin(W.key);
+      }
+      return;
+    }
     const peek = W.peek && W.peek.model ? W.peek.model : null, draft = W.busy && W.draft ? W.draft : null;
     const name = peek ? (peek.title || '') : (draft && draft.title ? draft.title : W.widget.title);
     if (W.key) {
@@ -1268,9 +1307,7 @@
   }
   // 탭 · 알림 줄 · 정보(크기 · 위젯 정보 · 지우기) · 기록 / tabs, notice rows, info (size, widget info, delete) and history
   function paintSide() {
-    if (W.ask) W.tab = 'chat';
-    const tabsRow = root.querySelector('.wa-tabs');
-    if (tabsRow) tabsRow.hidden = !!W.ask;
+    if (W.ask && W.tab === 'info') W.tab = 'chat';   // 기본 위젯은 대화 · 기록만(2026-12-07, 18절) / built-ins have chat and history only (section 18)
     root.querySelectorAll('[data-wa-tab]').forEach(t => {
       const on = t.dataset.waTab === W.tab;
       t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on));
@@ -1560,13 +1597,28 @@
     const out = [];
     if (m.text && !m.error && !m.stopped) out.push(btn('copy', ICON.copy, U('copy')));
     if (m.beforeId && W.undo.some(u => u.id === m.beforeId)) out.push(btn('undo-turn', ICON.undo, U('undoTurn')));
-    if (isLast && m.q && !busy()) out.push(btn('retry', ICON.retry, U('retry')));
+    // 기본 위젯이 바뀐 턴은 다시 시도 대신 [이 턴 되돌리기](같은 요청이 두 번 적용되지 않게, 18절) / a built-in turn that changed it offers undo, not retry (section 18)
+    if (isLast && m.q && !busy() && !(W.ask && m.changed)) out.push(btn('retry', ICON.retry, U('retry')));
     return out.length ? '<div class="wa-ft">' + out.join('') + '</div>' : '';
   }
   function whoHtml(res) {
     return '<div class="wa-who"><span>' + TX.agent + '</span>' + (res ? '<button type="button" class="wa-res" data-wa-act="res" data-i18n-skip>' + E(U('resources')) + ICON.chevR + '</button>' : '') + '</div>';
   }
+  // 통째로 바꾸기 확인 카드(2026-12-07, 18절): 무엇이 사라지는지 + [통째로 바꾸기] [취소], 한 번 고르면 결과만 / the replacement confirmation card
+  function replHtml(a, i, live) {
+    const r = a.replace || {};
+    const head = '<div class="wa-cn-t">' + ICON.ask + '<span>' + E(U('repTitle')) + '</span></div><div class="wa-cn-q" data-i18n-skip>' + E(a.question || '') +
+      (r.request ? ' · ' + E(r.request) : '') + '</div>' + (a.hint ? '<div class="wa-cn-h" data-i18n-skip>' + ICON.info + '<span>' + E(a.hint) + '</span></div>' : '');
+    if (a.done || !live) {
+      return '<div class="wa-cn done wa-rp">' + head + (a.done ? lineHtml(a.done === 'replaced' ? 'ok' : 'done', U(a.done === 'replaced' ? 'repDone' : 'repCancelled'), true) : '') + '</div>';
+    }
+    return '<div class="wa-cn wa-rp" role="group" aria-label="' + E(U('repTitle')) + '">' + head + '<div class="wa-cn-ft"><button type="button" class="wa-cn-2" data-wa-act="rep-no" data-mi="' + i + '">' +
+      E(U('repNo')) + '</button><button type="button" class="wa-cn-go" data-wa-act="rep-go" data-mi="' + i + '">' + E(U('repGo')) + '</button></div></div>';
+  }
   function agentHtml(m, i, isLast) {
+    if (m.note === 'reset') {   // 카드의 ↺ 로 되돌렸다는 알림(18절) / the note that the card's ↺ restored it (section 18)
+      return '<div class="wa-m wa-a">' + AV + '<div class="wa-ab"><div class="wa-tx muted" data-i18n-skip>' + E(U('resetNote')) + '</div></div></div>';
+    }
     if (m.error) {
       return '<div class="wa-m wa-a err">' + AV + '<div class="wa-ab">' + whoHtml(false) + '<div class="wa-tx"' + (m.fixed ? '' : ' data-i18n-skip') + '>' + E(m.fixed ? TX.turnFail : m.text) + '</div>' +
         footHtml(m, i, isLast) + '</div></div>';
@@ -1578,6 +1630,7 @@
     else if (m.text) h += '<div class="wa-tx" data-i18n-skip>' + E(m.text) + '</div>';
     if (Array.isArray(m.changes) && m.changes.length) h += changesHtml(m.changes);
     if (m.ask && m.ask.kind === 'connect') h += connHtml(m.ask, i, isLast && !busy());
+    else if (m.ask && m.ask.kind === 'replace') h += replHtml(m.ask, i, isLast && !busy());
     else if (m.ask && m.ask.kind === 'permission') h += permHtml(m.ask);
     else if (m.ask && m.ask.kind === 'approval') h += apprHtml(m.ask);
     else if (m.ask) h += isLast && !busy() ? askFormHtml(m.ask, i) : askStaticHtml(m.ask);
@@ -1605,7 +1658,7 @@
     if (!h && W.ask) {
       const snap = askSnap(W.ask.key), ex = ASK_EX[W.ask.key] || [];
       h = '<div class="wa-hello"><span class="wa-hello-ic" aria-hidden="true">' + ICON.spark + '</span><p class="t" data-i18n-skip>' + E(U('askHello', { name: W.ask.name })) + '</p>' +
-        '<p class="s" data-i18n-skip>' + E(U('askSub')) + '</p>' + (snap && snap.source ? '<p class="h" data-i18n-skip>' + E(U('askSrc', { s: snap.source })) + '</p>' : '') +
+        '<p class="s" data-i18n-skip>' + E(U(W.ask.key === 'ask' ? 'askSubAsk' : 'askSub')) + '</p>' + (snap && snap.source ? '<p class="h" data-i18n-skip>' + E(U('askSrc', { s: snap.source })) + '</p>' : '') +
         '<div class="wa-ex">' + ex.map(q => '<button type="button" data-wa-ex><span class="ic" aria-hidden="true">' + ICON.spark + '</span><span class="tx"><span class="q" data-i18n-skip>' +
           E(q[isEn() ? 1 : 0]) + '</span></span></button>').join('') + '</div></div>';
     }
@@ -1666,7 +1719,7 @@
     if (!opts.trusted && waLooksSecret(text)) { toast(U('secretBlock')); return; }   // 키는 채팅으로 가지 않는다(입력은 그대로 둔다) / keys never go as chat (the input stays)
     const source = opts.source && (opts.source === 'auto' || opts.source === 'internal' || SOURCES.indexOf(opts.source) >= 0) ? opts.source : waSourceOf(W.scope, W.res);
     if (busy()) { enqueue(text, source); return; }
-    if (W.ask) { askSend(text); return; }
+    if (W.ask) { askSend(text, { keepInput: !!opts.keepInput }); return; }
     closeMenu();
     if (!opts.keepInput) { const input = $('#waIn'); input.value = ''; grow(input); }
     W.peek = null; W.stopped = false; W.tab = 'chat'; W.sizeRun = false;
@@ -1778,6 +1831,7 @@
   function settle(seq, fn) { return (...a) => { if (seq !== W.seq) return; W.wait = Math.max(0, W.wait - 1); fn(...a); }; }
   function undo() {
     if (busy() || !W.undo.length) return;
+    if (W.ask) { bRestore(W.undo[W.undo.length - 1].id, true); return; }   // 기본 위젯(18절) / a built-in (section 18)
     const prev = W.undo[W.undo.length - 1], seq = W.seq;
     W.wait++;
     modelOf(prev).then(settle(seq, model => {
@@ -1789,6 +1843,7 @@
   }
   // 지난 모습으로(지금 모습은 기록에 남겨 되돌린 것도 되돌릴 수 있다) / back to an earlier state (the current one stays in the history)
   function restoreTo(id) {
+    if (W.ask) { bRestore(id, false); return; }   // 기본 위젯(18절) / a built-in (section 18)
     const e = W.undo.filter(u => u.id === id)[0];
     if (busy() || !e) return;
     const seq = W.seq;
@@ -1801,6 +1856,7 @@
     }), settle(seq, err => { paint(); toast(err.message || U('restoreFail')); drainSoon(); }));
   }
   function peekAt(id) {
+    if (W.ask) { bPeek(id); return; }   // 기본 위젯(18절) / a built-in (section 18)
     if (busy()) return;
     if (id === 'now' || (W.peek && W.peek.id === id)) { W.peek = null; paint(); return; }
     const e = W.undo.filter(u => u.id === id)[0];
@@ -1820,6 +1876,12 @@
   function retry(i) {
     const m = W.msgs[i];
     if (busy() || i !== W.msgs.length - 1 || !m || m.role !== 'agent' || !m.q) return;
+    if (W.ask) {   // 기본 위젯(18절): 같은 요청을 지금 모습에서 다시 / a built-in: the same request again on the current state
+      const u = W.msgs[i - 1];
+      W.msgs.splice(u && u.role === 'user' ? i - 1 : i);
+      askSend(m.q, { keepInput: true });
+      return;
+    }
     const baseId = m.beforeId || m.base || '';
     const e = baseId ? W.undo.filter(u => u.id === baseId)[0] : null;
     const go = base => {
@@ -2039,7 +2101,8 @@
     W.seq++;
     W.msgs = []; W.undo = []; W.busy = false; W.wait = 0; W.renaming = false; W.draft = null; W.live = null; W.ctrl = null; W.stopped = false;
     W.queue = []; W.peek = null; W.open = {}; W.fold = {}; W.refreshing = false; W.askForm = { mi: -1, opt: '', text: '', err: '' }; W.cn = { mi: -1, name: '', url: '', type: '', hn: '', key: '', why: '', err: '', busy: false }; W.syncing = false;
-    W.hold = false; W.sizeRun = false; W.goneKey = ''; W.want = ''; W.ask = null; W.conns = null;
+    W.hold = false; W.sizeRun = false; W.goneKey = ''; W.want = ''; W.ask = null; W.conns = null; W.bov = null;
+    try { const hd = HD(); if (hd && hd.peekBuiltin) hd.peekBuiltin(''); } catch (e) { /* 홈 격자 없음 / no home grid */ }   // 기본 위젯 기록 미리보기를 걷는다 / drop a built-in history preview
   }
   function reset(note) {
     clearState();
@@ -2101,59 +2164,184 @@
      is added (user decision: suggest only). The conversation is saved per widget like made widgets. */
   function askName(key) {
     try {
-      const head = document.querySelector('#dash [data-wg="' + key + '"] > .wg-head');
+      // 원래 카드의 머리(통째로 바꾼 동안에는 보관 칸에 있다 — 바꾼 카드는 이름이 키로 읽혔다, 독립 검토 2026-12-07)
+      // the original card's head (in the pool while replaced; reading the replacement gave the key as the name, independent review)
+      const head = document.querySelector('.wg[data-wg="' + key + '"]:not(.hd-rep) > .wg-head');
       const tx = head && Array.prototype.filter.call(head.childNodes, n => n.nodeType === 3).map(n => n.textContent).join('').trim();
       if (tx) return tx;
     } catch (e) { /* 홈 격자가 없다 / no home grid */ }
     return key;
   }
+  // 2026-12-07(18절): 바꾼 모습(W.bov = 서버의 전체 모습, null = 원래 기본 위젯)과 변경 기록(W.undo 의 ov)도 받는다 / the change (W.bov) and its history (ov entries) load too
   function openAsk(key) {
     clearState();
     const name = askName(key);
     W.ask = { key: key, name: name };
     W.key = key; W.owner = owner(); W.widget = Object.assign(waBlank(), { title: name }); W.model = waBlankModel();
     W.saved = JSON.stringify(W.widget); W.savedAt = ''; W.label = waLabel('opened', ''); W.at = nowIso();
-    W.chatOk = false; W.wait++; W.tab = 'chat';
+    try { const hd = HD(); W.bov = hd && hd.overrideOf ? hd.overrideOf(key) : null; } catch (e) { W.bov = null; }   // 정의 없는 홈의 것 — 아래에서 바꾼다 / the home's (no definition), replaced below
+    W.chatOk = false; W.wait += 2; W.tab = 'chat';
     closeMenu(); paint();
     try { const hd = HD(); if (hd && hd.focus) hd.focus(key, true); } catch (e) { /* 홈 격자가 없다 / no home grid */ }
-    const seq = W.seq, me = W.owner;
+    const seq = W.seq, me = W.owner, done = () => { W.wait = Math.max(0, W.wait - 1); };
     api('GET', '/api/home/agent/chat/' + encodeURIComponent(key) + '?acting_user_id=' + encodeURIComponent(me)).then(d => {
       if (seq !== W.seq || W.key !== key) return;
-      W.wait = Math.max(0, W.wait - 1); W.chatOk = true;
+      done(); W.chatOk = true;
       const c = d && d.chat && typeof d.chat === 'object' ? d.chat : null;
-      if (c) W.msgs = (Array.isArray(c.msgs) ? c.msgs : []).map(waCleanMsg).filter(Boolean);
+      if (c) {
+        W.msgs = (Array.isArray(c.msgs) ? c.msgs : []).map(waCleanMsg).filter(Boolean).map(m => (m.role === 'agent' && m.frame ? Object.assign(m, { fold: true }) : m));
+        W.undo = (Array.isArray(c.hist) ? c.hist : []).filter(h => h && typeof h === 'object' && Object.prototype.hasOwnProperty.call(h, 'ov')).slice(-MAX_UNDO)
+          .map(h => ({ id: STR(h.id, 40) || newId(), ov: waOvSlim(h.ov), label: STR(h.label, MAX_LABEL), at: STR(h.at, 40) }));
+        if (typeof c.label === 'string' && c.label) W.label = c.label.slice(0, MAX_LABEL);
+        if (typeof c.at === 'string' && c.at) W.at = c.at.slice(0, 40);
+      }
       paint(true); drainSoon();
     }, () => {
       if (seq !== W.seq || W.key !== key) return;
-      W.wait = Math.max(0, W.wait - 1);
+      done();
       paint(); toast(U('chatLoadFail')); drainSoon();
     });
+    api('GET', '/api/home/builtins/' + encodeURIComponent(key) + '?acting_user_id=' + encodeURIComponent(me)).then(d => {
+      if (seq !== W.seq || W.key !== key) return;
+      done();
+      W.bov = d && d.override && typeof d.override === 'object' ? d.override : null;
+      paint(); drainSoon();
+    }, () => { if (seq !== W.seq || W.key !== key) return; done(); paint(); drainSoon(); });
   }
   function askSnap(key) {
     try { return typeof window.AI365_homeSnap === 'function' ? window.AI365_homeSnap(key) : null; } catch (e) { return null; }
   }
-  function askSend(text) {
+  /* 기본 위젯 한 턴(2026-12-07, 18절): POST /api/home/agent/builtin/turn/stream — 묻기 · 설정 바꾸기 · 통째로 바꾸기. 바뀌면 서버가 이미 저장했으므로
+     홈에 바로 그리고(AI365_homeDash.builtin) 앞 모습을 기록에 남긴다. opts.replace = 확인 카드의 [통째로 바꾸기]({request, view, agent}).
+     one built-in turn (2026-12-07, section 18): ask, change settings or replace. A change is already saved by the server, so it is drawn on Home at
+     once (AI365_homeDash.builtin) and the earlier state joins the history. opts.replace = the confirmation card's [Replace it] */
+  function askSend(text, opts) {
+    opts = opts || {};
+    // 그 사이 사람이 바뀌었으면 이전 사람의 기본 위젯을 바꾸지 않는다(독립 검토 — 확인 카드 · 다시 시도도 여기로 온다)
+    // a changed person never changes the previous person's built-in (independent review; the confirmation card and retry come here too)
+    if (owner() !== W.owner) { if (opts.card) opts.card.done = ''; reset(TX.moved); return; }
     closeMenu();
-    const input = $('#waIn'); input.value = ''; grow(input);
+    if (!opts.keepInput) { const input = $('#waIn'); input.value = ''; grow(input); }
     W.peek = null; W.tab = 'chat'; W.stopped = false;
-    const seq = W.seq, me = W.owner, key = W.ask.key, name = W.ask.name;
+    const seq = ++W.seq, me = W.owner, key = W.ask.key, name = W.ask.name, rep = opts.replace || null;
     const history = W.msgs.filter(m => m.text && !m.error && !m.stopped).slice(-20).map(m => ({ role: m.role, text: m.text }));
+    W.msgs.forEach(m => { if (m.role === 'agent' && m.frame) m.fold = true; });   // 지난 생각 과정은 접는다 / earlier thinking folds
     W.msgs.push({ role: 'user', text: text, at: nowIso() });
-    W.busy = true; W.live = { frame: waFrameEmpty() }; W.ctrl = null;
+    W.busy = true; W.live = { frame: waFrameEmpty() };
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    W.ctrl = ctrl;
     paint(true);
-    const snap = askSnap(key);
-    api('POST', '/api/home/agent/ask', { acting_user_id: me, key: key, name: name, snapshot: snap, messages: history, message: text }).then(d => {
+    let result = null, failed = null;
+    const carry = { q: rep ? '' : text };   // 다시 시도는 묻기 · 바꾸기 요청만(확인 카드의 바꾸기는 그 카드로) / retry is for requests, not the card's replacement
+    const onEvent = ev => {
+      if (seq !== W.seq || ev.event === 'draft') return;   // 기본 위젯은 그 자리 초안을 그리지 않는다 / built-ins draw no in-place draft
+      if (ev.event === 'done') { result = ev.data; return; }
+      if (ev.event === 'error') { failed = ev.data || {}; return; }
+      W.live.frame = waFrame(W.live.frame, ev);
+      paintLive(); tr();
+    };
+    const body = { acting_user_id: me, key: key, name: name, snapshot: askSnap(key), messages: history, message: rep ? '' : text };
+    if (rep) body.replace = rep;
+    stream('/api/home/agent/builtin/turn/stream', body, onEvent, ctrl ? ctrl.signal : undefined).then(() => {
       if (seq !== W.seq) return;
-      W.msgs.push({ role: 'agent', text: (d && d.reply) || '', handoff: d && d.answerable === false ? text : '', q: text, at: nowIso() });
-    }, err => {
+      if (owner() !== me) { reset(TX.moved); return; }   // 턴이 도는 사이 사람이 바뀌었다 / the person changed during the turn
+      if (failed) { const err = new Error(typeof failed.detail === 'string' ? failed.detail : ''); err.status = failed.status; throw err; }
+      const d = result;
+      if (!d || !Array.isArray(d.trace)) throw new Error('');
+      const frame = waFrameFromTrace(W.live.frame, d.trace);
+      let beforeId = '';
+      if (d.changed) {
+        beforeId = pushBUndo({ ov: W.bov, label: W.label, at: W.at });
+        W.label = waLabel('turn', (rep ? U('repGo') + ' · ' + rep.request : text).slice(0, 60)); W.at = nowIso();
+      }
+      if (Object.prototype.hasOwnProperty.call(d, 'override')) {   // 서버의 지금 모습(바뀌지 않았어도 — 그 사이 다른 곳에서 바뀌었을 수 있다) / the server's state now
+        W.bov = d.override || null;
+        try { const hd = HD(); if (hd && hd.builtin) hd.builtin(key, W.bov); } catch (e) { /* 홈 격자 없음 / no home grid */ }
+      }
+      W.msgs.push({ role: 'agent', text: d.reply || '', trace: d.trace, ask: d.ask ? waCleanAsk(d.ask) : null, frame: frame, beforeId: beforeId, changed: !!d.changed,
+        handoff: d.answerable === false && !rep ? text : '', q: carry.q, at: nowIso() });
+    }).catch(err => {
       if (seq !== W.seq) return;
-      W.msgs.push({ role: 'agent', error: true, text: err.message || TX.turnFail, fixed: !err.message, q: text, at: nowIso() });
+      if (opts.card) opts.card.done = '';   // 바꾸지 못했으면 확인 카드를 다시 누를 수 있게(독립 검토) / an unfinished replacement leaves the card usable again (review)
+      if (ctrl && ctrl.signal.aborted) {   // 멈추기 — 서버의 지금 모습을 다시 읽어 홈과 맞춘다 / stopped; re-read the server's state to keep Home in step
+        W.msgs.push(Object.assign({ role: 'agent', stopped: true, text: '', frame: W.live ? W.live.frame : waFrameEmpty(), at: nowIso() }, carry));
+        W.stopped = true;
+        syncBov(key, me);
+        return;
+      }
+      W.msgs.push(Object.assign({ role: 'agent', error: true, text: err.message || TX.turnFail, fixed: !err.message, at: nowIso() }, carry));
+      syncBov(key, me);   // 실패해도 서버에 남은 것과 홈을 맞춘다 / a failure re-syncs Home with what the server kept
     }).then(() => {
       if (seq !== W.seq) return;
-      W.busy = false; W.live = null;
+      W.busy = false; W.live = null; W.ctrl = null;
       paint(true); saveChat(); drainSoon();
       const inp = $('#waIn'); if (inp && W.shown) inp.focus();
     });
+  }
+  // 서버의 지금 모습을 다시 읽어 홈에 맞춘다(멈춘 턴 뒤) / re-reads the server's state and fits Home (after a stopped turn)
+  function syncBov(key, me) {
+    api('GET', '/api/home/builtins/' + encodeURIComponent(key) + '?acting_user_id=' + encodeURIComponent(me)).then(d => {
+      if (!W.ask || W.ask.key !== key || W.owner !== me) return;
+      W.bov = d && d.override ? d.override : null;
+      try { const hd = HD(); if (hd && hd.builtin) hd.builtin(key, W.bov); } catch (e) { /* 홈 격자 없음 / no home grid */ }
+    }, () => {});
+  }
+  // 기본 위젯의 기록 한 칸 = 그때 모습 ov(null = 원래 기본 위젯) / a built-in history entry = that state's ov (null = the original)
+  function pushBUndo(e) {
+    const id = newId();
+    W.undo.push({ id: id, ov: e.ov ? (e.ov.mode === 'replace' ? Object.assign(waOvSlim(e.ov), { model: e.ov.model || null }) : waOvSlim(e.ov)) : null, label: e.label, at: e.at });
+    if (W.undo.length > MAX_UNDO) W.undo.shift();
+    return id;
+  }
+  // 통째로 바꾼 모습의 표시 모델(기록에서 불러온 것은 모델이 없다 — 서버가 계산한다) / a replaced state's display model (loaded history has none; the server computes it)
+  function bModel(e) {
+    if (!e.ov || e.ov.mode !== 'replace' || e.ov.model) return Promise.resolve(e.ov);
+    return api('POST', '/api/home/agent/model', { acting_user_id: owner(), widget: e.ov.spec }).then(d => { e.ov.model = d.model; return e.ov; });
+  }
+  // 기본 위젯 되돌리기(2026-12-07, 18절): 그때 모습을 서버에 다시 저장(PUT, 서버가 다시 검사)하고 홈에 그린다. pop = [되돌리기](기록 맨 위를 빼며)
+  // restoring a built-in: the state is saved again (PUT, re-checked by the server) and drawn on Home; pop = [Undo] (takes the top entry off)
+  function bRestore(id, pop) {
+    const e = W.undo.filter(u => u.id === id)[0];
+    if (busy() || !e || !W.ask) return;
+    if (owner() !== W.owner) { reset(TX.moved); return; }   // 사람이 바뀌었다(독립 검토) / the person changed (review)
+    const seq = W.seq, me = W.owner, key = W.ask.key;
+    W.wait++; paint();
+    api('PUT', '/api/home/builtins/' + encodeURIComponent(key), { acting_user_id: me, override: waOvSlim(e.ov) }).then(settle(seq, d => {
+      if (owner() !== me) { reset(TX.moved); return; }
+      if (pop) W.undo = W.undo.filter(u => u !== e);
+      else pushBUndo({ ov: W.bov, label: W.label, at: W.at });
+      W.bov = d && d.override ? d.override : null;
+      W.label = pop ? e.label : waLabel('restore', e.label); W.at = pop ? e.at : nowIso(); W.peek = null;
+      try { const hd = HD(); if (hd && hd.builtin) { if (hd.peekBuiltin) hd.peekBuiltin(key); hd.builtin(key, W.bov); } } catch (x) { /* 홈 격자 없음 / no home grid */ }
+      toast(pop ? TX.undone : U('restored'));
+      paint(); saveChat(); drainSoon();
+    }), settle(seq, err => { paint(); toast(err.message || U('restoreFail')); drainSoon(); }));
+  }
+  function bPeek(id) {
+    if (busy()) return;
+    if (id === 'now' || (W.peek && W.peek.id === id)) { W.peek = null; paint(); return; }
+    const e = W.undo.filter(u => u.id === id)[0];
+    if (!e) return;
+    W.peek = { id: id, label: e.label, ov: e.ov, ready: !(e.ov && e.ov.mode === 'replace' && !e.ov.model) };
+    try { const hd = HD(); if (hd && hd.focus) hd.focus(W.key, true); } catch (x) { /* 홈 격자 없음 / no home grid */ }
+    if (!W.peek.ready) {
+      const seq = W.seq;
+      W.wait++;
+      bModel(e).then(settle(seq, () => { if (W.peek && W.peek.id === id) W.peek.ready = true; paint(); drainSoon(); }),
+        settle(seq, () => { W.peek = null; paint(); toast(U('previewFail')); drainSoon(); }));
+    }
+    paint();
+  }
+  // 카드의 ↺ 로 되돌렸다(static/home_dash.js): 이 위젯을 보고 있으면 앞 모습을 기록에 남기고 대화에 알린다 / restored with the card's ↺: kept in the history and noted in the chat
+  function onBuiltinReset(key, removed) {
+    if (!W.built || !W.ask || W.ask.key !== key) return;
+    const before = removed && typeof removed === 'object' ? removed : W.bov;
+    if (before) pushBUndo({ ov: before, label: W.label, at: W.at });
+    W.bov = null; W.peek = null;
+    W.label = waLabel('reset', ''); W.at = nowIso();
+    W.msgs.push({ role: 'agent', text: '', note: 'reset', at: nowIso() });
+    paint(true);
+    if (!busy()) saveChat();
   }
   // 확인 창(반영하지 못한 변경 · 위젯 지우기). raw = 화면이 언어를 고른 글(사전을 거치지 않는다) / a confirmation; raw = text already in the screen's language
   function ask(o) {
@@ -2391,6 +2579,13 @@
       else if (a === 'put-home') putHome();
       else if (a === 'delete') askDelete();
       else if (a === 'handoff') { const m = W.msgs[i]; if (m && m.handoff && typeof window.AI365_homeGoChat === 'function') window.AI365_homeGoChat(m.handoff); }
+      else if (a === 'rep-go' || a === 'rep-no') {   // 통째로 바꾸기 확인 카드(18절) / the replacement confirmation card (section 18)
+        const m = W.msgs[i];
+        if (!m || !m.ask || m.ask.kind !== 'replace' || m.ask.done || busy() || !W.ask) return;
+        m.ask.done = a === 'rep-go' ? 'replaced' : 'cancelled';
+        if (a === 'rep-go' && m.ask.replace && m.ask.replace.request) askSend(U('repGo'), { replace: m.ask.replace, keepInput: true, card: m.ask });
+        else { paintChat(); saveChat(); }
+      }
       return;
     }
     const b = t.closest('[data-wa]');
@@ -2496,6 +2691,8 @@
     if (busy()) { W.goneKey = W.key; return; }
     reset('');
   });
+  // 홈 카드의 ↺ 로 기본 위젯을 되돌렸다(18절): 이 위젯을 보고 있으면 기록 · 대화에 남긴다 / a built-in restored with the card's ↺ (section 18)
+  document.addEventListener('ai365-home-builtin-reset', e => { if (e.detail && e.detail.key) onBuiltinReset(e.detail.key, e.detail.removed); });
   // 홈 격자가 다시 그려지면(읽기 · 배치 저장 · 너비 변화) 그 자리 그리기 · 강조를 다시 맞추고, 열려 있으면 크기 칸 · '홈에 없음' 알림도
   // when the home grid is redrawn (a read, a layout save, a width change) the in-place drawing and the mark are re-applied, plus the size cells and the off-Home notice while open
   document.addEventListener('ai365-home-dash', () => {

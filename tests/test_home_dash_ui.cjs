@@ -291,7 +291,9 @@ function fromColumns(columns) {
 async function fixture(t, opts) {
   opts = opts || {};
   const db = { saved: opts.saved !== false, config: opts.config || DEFAULT(), custom: (opts.custom || []).slice(), puts: [], deletes: [], deletedAs: [], gets: 0, asked: [],
-    others: opts.others || {}, hold: false, held: [], dataAsks: [], fresh: opts.fresh || {}, holdPut: !!opts.holdPut, heldPuts: [], holdData: !!opts.holdData, heldData: [] };
+    others: opts.others || {}, hold: false, held: [], dataAsks: [], fresh: opts.fresh || {}, holdPut: !!opts.holdPut, heldPuts: [], holdData: !!opts.holdData, heldData: [],
+    // 기본 위젯 바꾸기(2026-12-07, 18절): 서버의 기본 위젯 목록(override 포함)은 ↺(DELETE)가 바꾼다 / the built-in list (overrides included), changed by ↺ (DELETE)
+    builtins: JSON.parse(JSON.stringify(opts.builtins || BUILTIN)), resets: [] };
   const who = id => ((id && db.others[id]) ? db.others[id] : db);   // 신원별 저장소(기본 사용자 = db) / per-identity store (the default user is db)
   const page = await browser.newPage({ viewport: { width: opts.width || 1500, height: opts.height || 1500 }, reducedMotion: opts.motion ? 'no-preference' : 'reduce' });
   const errors = [];
@@ -317,7 +319,7 @@ async function fixture(t, opts) {
       const id = u.searchParams.get('acting_user_id') || '', me = who(id);
       db.asked.push(id);
       // 답의 내용은 읽은 시점의 것(붙잡아 두었다 늦게 보내도 그때 내용이다) / the answer holds what was read at that moment, even when it is sent late
-      const body = opts.badGet ? {} : { layout_options: [], config: Object.assign({ saved: me.saved }, JSON.parse(JSON.stringify(me.config))), widgets: (opts.builtins || BUILTIN).concat(me.custom) };
+      const body = opts.badGet ? {} : { layout_options: [], config: Object.assign({ saved: me.saved }, JSON.parse(JSON.stringify(me.config))), widgets: JSON.parse(JSON.stringify(db.builtins)).concat(me.custom) };
       const answer = () => ((opts.failGets && db.gets <= opts.failGets) ? json({ detail: 'down' }, 500) : json(body));
       if (db.hold) { db.held.push(answer); return undefined; }
       return opts.slowGet ? setTimeout(answer, opts.slowGet) : answer();
@@ -343,6 +345,21 @@ async function fixture(t, opts) {
       const answer = () => (m ? json({ key: data[1], model: m, fetched_at: '2026-11-16T10:00:00' }) : json({ detail: '존재하지 않는 위젯입니다' }, 404));
       if (db.holdData) { db.heldData.push(answer); return undefined; }   // db.heldData[i]() 가 보낸다 / sent by db.heldData[i]()
       return answer();
+    }
+    // ↺ 기본 위젯으로 되돌리기(18절) = 서버처럼 그 사람의 바꾼 모습을 지우고 지운 것을 돌려준다 / ↺ restore (section 18), like the server
+    const bi = u.pathname.match(/^\/api\/home\/builtins\/([^/]+)$/);
+    if (bi && req.method() === 'DELETE') {
+      db.resets.push({ key: bi[1], who: u.searchParams.get('acting_user_id') || '' });
+      if (opts.failReset) return json({ detail: '되돌리지 못했습니다' }, 503);
+      const w = db.builtins.filter(x => x.key === bi[1])[0], removed = w && w.override ? Object.assign({ key: bi[1], rev: 1 }, w.override) : null;
+      if (w) delete w.override;
+      return json({ ok: true, key: bi[1], removed: removed });
+    }
+    const bd = u.pathname.match(/^\/api\/home\/builtins\/([^/]+)\/data$/);
+    if (bd) {   // 통째로 바꾼 기본 위젯의 새로 가져오기 / refreshing a replaced built-in
+      db.dataAsks.push({ key: bd[1], who: u.searchParams.get('acting_user_id') || '', builtin: true });
+      const m = db.fresh[bd[1]];
+      return m ? json({ key: bd[1], model: m, fetched_at: '2026-12-07T10:00:00' }) : json({ detail: '통째로 바꾼 기본 위젯이 아닙니다' }, 404);
     }
     const one = u.pathname.match(/^\/api\/home\/widgets\/([^/]+)$/);
     if (one && req.method() === 'DELETE') {
@@ -1355,9 +1372,10 @@ test('만든 위젯 머리 = 이름 + [위젯 에이전트로 고치기] 아이�
   assert.deepEqual([await head.innerText(), await head.locator('[data-hd-wa]').getAttribute('title'), await head.locator('[data-hd-wa]').getAttribute('type')],
     ['지점별 매출', '위젯 에이전트로 고치기', 'button']);
   assert.deepEqual(await page.locator('#dash > .hd-cw [data-hd-wa]').evaluateAll(b => b.map(x => x.dataset.hdWa)), ['cw_11111111', 'cw_22222222']);
-  // 기본 위젯에는 묻기 아이콘(2026-12-01, 'AI 질문' 위젯은 빼고) / built-ins get an ask icon (2026-12-01, not the AI question widget)
-  assert.deepEqual(await page.locator('#dash > .wg:not(.hd-cw) [data-hd-wa]').evaluateAll(b => [...new Set(b.map(x => x.className + '|' + x.title))]), ['hd-btn hd-wa hd-wa-q|위젯 에이전트에게 묻기']);
-  assert.equal(await page.locator('#dash > .wg[data-wg="ask"] [data-hd-wa]').count(), 0);
+  // 기본 위젯에는 묻기 아이콘(2026-12-01). 2026-12-07(18절): 묻거나 바꾸기 — 'AI 질문'도 설정은 바꿀 수 있어 아이콘이 붙는다
+  // built-ins get an ask icon (2026-12-01); since 2026-12-07 (section 18) it asks or changes, and AI ask gets one too (its settings can change)
+  assert.deepEqual(await page.locator('#dash > .wg:not(.hd-cw) [data-hd-wa]').evaluateAll(b => [...new Set(b.map(x => x.className + '|' + x.title))]), ['hd-btn hd-wa hd-wa-q|위젯 에이전트에게 묻거나 바꾸기']);
+  assert.equal(await page.locator('#dash > .wg[data-wg="ask"] [data-hd-wa]').count(), 1);
   await page.evaluate(() => { window.__opened = []; window.AI365_widgetAgent.open = k => window.__opened.push(k); });
   await page.click('#dash > .wg[data-wg="cw_22222222"] [data-hd-wa]');
   assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222']);
@@ -1372,18 +1390,19 @@ test('만든 위젯 머리 = 이름 + [위젯 에이전트로 고치기] 아이�
   await page.click('#dash > .wg[data-wg="cw_22222222"] .hd-nm');
   await page.click('#dash > .wg[data-wg="wx"] .wg-head', { position: { x: 20, y: 20 } });
   await page.click('#dash > .wg[data-wg="ask"] .wg-head', { position: { x: 20, y: 20 } });
-  assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222', 'cw_11111111', 'wx']);
+  await page.click('#dash > .wg[data-wg="ask"] #miniInput');   // 입력창을 누른 것은 바꾸지 않는다 / a click in its input never switches
+  assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222', 'cw_11111111', 'wx', 'ask']);   // 2026-12-07: AI 질문도 / AI ask too
   await page.evaluate(() => { document.body.classList.remove('wa-open'); window.AI365_homeDash.focus(''); });
   // 배치 편집 중: 위젯 안은 눌리지 않고(덮개), 눌린 것으로 쳐도 열지 않는다 / while editing the inside is inert (covers), and even a dispatched click opens nothing
   await openEdit(page);
   assert.equal(await page.evaluate(() => !!document.querySelector('#dash > .wg[data-wg="cw_11111111"] [data-hd-wa]').closest('[inert]')), true);
   await page.evaluate(() => document.querySelector('#dash > .wg[data-wg="cw_11111111"] [data-hd-wa]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222', 'cw_11111111', 'wx']);   // 더 열리지 않았다 / nothing more opened
+  assert.deepEqual(await page.evaluate(() => window.__opened), ['cw_22222222', 'cw_11111111', 'wx', 'ask']);   // 더 열리지 않았다 / nothing more opened
   await page.click('[data-hd-act="cancel"]');
   // 영어: 아이콘 이름 · 머리줄 아이콘은 사전이, 위젯 이름은 그대로 / English: the dictionary names the icons; the widget name stays
   const en = await fixture(t, { lang: 'en', config: grid('1:1:1', 'wx 0 0 1 1', 'ask 1 0 1 1', 'org 2 0 1 2', 'cw_11111111 0 1 1 2'), custom: [SALES] });
   await en.page.waitForFunction(() => document.querySelector('#dash > .hd-cw [data-hd-wa]').title === 'Edit with the Widget Agent' && document.getElementById('waBtn').title === 'Widget Agent'
-    && document.querySelector('#dash > .wg[data-wg="wx"] .hd-wa-q').title === 'Ask the Widget Agent');   // 기본 위젯 묻기 아이콘(2026-12-01) / the built-in ask icon
+    && document.querySelector('#dash > .wg[data-wg="wx"] .hd-wa-q').title === 'Ask or change with the Widget Agent');   // 기본 위젯 아이콘(2026-12-07 묻거나 바꾸기) / the built-in icon (ask or change since 2026-12-07)
   assert.equal(await en.page.locator('#dash > .wg[data-wg="cw_11111111"] .hd-nm').innerText(), '지점별 매출');
 });
 
@@ -1504,4 +1523,158 @@ test('고치는 위젯 강조(focus): 다시 읽어도 · 위젯이 새로 그�
   assert.equal(await page.evaluate(() => window.AI365_homeDash.place('cw_22222222')), true);
   assert.deepEqual(await marked(), ['cw_22222222']);
   assert.deepEqual([await focus(''), await marked()], [false, []]);
+});
+
+/* ── 기본 위젯 바꾸기(2026-12-07, docs/widget-agent.md 18절) / changing built-ins (section 18) ── */
+const withOv = ov => BUILTIN.map(b => (ov[b.key] ? Object.assign({}, b, { override: ov[b.key] }) : b));
+const SET_OV = {
+  wx: { mode: 'settings', settings: { title: '우리 날씨', accent: 'green', city: '부산' }, updated_at: '2026-12-07T10:00:00' },
+  cal: { mode: 'settings', settings: { filter: 'teams' }, updated_at: '2026-12-07T10:00:00' },
+  tok: { mode: 'settings', settings: { rows: 'team', limits: false }, updated_at: '2026-12-07T10:00:00' },
+  ask: { mode: 'settings', settings: { placeholder: '무엇이든 물어보세요', scope: '외부', field: 'knowledge' }, updated_at: '2026-12-07T10:00:00' },
+  sc: { mode: 'settings', settings: { tiles: ['onedrive', 'mail', 'custom'], custom_name: '사내 위키', custom_url: 'https://wiki.example.com/a' }, updated_at: '2026-12-07T10:00:00' },
+  org: { mode: 'settings', settings: { dept: 'AI 파트', roman: false }, updated_at: '2026-12-07T10:00:00' },
+  eap: { mode: 'settings', settings: { counts: ['pending', 'rejected'], docs: 3 }, updated_at: '2026-12-07T10:00:00' },
+};
+const REP_MODEL = { v: 2, title: '이번 주 일정 목록', kpis: [], chart: null, theme: null, insight: '', insight_wait: false, refs: [], origins: [], refresh: false, needs_data: false, empty: false,
+  blocks: [{ type: 'list', items: [{ title: '주간 업무 회의', sub: '12/07 10:00 · Teams', url: '' }, { title: '데이터 리뷰', sub: '12/07 16:30 · Teams', url: '' }] }] };
+const REP_OV = { mode: 'replace', settings: {}, updated_at: '2026-12-07T10:05:00', model: REP_MODEL };
+// 홈이 그린 기본 위젯의 모습(설정이 닿는 곳만) / what the home drew for the built-ins (only where settings reach)
+const builtinLook = page => page.evaluate(() => {
+  const q = s => document.querySelector(s), qa = s => [].slice.call(document.querySelectorAll(s));
+  const title = k => { const h = q('#dash [data-wg="' + k + '"] > .wg-head'); const n = [].filter.call(h.childNodes, x => x.nodeType === 3 && x.nodeValue.trim())[0]; return n ? n.nodeValue.trim() : ''; };
+  return {
+    wx: [title('wx'), q('#dash [data-wg="wx"] .wx-loc').textContent.trim(), q('#dash [data-wg="wx"]').classList.contains('hd-acc')],
+    cal: [q('#calScopeTx').textContent, qa('#calList .ev-n').map(e => e.textContent)],
+    tok: [qa('#dash [data-wg="tok"] .cr-row').map(r => getComputedStyle(r).display), qa('#dash [data-wg="tok"] .cr-sub').map(s => getComputedStyle(s).display)],
+    ask: [q('#miniInput').placeholder, q('#scopeTx').textContent, q('#miniChip').style.display === 'none' ? '' : q('#miniChipTx').textContent],
+    sc: qa('#dash [data-wg="sc"] .sc-tile').map(b => b.textContent.trim() + '|' + b.dataset.url),
+    org: [q('#opTree .ot-row.sel').dataset.og, q('#dash [data-wg="org"]').classList.contains('og-noroman')],
+    eap: [qa('#eapKpis .eap-k').map(k => k.dataset.eapk), qa('#eapList [data-eapdoc]').length],
+    rst: qa('#dash [data-hd-rst]').map(b => b.dataset.hdRst),
+  };
+});
+const DEFAULT_LOOK = {
+  wx: ['오늘의 날씨', '서울', false], cal: ['전체 일정', ['주간 업무 회의', '경력 채용 면접', '데이터 리뷰']], tok: [['flex', 'flex'], ['inline', 'inline']],
+  ask: ['어떤 업무를 도와드릴까요?', '사내', '그룹웨어'],
+  sc: ['Outlook 메일|https://outlook.office.com/mail', 'Outlook 일정|https://outlook.office.com/calendar', 'SharePoint|https://www.office.com/launch/sharepoint',
+    'Teams|https://teams.microsoft.com', 'Microsoft To Do|https://to-do.office.com'],
+  org: ['재무회계파트', false], eap: [['pending', 'progress', 'done', 'rejected'], 5], rst: [],
+};
+
+test('기본 위젯 바꾸기: 대시보드의 override 설정을 홈 파일의 apply 로 그리고(제목 · 강조 색 · 도시 · 일정 목록 · 토큰 줄 · 안내 문구 · 타일 · 부서 · 건수 칸), 바뀐 위젯에만 ↺ 가 늘 보인다 / changed built-ins: override settings are drawn by the home file\'s apply, and only changed widgets show an always-visible ↺', async t => {
+  const { page } = await fixture(t, { builtins: withOv(SET_OV) });
+  await page.waitForFunction(() => document.querySelector('#dash [data-wg="sc"] .sc-tile[data-sc="onedrive"]'));
+  assert.deepEqual(await builtinLook(page), {
+    wx: ['우리 날씨', '부산', true], cal: ['Teams 회의', ['주간 업무 회의', '데이터 리뷰']], tok: [['none', 'flex'], ['none', 'none']],
+    ask: ['무엇이든 물어보세요', '외부', '지식 관리'],
+    sc: ['OneDrive|https://www.office.com/launch/onedrive', 'Outlook 메일|https://outlook.office.com/mail', '사내 위키|https://wiki.example.com/a'],
+    org: ['AI 파트', true], eap: [['pending', 'rejected'], 3], rst: ['wx', 'ask', 'org', 'cal', 'sc', 'eap', 'tok'],
+  });
+  // 바꾸지 않은 위젯(컬렉션)에는 없다. ↺ = 제목 바로 뒤, 늘 보이고(마우스를 올리지 않아도) 이름은 title / none on unchanged ones; right after the title, always visible, named by title
+  const r = await page.evaluate(() => {
+    const b = document.querySelector('#dash [data-wg="cal"] [data-hd-rst]');
+    return { prev: b.previousSibling.nodeType === 3 ? b.previousSibling.nodeValue.trim() : '', title: b.title, type: b.type, opacity: getComputedStyle(b).opacity,
+      vis: getComputedStyle(b).visibility, coll: !!document.querySelector('#dash [data-wg="coll"] [data-hd-rst]'), custom: document.querySelector('#dash [data-sc="custom"] span:last-child').hasAttribute('data-i18n-skip') };
+  });
+  assert.deepEqual(r, { prev: '일정', title: '기본 위젯으로 되돌리기', type: 'button', opacity: '1', vis: 'visible', coll: false, custom: true });
+  // 일정 알약 = 누르면 목록 고르기(이 화면에서만, 서버에 보내지 않는다) / the schedule pill picks the list for this page only (nothing is sent)
+  await page.click('#calScope');
+  await page.click('#miniPop [data-calf="offline"]');
+  assert.deepEqual((await builtinLook(page)).cal, ['대면 일정', ['경력 채용 면접']]);
+  // 배치 편집 중에는 ↺ 가 숨는다(덮개의 ✕ · 칸 수와 겹치지 않게) / while editing the layout the ↺ hides (no overlap with the cover's controls)
+  await openEdit(page);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#dash [data-wg="cal"] [data-hd-rst]')).visibility), 'hidden');
+  await page.click('[data-hd-act="cancel"]');
+});
+
+test('통째로 바꾼 기본 위젯은 그 자리 · 크기 그대로 모델로 그리고(원래 카드는 보관 칸), ↺ → 확인 창 → DELETE → 원래 위젯과 기본 설정으로 돌아온다(새로 불러오지 않는다) / a replaced built-in is drawn from its model in the same spot; ↺ → dialog → DELETE → the original returns with default settings, no reload', async t => {
+  const { page, db } = await fixture(t, { builtins: withOv({ cal: REP_OV, sc: SET_OV.sc }) });
+  await page.waitForFunction(() => document.querySelector('#dash > .wg.hd-rep[data-wg="cal"]'));
+  const rep = await page.evaluate(() => {
+    const el = document.querySelector('#dash > .wg[data-wg="cal"]');
+    return { rep: el.classList.contains('hd-rep'), area: [el.style.gridColumn, el.style.gridRow], name: el.querySelector('.hd-nm').textContent,
+      items: [].map.call(el.querySelectorAll('.hw-ls .t'), x => x.textContent), head: [].map.call(el.querySelector('.wg-head').children, c => c.className),
+      original: !!document.querySelector('#hdPool #calGrid'), cards: document.querySelectorAll('#dash > .wg[data-wg="cal"]').length };
+  });
+  assert.deepEqual(rep, { rep: true, area: ['1 / span 1', '2 / span 2'], name: '이번 주 일정 목록', items: ['주간 업무 회의', '데이터 리뷰'],
+    head: ['hd-nm', 'hd-rst', 'sp', 'hd-btn hd-wa'], original: true, cards: 1 });
+  assert.deepEqual(await stateRows(page), DEFAULT_ROWS);   // 배치는 그대로 / the layout is unchanged
+  await page.evaluate(() => { window.__resets = []; document.addEventListener('ai365-home-builtin-reset', e => window.__resets.push(e.detail)); });
+  // 확인 창에서 닫으면 아무것도 지우지 않는다 / closing the dialog deletes nothing
+  await page.click('#dash [data-hd-rst="cal"]');
+  assert.deepEqual(await page.evaluate(() => [document.getElementById('hdDlgTt').textContent, document.querySelector('#hdOv .hd-dlg-bd').textContent]),
+    ['기본 위젯으로 되돌리기', '일정위젯을 기본 위젯으로 되돌릴까요?']);
+  await page.click('#hdOv [data-hd-dlg="x"]');
+  assert.equal(db.resets.length, 0);
+  // 되돌리기 → 원래 일정 카드 · 그 자리, 바로가기는 기본 타일 5개로 / restore → the original schedule card in the same spot, shortcuts back to the five default tiles
+  await page.click('#dash [data-hd-rst="cal"]');
+  await confirm(page);
+  await page.waitForFunction(() => !document.querySelector('#dash > .hd-rep'));
+  await page.click('#dash [data-hd-rst="sc"]');
+  await confirm(page);
+  await page.waitForFunction(() => !document.querySelector('#dash [data-hd-rst]'));
+  assert.deepEqual(db.resets, [{ key: 'cal', who: '' }, { key: 'sc', who: '' }]);
+  const back = await page.evaluate(() => { const el = document.querySelector('#dash > .wg[data-wg="cal"]'); return [!!el.querySelector('#calGrid'), el.style.gridColumn, el.style.gridRow]; });
+  assert.deepEqual(back, [true, '1 / span 1', '2 / span 2']);
+  assert.deepEqual(await builtinLook(page), DEFAULT_LOOK);
+  assert.deepEqual(await page.evaluate(() => window.__resets.map(d => [d.key, d.removed && d.removed.mode])), [['cal', 'replace'], ['sc', 'settings']]);
+  assert.deepEqual(await page.evaluate(() => [window.AI365_homeDash.overrideOf('cal'), window.AI365_homeDash.overrideOf('sc'), document.getElementById('toast').textContent]),
+    [null, null, '기본 위젯으로 되돌렸습니다']);
+  // 다시 읽어도 원래대로(서버도 지웠다) / a re-read keeps the originals (the server removed them too)
+  await page.evaluate(() => window.AI365_homeDash.reload());
+  assert.deepEqual((await builtinLook(page)).rst, []);
+});
+
+test('↺ 가 실패하면 알리고 바뀐 모습은 그대로, 패널이 쓰는 builtin · peekBuiltin 은 저장된 모습을 바꾸거나 잠깐 보인다 / a failed ↺ says so and keeps the change; builtin and peekBuiltin (used by the panel) apply a saved change or preview one', async t => {
+  const { page, db } = await fixture(t, { builtins: withOv({ tok: SET_OV.tok }), failReset: true });
+  await page.waitForFunction(() => document.querySelector('#dash [data-hd-rst="tok"]'));
+  await page.click('#dash [data-hd-rst="tok"]');
+  await confirm(page);
+  await page.waitForFunction(() => document.getElementById('toast').textContent === '되돌리지 못했습니다');
+  assert.deepEqual([db.resets.length, (await builtinLook(page)).rst], [1, ['tok']]);
+  // builtin(키, 모습) = 저장된 바뀐 모습을 그린다(↺ 도), null = 원래대로 / builtin(key, change) draws a saved change (↺ too); null restores
+  await page.evaluate(m => window.AI365_homeDash.builtin('cal', { mode: 'replace', settings: {}, model: m, rev: 2, spec: {}, updated_at: 'x' }), REP_MODEL);
+  await page.waitForFunction(() => document.querySelector('#dash > .hd-rep[data-wg="cal"]'));
+  assert.equal(await page.evaluate(() => window.AI365_homeDash.overrideOf('cal').mode), 'replace');
+  await page.evaluate(() => window.AI365_homeDash.builtin('tok', null));
+  assert.deepEqual((await builtinLook(page)).tok, DEFAULT_LOOK.tok);
+  // peekBuiltin = 저장하지 않고 잠깐(기록 미리보기), 같은 미리보기를 또 불러도 다시 그리지 않는다, undefined 면 저장된 모습으로
+  // peekBuiltin = a preview without saving (history); the same preview again redraws nothing; undefined returns to the saved look
+  const peek = { mode: 'settings', settings: { filter: 'offline' } };
+  const n = await page.evaluate(p => {
+    let redraws = 0;
+    document.addEventListener('ai365-home-dash', () => { redraws++; });
+    window.__peek = p;
+    window.AI365_homeDash.peekBuiltin('cal', window.__peek);
+    window.AI365_homeDash.peekBuiltin('cal', window.__peek);
+    return redraws;
+  }, peek);
+  assert.equal(n, 1);
+  assert.deepEqual((await builtinLook(page)).cal, ['대면 일정', ['경력 채용 면접']]);
+  assert.equal(await page.evaluate(() => !!document.querySelector('#dash > .hd-rep')), false);   // 미리보기 동안은 원래 카드에 그 설정 / the preview shows the original card with those settings
+  await page.evaluate(() => window.AI365_homeDash.peekBuiltin('cal'));
+  assert.equal(await page.evaluate(() => !!document.querySelector('#dash > .hd-rep[data-wg="cal"]')), true);   // 저장된 통째로 바꾼 모습으로 / back to the saved replacement
+  // 브라우저 캐시(v5)에도 바뀐 모습이 적힌다(정의 없이) / the v5 cache carries the change too (without a definition)
+  const cache = await page.evaluate(() => JSON.parse(localStorage.getItem('ai365_home_dash_v5')).widgets.filter(w => w.override).map(w => [w.key, w.override.mode, !!w.override.model, 'spec' in w.override]));
+  assert.deepEqual(cache, [['cal', 'replace', true, false]]);
+});
+
+test('영어: ↺ 이름 · 확인 창 · 일정 목록 알약 · 도시는 사전이 바꾸고, 사용자가 바꾼 제목과 직접 넣은 바로가기 이름은 그대로 / English: the ↺, its dialog, the list pill and cities come from the dictionary; custom titles and tile names stay', async t => {
+  const { page } = await fixture(t, { lang: 'en', builtins: withOv({ wx: SET_OV.wx, cal: SET_OV.cal, sc: SET_OV.sc }) });
+  await page.waitForFunction(() => document.querySelector('#calScopeTx').textContent === 'Teams meetings' && document.querySelector('#dash [data-wg="wx"] .wx-loc').textContent.trim() === 'Busan');
+  const v = await page.evaluate(() => [document.querySelector('#dash [data-hd-rst="wx"]').title, (() => { const h = document.querySelector('#dash [data-wg="wx"] > .wg-head'); return [].filter.call(h.childNodes, n => n.nodeType === 3 && n.nodeValue.trim())[0].nodeValue.trim(); })(),
+    document.querySelector('#dash [data-sc="custom"]').textContent.trim(), document.querySelector('#dash [data-wg="wx"] .hd-wa-q').title]);
+  assert.deepEqual(v, ['Restore the built-in widget', '우리 날씨', '사내 위키', 'Ask or change with the Widget Agent']);
+  await page.click('#dash [data-hd-rst="wx"]');
+  await page.waitForFunction(() => { const s = document.querySelector('#hdOv .hd-dlg-bd span'); return s && s.textContent === 'Restore this widget to the built-in one?'; });
+  assert.equal(await page.locator('#hdOv [data-hd-dlg="ok"]').innerText(), 'Restore default');
+});
+
+test('통째로 바꾼 기본 위젯도 가져온 내용이면 새로 가져오기를 묻고(GET …/builtins/{키}/data), 바뀌었을 때만 다시 그린다 / a replaced built-in with fetched content asks for fresh content and redraws only on change', async t => {
+  const fx = Object.assign({}, REP_MODEL, { title: '오늘 환율', blocks: [], refresh: true, kpis: [{ id: 'k1', label: '원달러', unit: '원', note: '', pending: false, text: '1,350원', manual: true, delta: null, period: '' }] });
+  const fresh = Object.assign({}, fx, { kpis: [Object.assign({}, fx.kpis[0], { text: '1,360원' })] });
+  const { page, db } = await fixture(t, { builtins: withOv({ wx: { mode: 'replace', settings: {}, updated_at: 'u', model: fx } }), fresh: { wx: fresh } });
+  await page.waitForFunction(() => { const v = document.querySelector('#dash > .hd-rep[data-wg="wx"] .hw-kt .v'); return v && v.textContent === '1,360원'; });
+  assert.deepEqual(db.dataAsks.filter(a => a.builtin).map(a => a.key), ['wx']);
 });

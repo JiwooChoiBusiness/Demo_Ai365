@@ -23,6 +23,13 @@ app/home_widgets.py, 대화 한 턴은 app/widget_agent.py.
   PUT    /api/home/agent/connections/{ref}/secret          {acting_user_id, secret} → 다시 연결(시험 성공 뒤에 바꾼다, 승인 상태는 그대로) → {connection, test}
   DELETE /api/home/agent/connections/{ref}?acting_user_id= {ok}
   (2026-12-04: 관리자에게 보내던 요청 /api/home/agent/requests 는 없앴다 — 요청은 사용자가 직접 넣은 외부 API 연결의 승인뿐이다)
+  기본 위젯 바꾸기(2026-12-07, 18절 / changing built-ins, section 18):
+  POST   /api/home/agent/builtin/turn(/stream)            {acting_user_id, key, name, snapshot, messages, message, replace?} → {key, override, before,
+                                                           changed, reply, answerable, trace, ask} 묻기 · 설정 · 통째로 바꾸기(바뀌면 바로 저장)
+  GET    /api/home/builtins/{key}?acting_user_id=          {key, override | null} 이 사람이 바꾼 모습(정의 포함)
+  PUT    /api/home/builtins/{key}                          {acting_user_id, override | null} → {key, override} 변경 기록에서 되돌리기(다시 검사)
+  DELETE /api/home/builtins/{key}?acting_user_id=          {ok, key, removed} ↺ 기본 위젯으로 되돌리기
+  GET    /api/home/builtins/{key}/data?acting_user_id=     {key, model, fetched_at, updated_at} 통째로 바꾼 위젯을 때가 되면 다시 가져오기(아니면 404)
 
 신원 = acting_user_id 의 앞뒤 공백을 뺀 값(빈 문자열 = 데모 기본 사용자). GET · DELETE 는 쿼리, PUT · POST 는 본문.
 오류: 정의 · 배치 · 개수 상한 · 틀린 신원 422(detail = 사용자에게 보일 문장), 없는 위젯 · 남의 위젯 404, 기본 위젯 삭제 400.
@@ -58,7 +65,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app import access, agent_connections, home_widgets, kst, widget_agent, widget_data, widget_subagents
+from app import access, agent_connections, home_builtins, home_widgets, kst, widget_agent, widget_data, widget_subagents
 
 logger = logging.getLogger("ai365.home_widgets_api")
 
@@ -292,6 +299,15 @@ def agent_turn_stream(body: TurnIn, request: Request) -> StreamingResponse:
     owner, message = _turn_input(body)
     source = _source(body.source)
     eff = access.resolve_eff(owner)
+    return _event_stream(request, lambda emit, cancel: widget_agent.run_turn(body.widget, body.messages, message, eff=eff, emit=emit, owner=owner,
+                                                                              source=source, cancel=cancel))
+
+
+def _event_stream(request: Request, run, input_errors: tuple = (home_widgets.SpecError,), down: str = AGENT_DOWN) -> StreamingResponse:
+    """턴 하나를 이벤트 스트림으로(위젯 턴 · 기본 위젯 턴이 같이 쓴다): run(emit, cancel) 의 진행 알림 → 이벤트, 결과 → done, 입력 오류 → error 422,
+    그 밖의 실패 → error 503. 화면이 끊으면(멈추기) cancel() 이 참이 된다.
+    One turn as an event stream (shared by widget and built-in turns): run(emit, cancel)'s notices become events, its result done, an input
+    error an error 422 and any other failure an error 503; a dropped stream (stop) makes cancel() true."""
     events: queue.Queue = queue.Queue()
     stop = threading.Event()
 
@@ -300,15 +316,14 @@ def agent_turn_stream(body: TurnIn, request: Request) -> StreamingResponse:
 
     def work() -> None:
         try:
-            events.put(("done", widget_agent.run_turn(body.widget, body.messages, message, eff=eff, emit=emit, owner=owner,
-                                                      source=source, cancel=stop.is_set)))
+            events.put(("done", run(emit, stop.is_set)))
         except widget_data.Cancelled:   # 화면이 멈췄다 — 보낼 곳이 없다 / the screen stopped; nobody is listening
             logger.info("위젯 에이전트 턴을 화면이 멈췄습니다 / the screen stopped a widget-agent turn")
-        except home_widgets.SpecError as exc:
+        except input_errors as exc:
             events.put(("error", {"status": 422, "detail": str(exc)}))
         except Exception as exc:  # noqa: BLE001
             logger.warning("위젯 에이전트 스트림 턴 실패: %s", type(exc).__name__)
-            events.put(("error", {"status": 503, "detail": AGENT_DOWN}))
+            events.put(("error", {"status": 503, "detail": down}))
         finally:
             events.put(None)
 
@@ -365,6 +380,151 @@ def agent_ask(body: AskIn) -> dict:
     except Exception as exc:  # noqa: BLE001 — 모델 · 키 장애는 한 문장으로 / model or key trouble becomes one sentence
         logger.warning("기본 위젯 질문 실패: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail=widget_agent.ASK_DOWN) from exc
+
+
+# ────────────────────────────────────────────────────────
+# 기본 위젯 바꾸기(2026-12-07, 문서 18절): 바꾸는 길은 위젯 에이전트의 턴(/agent/builtin/turn)이고, 화면은 되돌리기(↺ · 변경 기록)만 직접 한다
+# changing built-ins (2026-12-07, section 18): changes come through the widget agent's turn; the screen itself only restores (↺, history)
+# ────────────────────────────────────────────────────────
+BUILTIN_ERRORS = (widget_agent.AskError, home_builtins.BuiltinError, home_widgets.SpecError)
+NOT_BUILTIN = "기본 위젯이 아닙니다"
+NOT_REPLACED = "통째로 바꾼 기본 위젯이 아닙니다"
+
+
+class BuiltinTurnIn(BaseModel):
+    acting_user_id: Any = ""
+    key: Any = ""             # 기본 위젯 키 / the built-in key
+    name: Any = ""            # 화면에 보이는 이름 / the name shown
+    snapshot: Any = None      # 그 위젯이 그린 데이터 {source, as_of, data} / the data the widget drew
+    messages: Any = None      # 그 위젯과의 대화 [{role, text}] / the conversation with it
+    message: Any = ""
+    replace: Any = None       # 확인 카드의 [통째로 바꾸기] {request, view, agent} / the confirmation card's replacement
+
+
+class BuiltinIn(BaseModel):
+    acting_user_id: Any = ""
+    override: Any = None      # 되돌릴 모습 {mode, settings, spec?}, None = 원래 기본 위젯 / the state to restore; None = the original
+
+
+def _builtin_key(key: str) -> str:
+    if key not in home_widgets.BUILTIN_KEYS:
+        raise HTTPException(status_code=404, detail=NOT_BUILTIN)
+    return key
+
+
+def _builtin_turn_input(body: BuiltinTurnIn) -> tuple[str, str, str]:
+    """기본 위젯 턴 본문 검사(스트림을 열기 전에) → (신원, 키, 요청) / checks a built-in turn body before any stream opens"""
+    owner = _owner(body.acting_user_id)
+    key = body.key if isinstance(body.key, str) else ""
+    message = body.message.strip() if isinstance(body.message, str) else ""
+    if key not in home_widgets.BUILTIN_KEYS:
+        raise HTTPException(status_code=422, detail="기본 위젯에만 질문할 수 있습니다")
+    if not message and body.replace is None:
+        raise HTTPException(status_code=422, detail="요청 내용을 입력해 주세요")
+    if len(message) > widget_agent.MAX_MESSAGE:
+        raise HTTPException(status_code=422, detail=f"요청은 {widget_agent.MAX_MESSAGE}자까지 쓸 수 있습니다")
+    return owner, key, message
+
+
+def _run_builtin(body: BuiltinTurnIn, owner: str, key: str, message: str, emit=None, cancel=None) -> dict:
+    return widget_agent.run_builtin_turn(key, message, body.messages, body.snapshot, owner=owner, eff=access.resolve_eff(owner), emit=emit,
+                                         cancel=cancel, name=body.name if isinstance(body.name, str) else "", replace=body.replace)
+
+
+@router.post("/agent/builtin/turn")
+def builtin_turn(body: BuiltinTurnIn) -> dict:
+    """기본 위젯 한 턴(18절) → {key, override, before, changed, reply, answerable, trace, ask}. 바뀌면 서버가 바로 저장한다.
+    One built-in turn (section 18); a change is saved by the server at once."""
+    owner, key, message = _builtin_turn_input(body)
+    try:
+        return _run_builtin(body, owner, key, message)
+    except BUILTIN_ERRORS as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 — 모델 · 키 장애는 한 문장으로 / model or key trouble becomes one sentence
+        logger.warning("기본 위젯 턴 실패: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail=AGENT_DOWN) from exc
+
+
+@router.post("/agent/builtin/turn/stream")
+def builtin_turn_stream(body: BuiltinTurnIn, request: Request) -> StreamingResponse:
+    """기본 위젯 한 턴을 이벤트 스트림으로(만든 위젯 턴과 같은 이벤트: plan · stage · branch · picked · round · tool · done · error)
+    one built-in turn as an event stream (the made-widget events)"""
+    owner, key, message = _builtin_turn_input(body)
+    return _event_stream(request, lambda emit, cancel: _run_builtin(body, owner, key, message, emit, cancel), input_errors=BUILTIN_ERRORS)
+
+
+@router.get("/builtins/{key}")
+def get_builtin(key: str, acting_user_id: str = "") -> dict:
+    """이 사람이 바꾼 그 기본 위젯의 전체 모습(정의 포함, 없으면 null) / this person's full change of the built-in (null when unchanged)"""
+    owner = _owner(acting_user_id)
+    return {"key": _builtin_key(key), "override": home_builtins.get_override(owner, key)}
+
+
+@router.put("/builtins/{key}")
+def put_builtin(key: str, body: BuiltinIn) -> dict:
+    """변경 기록에서 되돌리기(18절): 그때의 모습을 다시 검사해 저장(override = null 이면 원래 기본 위젯). 틀리면 422
+    restoring from the history (section 18): the state is checked again and saved (null = the original built-in); 422 when wrong"""
+    owner = _owner(body.acting_user_id)
+    _builtin_key(key)
+    try:
+        change = home_builtins.normalize_override(key, body.override)
+        return {"key": key, "override": home_builtins.put_override(owner, key, change)}
+    except BUILTIN_ERRORS as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.delete("/builtins/{key}")
+def reset_builtin(key: str, acting_user_id: str = "") -> dict:
+    """↺ 기본 위젯으로 되돌리기: 이 사람의 바꾼 모습을 지운다 → {ok, key, removed(지운 전체 모습 | null)}
+    ↺ restore the built-in: removes this person's change → {ok, key, removed (the full change removed, or null)}"""
+    owner = _owner(acting_user_id)
+    _builtin_key(key)
+    return {"ok": True, "key": key, "removed": home_builtins.reset_override(owner, key)}
+
+
+def _refresh_builtin_job(owner: str, key: str, change: dict, claim: str) -> dict | None:
+    """통째로 바꾼 기본 위젯의 때가 된 부분을 다시 가져와 저장 → 새 모델(못 가져왔거나 그 사이 바뀌었으면 None)
+    refreshes the due parts of a replaced built-in and stores them → the new model (None when nothing came back or it changed)"""
+    try:
+        fresh = widget_data.refresh(change["spec"], access.resolve_eff(owner), owner=owner)
+        if fresh is None:
+            with _refreshing_lock:
+                _rested[claim] = time.monotonic()
+            return None
+        return home_builtins.store_refresh(owner, key, fresh, change)
+    except Exception as exc:  # noqa: BLE001 — 실패하면 예전 내용으로 / a failed refresh keeps the old content
+        logger.warning("기본 위젯 내용 다시 가져오기 실패: %s", type(exc).__name__)
+        with _refreshing_lock:
+            _rested[claim] = time.monotonic()
+        return None
+    finally:
+        _release(claim)
+
+
+@router.get("/builtins/{key}/data")
+def builtin_data(key: str, acting_user_id: str = "") -> dict:
+    """통째로 바꾼 기본 위젯의 내용을 때가 되면 다시 가져온다(만든 위젯의 GET …/data 와 같은 규칙: 20초까지 기다리고, 아무것도 못 가져왔으면 10분
+    쉰다). 바꾸지 않았거나 설정만 바꾼 위젯이면 404. / refreshes a replaced built-in when due (the made-widget …/data rules); 404 otherwise"""
+    owner = _owner(acting_user_id)
+    _builtin_key(key)
+    change = home_builtins.get_override(owner, key)
+    if not change or change["mode"] != "replace":
+        raise HTTPException(status_code=404, detail=NOT_REPLACED)
+    claim = f"builtin:{owner}:{key}"
+    if widget_data.due(change["spec"]) and _claim(claim):
+        job = _REFRESH_POOL.submit(_refresh_builtin_job, owner, key, change, claim)
+        try:
+            model = job.result(timeout=widget_data.REFRESH_WAIT)
+        except cf.TimeoutError:
+            model = None
+        if model is not None:
+            return {"key": key, "model": model, "fetched_at": kst.now_iso(), "updated_at": change["updated_at"]}
+        # 기다리는 사이 바뀌었을 수 있어 다시 읽는다(독립 검토: 시작 때 읽은 모델로 새 모습을 덮었다) / re-read, it may have changed meanwhile (review)
+        change = home_builtins.get_override(owner, key)
+        if not change or change["mode"] != "replace":
+            raise HTTPException(status_code=404, detail=NOT_REPLACED)
+    # updated_at = 이 모델이 속한 바꾼 모습(화면은 같을 때만 바꿔 끼운다) / the change this model belongs to (the screen swaps it in only when equal)
+    return {"key": key, "model": change["model"], "fetched_at": kst.now_iso(), "updated_at": change["updated_at"]}
 
 
 @router.get("/agent/tools")

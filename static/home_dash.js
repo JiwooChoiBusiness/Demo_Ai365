@@ -384,7 +384,10 @@
     del: '위젯 삭제', cancelAsk: '배치 편집을 취소하시겠습니까?', cancelWarn: '저장하지 않으면 변경 사항이 적용되지 않습니다.',
     saveAsk: '배치를 저장하시겠습니까?', saved: '배치를 저장했습니다', saveFail: '배치를 저장하지 못했습니다',
     delAsk: '위젯을 삭제하시겠습니까?', delWarn: '삭제한 위젯은 되돌릴 수 없습니다.', delBtn: '삭제', deleted: '위젯을 삭제했습니다', delFail: '위젯을 삭제하지 못했습니다',
-    agentEdit: '위젯 에이전트로 고치기', agentAsk: '위젯 에이전트에게 묻기', fresh: '새 위젯',
+    agentEdit: '위젯 에이전트로 고치기', agentAsk: '위젯 에이전트에게 묻거나 바꾸기', fresh: '새 위젯',
+    // 기본 위젯 바꾸기(2026-12-07, 18절): ↺ 기본 위젯으로 되돌리기 / changing built-ins (section 18): ↺ restore the built-in
+    reset: '기본 위젯으로 되돌리기', resetAsk: '위젯을 기본 위젯으로 되돌릴까요?', resetWarn: '바꾼 설정이나 통째로 바꾼 내용은 사라지고 원래 위젯으로 돌아갑니다.',
+    resetBtn: '기본으로 되돌리기', resetDone: '기본 위젯으로 되돌렸습니다', resetFail: '기본 위젯으로 되돌리지 못했습니다',
     loadFail: '배치를 불러오지 못했습니다', moved: '사용자가 바뀌어 대시보드를 다시 불러왔습니다', narrow: '배치 편집은 넓은 화면에서 할 수 있습니다',
   };
   // 끄는 동안의 안내(칸 수가 들어간다)는 사전 대신 여기서 짓는다 / drag notices with numbers are composed here instead of the dictionary
@@ -503,8 +506,17 @@
     'body.hd-edit .hd-wa-q{display:none !important;}',
     '#dash > .wg.hd-wa-on:not(.hd-cw){border-color:var(--primary);box-shadow:0 0 0 3px rgba(68,80,206,.16);}',
     '#dash > .wg.hd-wa-on:not(.hd-cw) > .wg-head .hd-wa-q{background:var(--primary-soft);color:var(--primary);}',
-    'body.wa-open #dash > .wg[data-wg]:not(.hd-cw):not([data-wg="ask"]):not(.hd-wa-on){cursor:pointer;}',
-    'body.wa-open #dash > .wg[data-wg]:not(.hd-cw):not([data-wg="ask"]):not(.hd-wa-on):hover{border-color:#B9C0F2;box-shadow:0 0 0 3px rgba(68,80,206,.08);}',
+    /* 2026-12-07(18절): 'AI 질문'도 바꿀 수 있어(설정만) 다른 기본 위젯처럼 고를 수 있다 / AI ask is changeable too (settings only), so it is a pick like the others */
+    'body.wa-open #dash > .wg[data-wg]:not(.hd-cw):not(.hd-wa-on){cursor:pointer;}',
+    'body.wa-open #dash > .wg[data-wg]:not(.hd-cw):not(.hd-wa-on):hover{border-color:#B9C0F2;box-shadow:0 0 0 3px rgba(68,80,206,.08);}',
+    /* 바뀐 기본 위젯의 ↺(2026-12-07, 18절): 제목 바로 뒤, 바뀐 동안 늘 보이는 작고 조용한 단추(바뀐 표시도 된다). 배치 편집 중에는 숨는다(덮개의 ✕ · 칸 수와 겹치지 않게)
+       the ↺ of a changed built-in (2026-12-07, section 18): right after the title, small and quiet, always shown while changed (it marks the change too);
+       hidden while editing the layout (no overlap with the cover's ✕ and cell count) */
+    '.hd-rst{flex-shrink:0;width:20px;height:20px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;color:#9FA3AD;}',
+    '.hd-rst:hover{background:#F3F3F8;color:#52545F;}',
+    '.hd-rst:focus-visible{outline:2px solid var(--primary);outline-offset:1px;}',
+    '.hd-rst svg{width:12px;height:12px;}',
+    'body.hd-edit .hd-rst{visibility:hidden;}',
     '.hd-cw.hd-wa-on{border-color:var(--primary);box-shadow:0 0 0 3px rgba(68,80,206,.16);}',
     '.hd-cw.hd-wa-on > .wg-head .hd-wa{background:var(--primary-soft);color:var(--primary);}',
     '.hd-cw.hd-ghost{border:1.5px dashed var(--primary);box-shadow:0 0 0 3px rgba(68,80,206,.10);}',
@@ -590,8 +602,10 @@
   const S = { owner: '', widgets: [], byKey: {}, sizes: {}, state: null, draft: null, busy: false, seq: 0, dlg: null, pending: null, opening: false, mode: 0 };
   const E = { on: false };
   // 위젯 에이전트 패널과 함께 쓰는 상태(2026-11-20): 그 자리에 그리는 위젯 · 새 위젯의 자리 · 강조하는 위젯 / state shared with the widget agent panel
-  const A = { pv: '', ghost: null, focus: '' };
-  const builtinEl = {}, madeEl = {};
+  // bp = 패널의 변경 기록에서 미리 보는 기본 위젯 모습 {key, ov}(2026-12-07, 18절) / bp = a built-in state previewed from the panel's history (section 18)
+  const A = { pv: '', ghost: null, focus: '', bp: null };
+  // repEl = 통째로 바꾼 기본 위젯의 카드(모델로 그린다), applied = 기본 위젯마다 마지막으로 적용한 설정(JSON) / repEl = replaced built-ins' cards, applied = settings applied last
+  const builtinEl = {}, madeEl = {}, repEl = {}, applied = {};
   let bar = null, drawer = null, drag = null, cell = null, floatEl = null;
 
   function owner() {
@@ -695,13 +709,123 @@
 
   function useWidgets(list) { setWidgets(list); S.sizes = hdSizes(S.widgets); }
   function sizeOf(key) { return S.sizes[key] || DEF_SIZE; }
+
+  /* ── 기본 위젯 바꾸기(2026-12-07, docs/widget-agent.md 18절): 대시보드의 override(이 사람이 바꾼 것만) = 설정(홈 파일의 AI365_homeBuiltin[키].apply)
+     또는 통째로 바꾸기(그 자리 · 크기 그대로 모델로 그린 카드, 원래 카드는 보관 칸으로). 바뀐 위젯에는 ↺(확인 뒤 DELETE /api/home/builtins/{키})
+     changing built-ins (2026-12-07, section 18): the dashboard's override (this person's changes only) = settings (the home file's
+     AI365_homeBuiltin[key].apply) or a replacement (a card drawn from the model in the same spot and size; the original card goes to the pool).
+     A changed widget carries a ↺ (DELETE /api/home/builtins/{key} after a confirmation) ── */
+  const RST_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+  function savedOv(key) { const w = S.byKey[key]; return w && w.kind === 'builtin' && w.override && typeof w.override === 'object' ? w.override : null; }
+  // 지금 보일 모습: 패널의 기록 미리보기 > 저장된 것 / what to show: the panel's history preview, else the saved change
+  function ovOf(key) { return A.bp && A.bp.key === key ? A.bp.ov : savedOv(key); }
+  function isReplaced(key) { const o = ovOf(key); return !!(builtinEl[key] && o && o.mode === 'replace' && o.model && typeof o.model === 'object'); }
+  function rstHtml(key) { return '<button type="button" class="hd-rst" data-hd-rst="' + hdEsc(key) + '" title="' + TX.reset + '">' + RST_SVG + '</button>'; }
+  // 통째로 바꾼 기본 위젯 카드 = 만든 위젯과 같은 틀(.hd-cw) + 키는 기본 위젯 키, 머리 = 제목 · ↺ · [위젯 에이전트에게 묻거나 바꾸기]
+  // a replaced built-in's card = the made-widget frame with the built-in key; head = the title, ↺ and the agent icon
+  function replacedEl(key, ov) {
+    const el = document.createElement('div');
+    el.className = 'wg hd-cw hd-rep';
+    el.dataset.wg = key;
+    el.innerHTML = '<div class="wg-head"><span class="hd-nm" data-i18n-skip>' + hdEsc(ov.model.title || nameOf(key)) + '</span>' + (savedOv(key) ? rstHtml(key) : '') +
+      '<span class="sp"></span><button type="button" class="hd-btn hd-wa" data-hd-wa="' + hdEsc(key) + '" title="' + TX.agentAsk + '">' + SVG_SPARK + '</button></div><div class="hd-body"></div>';
+    paintModel(el.querySelector('.hd-body'), ov.model);
+    return el;
+  }
+  // 설정을 적용하고(바뀐 것만) 기본 카드의 ↺ 를 맞춘다 / applies settings (only when changed) and fits the ↺ on the built-in cards
+  function applyOverrides() {
+    const api = window.AI365_homeBuiltin;
+    Object.keys(builtinEl).forEach(k => {
+      const o = ovOf(k), s = o && o.mode === 'settings' && o.settings && typeof o.settings === 'object' ? o.settings : {};
+      const sig = JSON.stringify(s);
+      if ((applied[k] || '{}') !== sig && api && api[k] && typeof api[k].apply === 'function') {
+        try { api[k].apply(s); } catch (e) { /* 그리지 못하면 기본 모습 그대로 / the default look stays */ }
+        applied[k] = sig;
+      }
+      const head = builtinEl[k].querySelector(':scope > .wg-head'), has = head ? head.querySelector(':scope > .hd-rst') : null, want = !!savedOv(k);
+      if (want && !has && head) {
+        const tn = [].filter.call(head.childNodes, n => n.nodeType === 3 && n.nodeValue.trim())[0];
+        const box = document.createElement('span');
+        box.innerHTML = rstHtml(k);
+        head.insertBefore(box.firstChild, tn ? tn.nextSibling : head.firstChild);
+      } else if (!want && has) has.remove();
+    });
+    // 번역(tr)은 부르는 쪽이 apply() 로 다 그린 뒤 한 번 부른다 — 여기서 부르면 뒤에 그린 만든 위젯의 고정 문구가 잠깐 한국어로 남는다
+    // callers translate (tr) once after apply() has drawn everything; calling it here left fixed labels of made widgets drawn later in Korean for a moment
+  }
+  // 바뀐 모습 저장 반영(패널 · ↺ 가 부른다): ov = 서버의 전체 모습 또는 대시보드 모양, null = 원래 기본 위젯 → 다시 그리고 캐시에 적는다
+  // reflects a saved change (called by the panel and the ↺): ov = the server's full change or the dashboard shape, null = the original
+  function builtinSet(key, ov) {
+    const w = S.byKey[key];
+    if (!w || w.kind !== 'builtin' || !builtinEl[key]) return false;
+    S.seq++;   // 이보다 먼저 떠난 배치 읽기의 답이 늦게 와도 예전 모습을 되살리지 못하게(독립 검토) / a read that left earlier cannot bring the old change back (review)
+    if (ov && typeof ov === 'object' && (ov.mode === 'settings' || (ov.mode === 'replace' && ov.model && typeof ov.model === 'object'))) {
+      w.override = { mode: ov.mode, settings: ov.settings && typeof ov.settings === 'object' ? ov.settings : {}, updated_at: String(ov.updated_at || '') };
+      if (ov.mode === 'replace') w.override.model = ov.model;
+    } else delete w.override;
+    applyOverrides();
+    if (S.state) apply(E.on && S.draft ? S.draft : S.state);
+    tr();
+    cacheSave();
+    return true;
+  }
+  // 패널의 변경 기록에서 그때 모습을 홈의 그 자리에 잠깐 보인다(저장하지 않는다). ov === undefined 면 저장된 모습으로 / previews a history state in place; undefined restores
+  function peekBuiltin(key, ov) {
+    if (ov === undefined) {
+      if (!A.bp || (key && A.bp.key !== key)) return false;
+      A.bp = null;
+    } else {
+      if (!builtinEl[key]) return false;
+      // 같은 미리보기면 아무 일도 하지 않는다 — 다시 그리면 ai365-home-dash 로 패널이 또 부른다 / the same preview does nothing (a redraw would make the panel call again)
+      if (A.bp && A.bp.key === key && A.bp.src === ov) return true;
+      const ok = ov && typeof ov === 'object' && (ov.mode === 'settings' || (ov.mode === 'replace' && ov.model && typeof ov.model === 'object'));
+      A.bp = { key: key, src: ov, ov: ok ? { mode: ov.mode, settings: ov.settings || {}, model: ov.model || null } : null };
+    }
+    applyOverrides();
+    if (S.state) apply(E.on && S.draft ? S.draft : S.state);
+    tr();
+    return true;
+  }
+  function askReset(key) {
+    if (!savedOv(key) || S.busy || E.on) return;
+    const el = elOf(key), nm = el && !el.classList.contains('hd-rep') ? headName(el, key) : nameOf(key);
+    dialog({ title: TX.reset, body: '<b' + (nm === nameOf(key) ? '' : ' data-i18n-skip') + '>' + hdEsc(nm) + '</b><span>' + TX.resetAsk + '</span>', warn: TX.resetWarn,
+      btn: TX.resetBtn, danger: true, ok: () => doReset(key) });
+  }
+  // ↺: 이 사람의 바꾼 모습을 지우고 원래 위젯으로(그 사이 사람이 바뀌었으면 보내지 않는다). 패널은 ai365-home-builtin-reset 으로 안다
+  // ↺: removes this person's change and restores the original (nothing is sent if the person changed meanwhile); the panel learns it from ai365-home-builtin-reset
+  function doReset(key) {
+    if (S.busy) return;
+    if (owner() !== S.owner) { closeDialog(); load(); toast(TX.moved); return; }
+    setBusy(true);
+    const who = S.owner;
+    api('DELETE', '/api/home/builtins/' + encodeURIComponent(key) + '?acting_user_id=' + encodeURIComponent(who)).then(d => {
+      setBusy(false); closeDialog();
+      if (S.owner !== who) return;
+      builtinSet(key, null);
+      toast(TX.resetDone);
+      try { document.dispatchEvent(new CustomEvent('ai365-home-builtin-reset', { detail: { key: key, removed: d && d.removed ? d.removed : null } })); } catch (e) { /* 옛 브라우저 / an old browser */ }
+    }, err => { setBusy(false); closeDialog(); toast(err.message || TX.resetFail); });
+  }
   // 지금 그릴 열 수: 격자 너비 900 이상 = 3열(기본 비율), 600 이상 = 2열, 그 밑 = 1열. 편집 중에는 늘 3열 / columns to draw now (always three while editing)
   function gridMode() { const w = dash.clientWidth; return w >= 900 ? 3 : (w >= 600 ? 2 : 1); }
 
   // 위젯 요소: 기본 위젯은 홈 파일의 마크업(이벤트 유지), 만든 위젯은 모델로 그린 것(모델 · 이름이 바뀌면 다시 그린다)
   // a widget's element: built-ins keep the home file's markup; made widgets are drawn from their model (redrawn when it changes)
   function elOf(key) {
-    if (builtinEl[key]) return builtinEl[key];
+    if (builtinEl[key]) {
+      if (!isReplaced(key)) return builtinEl[key];
+      // 통째로 바꾼 기본 위젯(18절): 모델 · ↺ 가 바뀌면 다시 그린다 / a replaced built-in (section 18), redrawn when its model or ↺ changes
+      const o = ovOf(key), rst = !!savedOv(key);
+      let rep = repEl[key];
+      if (rep && (rep._model !== o.model || rep._rst !== rst)) { unmountIn(rep); rep.remove(); rep = null; }
+      if (!rep) {
+        rep = replacedEl(key, o);
+        rep._model = o.model; rep._rst = rst; rep._mount = true;
+        repEl[key] = rep;
+      }
+      return rep;
+    }
     const w = S.byKey[key];
     if (!w || w.kind !== 'custom') return null;
     let el = madeEl[key];
@@ -743,12 +867,13 @@
       placed[p.key] = 1;
     });
     Object.keys(builtinEl).forEach(k => {
-      if (placed[k]) return;
+      if (placed[k] && !isReplaced(k)) return;   // 통째로 바꾼 기본 위젯의 원래 카드도 보관 칸으로 / a replaced built-in's original card goes to the pool too
       clearPos(builtinEl[k]);
       if (builtinEl[k].parentNode !== pool) pool.appendChild(builtinEl[k]);
     });
+    Object.keys(repEl).forEach(k => { if (!placed[k] || !isReplaced(k)) { unmountIn(repEl[k]); repEl[k].remove(); delete repEl[k]; } });
     Object.keys(madeEl).forEach(k => { if (!placed[k]) { unmountIn(madeEl[k]); madeEl[k].remove(); delete madeEl[k]; } });
-    Object.keys(madeEl).forEach(k => { const el = madeEl[k]; if (el._mount) { el._mount = false; mountIn(el); } });
+    [madeEl, repEl].forEach(m => Object.keys(m).forEach(k => { const el = m[k]; if (el._mount) { el._mount = false; mountIn(el); } }));
     placeGhost(); markFocus();
     if (E.on) paintCovers(st);
     else refreshPlaced(st);
@@ -765,6 +890,20 @@
     const me = S.owner, now = Date.now();
     st.items.forEach(item => {
       const k = item.key, w = S.byKey[k];
+      // 통째로 바꾼 기본 위젯도 가져온 내용이면 같은 규칙으로(18절, GET /api/home/builtins/{키}/data) / replaced built-ins with fetched content follow the same rule (section 18)
+      const ov = w && w.kind === 'builtin' ? savedOv(k) : null;
+      if (ov && ov.mode === 'replace' && ov.model && ov.model.refresh && !(asked[k] && now - asked[k] < 60000)) {
+        asked[k] = now;
+        api('GET', '/api/home/builtins/' + encodeURIComponent(k) + '/data?acting_user_id=' + encodeURIComponent(me)).then(d => {
+          const cur = savedOv(k);
+          if (!d || !d.model || !cur || cur.mode !== 'replace' || S.owner !== me || JSON.stringify(d.model) === JSON.stringify(cur.model)) return;
+          if (d.updated_at && cur.updated_at && d.updated_at !== cur.updated_at) return;   // 그 사이 다시 바꾼 모습에는 끼우지 않는다 / never onto a newer change
+          S.byKey[k].override = Object.assign({}, cur, { model: d.model });
+          if (!E.on) apply(S.state);
+          cacheSave();
+        }).catch(() => {});
+        return;
+      }
       if (!w || w.kind !== 'custom' || !w.model || !w.model.refresh || (asked[k] && now - asked[k] < 60000)) return;
       asked[k] = now;
       api('GET', '/api/home/widgets/' + encodeURIComponent(k) + '/data?acting_user_id=' + encodeURIComponent(me)).then(d => {
@@ -786,7 +925,7 @@
   // 못 적으면(용량 초과) 옛 캐시를 지운다 / remember the last layout and draw it first next time; only what is drawn is stored, and a failed write removes the cache
   function cacheSave() {
     const slim = S.widgets.map(w => (w.kind === 'custom' ? { key: w.key, kind: 'custom', name: w.name, model: w.model, size: w.size, updated_at: w.updated_at }
-      : { key: w.key, kind: 'builtin', name: w.name, locked: !!w.locked, size: w.size }));
+      : Object.assign({ key: w.key, kind: 'builtin', name: w.name, locked: !!w.locked, size: w.size }, w.override ? { override: w.override } : {})));
     try { localStorage.setItem(LS_CACHE, JSON.stringify({ owner: S.owner, config: hdConfig(S.state), widgets: slim })); }
     catch (e) { try { localStorage.removeItem(LS_CACHE); } catch (e2) {} }
   }
@@ -796,7 +935,9 @@
       if (!c || c.owner !== owner() || !Array.isArray(c.widgets) || !c.config) return false;
       useWidgets(c.widgets);
       S.owner = c.owner; S.state = hdState(c.config, S.widgets);
+      applyOverrides();   // 바뀐 기본 위젯을 먼저 그린다(서버 답을 기다리는 동안 기본 모습이 번쩍이지 않게) / changed built-ins first, with no default flash
       apply(S.state);
+      tr();
       return true;
     } catch (e) { return false; }
   }
@@ -848,17 +989,26 @@
       // object so the widget is not rebuilt (a widget being dragged stays in hand and charts are not redrawn on every read) — phase-4 review
       const prev = me === S.owner ? S.byKey : {};
       d.widgets.forEach(w => {
+        // 통째로 바꾼 기본 위젯(18절)도 같은 규칙: 같은 변경이면 먼저 새로 가져온 모델 · 같은 객체를 쓴다(다시 그리지 않게)
+        // replaced built-ins (section 18) follow the same rule: for the same change keep a model refreshed earlier, or the same object (no redraw)
+        const po = w && w.kind === 'builtin' && w.override && prev[w.key] && prev[w.key].override;
+        if (po && w.override.mode === 'replace' && po.mode === 'replace' && po.updated_at === w.override.updated_at && po.model && w.override.model
+            && hdFetchedAt(po.model) > hdFetchedAt(w.override.model)) w.override = Object.assign({}, w.override, { model: po.model });
+        if (po && JSON.stringify(po) === JSON.stringify(w.override)) w.override = po;
         const p = w && w.kind === 'custom' && prev[w.key];
         if (!p || !p.model) return;
         if (p.updated_at === w.updated_at && hdFetchedAt(p.model) > hdFetchedAt(w.model)) w.model = p.model;
         else if (JSON.stringify(p.model) === JSON.stringify(w.model)) w.model = p.model;
       });
       if (E.on && me !== S.owner) closeEdit();
+      if (me !== S.owner) A.bp = null;   // 다른 사람의 홈에서는 앞 사람의 기록 미리보기를 보이지 않는다 / no history preview carries over to another person
       S.owner = me;
       useWidgets(d.widgets);
+      applyOverrides();
       S.state = hdState(d.config, S.widgets);
       if (E.on) { S.draft = syncDraft(S.draft); apply(S.draft); paintBar(); }
       else apply(S.state);
+      tr();
       cacheSave();
       if (d.config.saved === false) migrateLegacy(S.state);
     }).catch(() => {}).then(() => { if (S.pending === run) S.pending = null; });
@@ -872,7 +1022,9 @@
   // the drawer draws its chart without animation)
   function previewEl(key) {
     let el = null;
-    if (builtinEl[key]) {
+    if (isReplaced(key)) {   // 통째로 바꾼 기본 위젯은 바꾼 모습으로(18절) / a replaced built-in previews as replaced (section 18)
+      el = replacedEl(key, ovOf(key));
+    } else if (builtinEl[key]) {
       el = builtinEl[key].cloneNode(true);
       el.removeAttribute('id');
       el.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
@@ -1314,9 +1466,10 @@
   // the built-ins' ask icon (2026-12-01, section 15) opens the widget agent panel in ask mode for that widget
   // 늘 보이는 머리줄 단추(.hd-keep: 일정 범위 알약 · 새 컬렉션 추가)가 있으면 그 앞에 넣어 그 단추가 오른쪽 끝에 남게 한다(2026-12-07 참조 화면)
   // with an always-visible head control (.hd-keep: the schedule scope pill, New collection) the icon goes before it, so that control stays at the right end (2026-12-07 reference)
+  // 2026-12-07(18절): 'AI 질문'에도 단다 — 묻기에 더해 설정을 바꿀 수 있다(통째로 바꾸기는 안 된다) / AI ask gets it too since its settings can change (never replaced)
   Object.keys(builtinEl).forEach(k => {
     const head = builtinEl[k].querySelector(':scope > .wg-head');
-    if (k === 'ask' || !head || head.querySelector('.hd-wa-q')) return;
+    if (!head || head.querySelector('.hd-wa-q')) return;
     const keep = head.querySelector(':scope > .hd-keep');
     const btn = '<button type="button" class="hd-btn hd-wa hd-wa-q" data-hd-wa="' + hdEsc(k) + '" title="' + TX.agentAsk + '">' + SVG_SPARK + '</button>';
     if (keep) keep.insertAdjacentHTML('beforebegin', btn); else head.insertAdjacentHTML('beforeend', btn);
@@ -1329,6 +1482,8 @@
   }
   dash.addEventListener('pointerdown', onDown);
   dash.addEventListener('click', e => {
+    const rst = !E.on && e.target.closest('[data-hd-rst]');
+    if (rst) { askReset(rst.dataset.hdRst); return; }   // ↺ 기본 위젯으로 되돌리기(18절) / ↺ restore the built-in (section 18)
     const fx = !E.on && e.target.closest('[data-hd-fix]');
     if (fx) {   // 연결 필요 → 위젯 에이전트의 다시 연결 카드(16절) / connection needed → the agent's reconnect card (section 16)
       const card = fx.closest('[data-wg]');
@@ -1342,8 +1497,9 @@
     // with the widget agent panel open (user, 2026-11-21) a click anywhere on a made widget card switches the conversation to it — except the widget
     // being edited, built-ins, the dashed card (no data-wg), links and other controls inside the card, and a click that ends a text selection
     if (!E.on && document.body.classList.contains('wa-open')) {
-      // 2026-12-01: 기본 위젯도 누르면 그 위젯에 묻는 대화로(AI 질문 위젯은 입력창이라 빼고) / built-ins switch to asking them (not the AI question input)
-      const card = e.target.closest('#dash > .hd-cw[data-wg], #dash > .wg[data-wg]:not([data-wg="ask"])');
+      // 2026-12-01: 기본 위젯도 누르면 그 위젯에 묻는 대화로. 2026-12-07(18절): 'AI 질문'도(입력창 · 단추를 누른 것은 빼고 — 아래 검사)
+      // built-ins switch to asking them; since 2026-12-07 (section 18) AI ask too (clicks on its input and buttons are left out below)
+      const card = e.target.closest('#dash > .hd-cw[data-wg], #dash > .wg[data-wg]');
       if (card && !card.classList.contains('hd-wa-on') && !e.target.closest('a,button,input,select,textarea,label,[role="button"]')) {
         let picked = '';
         try { picked = String(window.getSelection() || ''); } catch (x) { /* 고른 글 없음 / no selection */ }
@@ -1498,22 +1654,26 @@
     });
   }
   // 고치는 위젯 강조(다시 그려도 유지), scroll 이면 보이는 곳으로 / mark the widget being edited (kept across redraws); scroll brings it into view
+  // 고치는 위젯의 지금 카드(통째로 바꾼 기본 위젯은 바꾼 카드) / the card now shown for a widget (a replaced built-in's replacement card)
+  function shownEl(key) { return key ? (madeEl[key] || repEl[key] || builtinEl[key] || null) : null; }
   function markFocus() {
-    const el = A.focus ? (madeEl[A.focus] || builtinEl[A.focus] || null) : null;
+    const el = shownEl(A.focus);
     dash.querySelectorAll(':scope > .hd-wa-on').forEach(n => { if (n !== el) n.classList.remove('hd-wa-on'); });
     if (el) el.classList.add('hd-wa-on');
   }
   function focusOn(key, scroll) {
     A.focus = key || '';
     markFocus();
-    const el = A.focus ? (madeEl[A.focus] || builtinEl[A.focus] || null) : null;
+    const el = shownEl(A.focus);
     if (el && scroll) scrollTo(el);
     return !!el;
   }
   window.AI365_homeDash = { reload: load, open: openEdit, close: closeEdit, state: () => (S.state ? hdClone(S.state) : null),
     draft: () => (S.draft ? hdClone(S.draft) : null), geometry: geometry, resize: resizePlaced, editing: () => E.on,
     preview: previewIn, previewOf: key => ((madeEl[key] && madeEl[key]._pv) || null), ghost: ghostSet, ghostOf: () => (A.ghost ? A.ghost.model : null),
-    place: placeNew, focus: focusOn };
+    place: placeNew, focus: focusOn,
+    // 기본 위젯 바꾸기(2026-12-07, 18절): 저장된 바뀐 모습 반영 · 기록 미리보기 · 지금 저장된 모습 / changing built-ins: apply a saved change, preview history, read it
+    builtin: builtinSet, peekBuiltin: peekBuiltin, overrideOf: key => savedOv(key) };
   // 위젯 에이전트 화면(static/widget_agent.js)의 미리보기 = 홈과 같은 그리기 / the widget agent screen's preview = the home's drawing
   window.AI365_homeWidget = {
     html: hdWidgetHtml,

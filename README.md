@@ -21,9 +21,9 @@ Open [localhost:8000](http://127.0.0.1:8000). Put your own keys in a local `.env
 
 ### 위젯 에이전트 / Widget agent
 
-홈의 그룹웨어 화면에서 위젯 에이전트를 열고 원하는 숫자 · 차트 · 목록을 말로 요청합니다. 오케스트레이터가 사내 데이터, 문서, 웹, 로컬 지식, 업무 시스템 API 중 알맞은 하위 에이전트를 골라 내용을 가져오고, 완성한 위젯은 홈 격자에 바로 놓입니다. 크기와 위치는 배치 편집으로 바꿉니다.
+홈의 그룹웨어 화면에서 위젯 에이전트를 열고 원하는 숫자 · 차트 · 목록을 말로 요청합니다. 오케스트레이터가 사내 데이터, 문서, 웹, 로컬 지식, 업무 시스템 API 중 알맞은 하위 에이전트를 골라 내용을 가져오고, 완성한 위젯은 홈 격자에 바로 놓입니다. 크기와 위치는 배치 편집으로 바꿉니다. 날씨 · 일정 · 바로가기 같은 기본 위젯도 말로 바꿀 수 있습니다. 설정만 바꾸거나 통째로 다시 만들 수 있고, 바꾼 내용은 그 사람의 홈에만 적용되며 제목 옆 되돌리기 아이콘으로 원래 위젯으로 돌아갑니다.
 
-Open the widget agent on the home groupware screen and ask for the numbers, charts or lists you want. An orchestrator picks the right sub-agent (company data, documents, the web, local knowledge or business-system APIs), and the finished widget lands on the home grid; layout editing changes its size and place.
+Open the widget agent on the home groupware screen and ask for the numbers, charts or lists you want. An orchestrator picks the right sub-agent (company data, documents, the web, local knowledge or business-system APIs), and the finished widget lands on the home grid; layout editing changes its size and place. Built-in widgets such as weather, calendar and shortcuts can be changed by asking too: adjust their settings or rebuild one entirely. A change applies to that person's home only, and the reset icon next to the title restores the original widget.
 
 - **내 API 연결 / Personal API connections**: 등록되지 않은 외부 API는 사용자가 연결 카드에 직접 넣습니다. 키는 서버에서 암호화해 보관하고 화면과 응답에 나오지 않습니다. 시험 호출 뒤 관리자 승인을 받아야 쓸 수 있습니다. / Users add unregistered external APIs in a connection card; keys are encrypted on the server and never shown. A connection is usable only after a test call and an admin's approval.
 - **관리자 승인 / Admin approval**: 리소스 관리의 그룹웨어 화면에서 승인 대기 연결을 승인 · 반려하고, 승인한 연결을 켜고 끄거나 지웁니다. 화면에는 호스트만 보입니다. / In Resource Management › Groupware, admins approve or reject pending connections and switch or delete approved ones; only the host is shown.

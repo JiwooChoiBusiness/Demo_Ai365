@@ -293,6 +293,16 @@
     /* 2026-11-20 패널: 만든 위젯 머리의 아이콘(static/home_dash.js) / the panel: the icon on a made widget's head */
     '위젯 에이전트로 고치기': 'Edit with the Widget Agent',
     '위젯 에이전트에게 묻기': 'Ask the Widget Agent',   /* 2026-12-01 기본 위젯 머리 아이콘 / the built-in head icon */
+    /* 2026-12-07 기본 위젯 바꾸기(docs/widget-agent.md 18절): 머리 아이콘 · ↺ · 확인 창 · 일정 목록 알약 · 날씨 도시. EN 값은 기존 값과 겹치지 않는다
+       changing built-ins (2026-12-07, section 18): the head icon, the ↺, its dialog, the schedule list pill and weather cities; EN values stay unique */
+    '위젯 에이전트에게 묻거나 바꾸기': 'Ask or change with the Widget Agent',
+    '기본 위젯으로 되돌리기': 'Restore the built-in widget', '위젯을 기본 위젯으로 되돌릴까요?': 'Restore this widget to the built-in one?',
+    '바꾼 설정이나 통째로 바꾼 내용은 사라지고 원래 위젯으로 돌아갑니다.': 'Your settings or replacement go away and the original widget returns.',
+    '기본으로 되돌리기': 'Restore default', '기본 위젯으로 되돌렸습니다': 'Restored to the built-in widget',
+    '기본 위젯으로 되돌리지 못했습니다': 'Could not restore the built-in widget',
+    'Teams 회의': 'Teams meetings', '대면 일정': 'In-person events',
+    '부산': 'Busan', '인천': 'Incheon', '대구': 'Daegu', '대전': 'Daejeon', '광주': 'Gwangju', '울산': 'Ulsan', '세종': 'Sejong', '수원': 'Suwon',
+    '춘천': 'Chuncheon', '강릉': 'Gangneung', '청주': 'Cheongju', '전주': 'Jeonju', '포항': 'Pohang', '창원': 'Changwon', '제주': 'Jeju',
     'KPI 카드 위젯을 만들어줘': 'Make a KPI card widget',
     '웹에서 오늘 원달러 환율을 찾아 위젯으로 만들어줘': 'Find today\'s won-dollar rate on the web and make it a widget',
     '지식 관리 문서에서 연차 규정을 찾아 요약 위젯을 만들어줘': 'Find the annual leave rules in knowledge management and make a summary widget',

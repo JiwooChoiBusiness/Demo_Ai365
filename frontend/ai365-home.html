@@ -297,6 +297,12 @@
   /* 일정 범위 알약 = 24 · 알약 · 1px #DCE0EB · 11.5/500 #52545F · 셰브런 12 / the schedule scope pill = 24, pill, 1px #DCE0EB, 11.5/500 #52545F, a 12 chevron */
   .hd-pill{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px 0 10px;background:#fff;border:1px solid var(--border-2);border-radius:9999px;font-size:11.5px;font-weight:500;color:#52545F;}
   .hd-pill svg{width:12px;height:12px;}
+  /* 기본 위젯 바꾸기(2026-12-07, docs/widget-agent.md 18절): 일정 범위 알약은 누르면 목록 고르기(전체 일정 · Teams 회의 · 대면 일정), 강조 색은 카드 머리 위의
+     3px 띠(카드 모서리 안), 조직도의 영문 이름 끄기 / changing built-ins (2026-12-07, section 18): the schedule pill opens the list filter, the accent
+     colour is a 3px band at the top of the card head (inside the card's corners), and the org chart's romanized names can be switched off */
+  button.hd-pill{cursor:pointer;} button.hd-pill:hover{background:var(--sidebar-bg);}
+  .wg.hd-acc > .wg-head{box-shadow:inset 0 3px 0 var(--wg-acc,transparent);}
+  .wg.og-noroman .og-en{display:none;}
   /* 글자 버튼(+ 새 컬렉션 추가) = 작고 조용하게 11/400 브랜드색 · 더하기 11 / text button (+ New collection) = small and quiet, 11/400 brand colour, an 11 plus */
   .hd-link{display:inline-flex;align-items:center;gap:3px;height:24px;font-size:11px;font-weight:400;color:var(--primary);}
   .hd-link:hover{text-decoration:underline;text-underline-offset:2px;}
@@ -635,7 +641,7 @@
                    head order (2026-12-07): the hover-only › (.hd-hov), then the always-visible pill (.hd-keep) at the right end; home_dash.js puts the ✧ before the pill -->
               <div class="wg-head">일정<span class="sp"></span>
                 <button class="hd-btn hd-hov" id="calOpen" title="Outlook 일정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
-                <span class="hd-pill hd-keep">전체 일정<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+                <button type="button" class="hd-pill hd-keep" id="calScope" aria-haspopup="true"><span id="calScopeTx">전체 일정</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
               </div>
               <div class="cal-nav">
                 <span class="cal-nb l"><button data-cal="py" title="이전 해"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg></button><button data-cal="pm" title="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button></span>
@@ -653,10 +659,10 @@
               <div class="wg-head">토큰 사용량</div>
               <div class="tok-body">
                 <!-- 막대는 2026-12-07 참조 화면에 맞춰 뺐다(값 · 한도 · 각주는 그대로) / the bars went on 2026-12-07 to match the reference (values, limits and the footnote stay) -->
-                <div class="cr-row">
+                <div class="cr-row" data-tok="mine">
                   <div class="cr-top"><span>내 토큰 사용량</span><span class="cr-v">12,400<span class="cr-sub">/30,000</span></span></div>
                 </div>
-                <div class="cr-row">
+                <div class="cr-row" data-tok="team">
                   <div class="cr-top"><span>팀 토큰 사용량</span><span class="cr-v">84,200<span class="cr-sub">/200,000</span></span></div>
                 </div>
                 <div class="cr-note">한도는 관리 센터 › 토큰 설정 기준 · 예시 데이터</div>
@@ -692,11 +698,11 @@
             <div class="wg" data-wg="sc">
               <div class="wg-head">바로가기</div>
               <div class="sc-grid">
-                <button class="sc-tile" data-tool="mail" data-url="https://outlook.office.com/mail"><span class="sc-ic"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2.00424 9.30284C2.10744 6.90904 4.08078 5 6.5 5H25.5C27.9192 5 29.8926 6.90904 29.9958 9.30284L28.5201 10.1227L16 16.8642L3.4799 10.1227L2.00424 9.30284ZM2 11.5884V22.5C2 24.9853 4.01472 27 6.5 27H25.5C27.9853 27 30 24.9853 30 22.5V11.5884L29.4741 11.8805L16.4741 18.8805C16.1781 19.0398 15.8219 19.0398 15.5259 18.8805L2.51432 11.8742L2 11.5884Z" fill="currentColor"/></svg></span><span>Outlook 메일</span></button>
-                <button class="sc-tile" data-tool="calendar" data-url="https://outlook.office.com/calendar"><span class="sc-ic"><svg viewBox="51 19 27 26" fill="none" aria-hidden="true"><path d="M51.7773 23.5C51.7773 21.0147 53.7921 19 56.2773 19H73.2773C75.7626 19 77.7773 21.0147 77.7773 23.5V25H51.7773V23.5ZM51.7773 27V40.5C51.7773 42.9853 53.7921 45 56.2773 45H73.2773C75.7626 45 77.7773 42.9853 77.7773 40.5V27H51.7773ZM59.2773 34C58.4489 34 57.7773 33.3284 57.7773 32.5C57.7773 31.6716 58.4489 31 59.2773 31C60.1058 31 60.7773 31.6716 60.7773 32.5C60.7773 33.3284 60.1058 34 59.2773 34ZM60.7773 37.5C60.7773 38.3284 60.1058 39 59.2773 39C58.4489 39 57.7773 38.3284 57.7773 37.5C57.7773 36.6716 58.4489 36 59.2773 36C60.1058 36 60.7773 36.6716 60.7773 37.5ZM64.7773 39C63.9489 39 63.2773 38.3284 63.2773 37.5C63.2773 36.6716 63.9489 36 64.7773 36C65.6058 36 66.2773 36.6716 66.2773 37.5C66.2773 38.3284 65.6058 39 64.7773 39ZM66.2773 32.5C66.2773 33.3284 65.6058 34 64.7773 34C63.9489 34 63.2773 33.3284 63.2773 32.5C63.2773 31.6716 63.9489 31 64.7773 31C65.6058 31 66.2773 31.6716 66.2773 32.5ZM70.2773 34C69.4489 34 68.7773 33.3284 68.7773 32.5C68.7773 31.6716 69.4489 31 70.2773 31C71.1058 31 71.7773 31.6716 71.7773 32.5C71.7773 33.3284 71.1058 34 70.2773 34Z" fill="currentColor"/></svg></span><span>Outlook 일정</span></button>
-                <button class="sc-tile" data-tool="sharepoint" data-url="https://www.office.com/launch/sharepoint"><span class="sc-ic"><svg viewBox="51 20 29 24" fill="none" aria-hidden="true"><path d="M55.7777 20C53.3844 20 51.4443 21.9401 51.4443 24.3333V36.2157L54.1703 31.4941C55.1826 29.7409 57.0533 28.6608 59.0778 28.6608L75.4443 28.6608V27.6667C75.4443 25.2734 73.5042 23.3333 71.111 23.3333H64.1919L61.7372 20.8787C61.1746 20.3161 60.4116 20 59.6159 20H55.7777ZM59.0778 30.6608L76.437 30.6608C78.7464 30.6608 80.1898 33.1608 79.0351 35.1608L74.9869 42.1725C74.3319 43.307 73.1214 44.0059 71.8114 44.0059H54.4523C52.1429 44.0059 50.6995 41.5059 51.8542 39.5059L55.9024 32.4941C56.5574 31.3597 57.7679 30.6608 59.0778 30.6608Z" fill="currentColor"/></svg></span><span>SharePoint</span></button>
-                <button class="sc-tile" data-url="https://teams.microsoft.com"><span class="sc-ic"><svg viewBox="51 19 28 26" fill="none" aria-hidden="true"><path d="M64.7773 27C66.9865 27 68.7773 25.2091 68.7773 23C68.7773 20.7909 66.9865 19 64.7773 19C62.5682 19 60.7773 20.7909 60.7773 23C60.7773 25.2091 62.5682 27 64.7773 27ZM58.7773 23.5C58.7773 25.433 57.2103 27 55.2773 27C53.3443 27 51.7773 25.433 51.7773 23.5C51.7773 21.567 53.3443 20 55.2773 20C57.2103 20 58.7773 21.567 58.7773 23.5ZM77.7773 23.5C77.7773 25.433 76.2103 27 74.2773 27C72.3443 27 70.7773 25.433 70.7773 23.5C70.7773 21.567 72.3443 20 74.2773 20C76.2103 20 77.7773 21.567 77.7773 23.5ZM58.1547 29C57.6057 29.6848 57.2773 30.5541 57.2773 31.5V39C57.2773 40.2346 57.5757 41.3996 58.1042 42.4267C57.4092 42.7928 56.6175 43 55.7773 43C53.0159 43 50.7773 40.7614 50.7773 38V31.5C50.7773 30.1193 51.8966 29 53.2773 29H58.1547ZM71.4505 42.4267C71.979 41.3996 72.2773 40.2346 72.2773 39V31.5C72.2773 30.5541 71.949 29.6848 71.4 29H76.2773C77.6581 29 78.7773 30.1193 78.7773 31.5V38C78.7773 40.7614 76.5388 43 73.7773 43C72.9372 43 72.1455 42.7928 71.4505 42.4267ZM61.2773 29C59.8966 29 58.7773 30.1193 58.7773 31.5V39C58.7773 42.3137 61.4636 45 64.7773 45C68.0911 45 70.7773 42.3137 70.7773 39V31.5C70.7773 30.1193 69.6581 29 68.2773 29H61.2773Z" fill="currentColor"/></svg></span><span>Teams</span></button>
-                <button class="sc-tile" data-tool="todo" data-url="https://to-do.office.com"><span class="sc-ic"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16.0003 2.6665C23.3641 2.6665 29.3337 8.63604 29.3337 15.9998C29.3337 23.3636 23.3641 29.3332 16.0003 29.3332C8.63653 29.3332 2.66699 23.3636 2.66699 15.9998C2.66699 8.63604 8.63653 2.6665 16.0003 2.6665ZM20.2932 11.9594L14.3337 17.919L11.7074 15.2927C11.3169 14.9022 10.6837 14.9022 10.2932 15.2927C9.90269 15.6833 9.90269 16.3164 10.2932 16.7069L13.6266 20.0403C14.0171 20.4308 14.6502 20.4308 15.0408 20.0403L21.7074 13.3736C22.098 12.9831 22.098 12.3499 21.7074 11.9594C21.3169 11.5689 20.6837 11.5689 20.2932 11.9594Z" fill="currentColor"/></svg></span><span>Microsoft To Do</span></button>
+                <button class="sc-tile" data-sc="mail" data-tool="mail" data-url="https://outlook.office.com/mail"><span class="sc-ic"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2.00424 9.30284C2.10744 6.90904 4.08078 5 6.5 5H25.5C27.9192 5 29.8926 6.90904 29.9958 9.30284L28.5201 10.1227L16 16.8642L3.4799 10.1227L2.00424 9.30284ZM2 11.5884V22.5C2 24.9853 4.01472 27 6.5 27H25.5C27.9853 27 30 24.9853 30 22.5V11.5884L29.4741 11.8805L16.4741 18.8805C16.1781 19.0398 15.8219 19.0398 15.5259 18.8805L2.51432 11.8742L2 11.5884Z" fill="currentColor"/></svg></span><span>Outlook 메일</span></button>
+                <button class="sc-tile" data-sc="calendar" data-tool="calendar" data-url="https://outlook.office.com/calendar"><span class="sc-ic"><svg viewBox="51 19 27 26" fill="none" aria-hidden="true"><path d="M51.7773 23.5C51.7773 21.0147 53.7921 19 56.2773 19H73.2773C75.7626 19 77.7773 21.0147 77.7773 23.5V25H51.7773V23.5ZM51.7773 27V40.5C51.7773 42.9853 53.7921 45 56.2773 45H73.2773C75.7626 45 77.7773 42.9853 77.7773 40.5V27H51.7773ZM59.2773 34C58.4489 34 57.7773 33.3284 57.7773 32.5C57.7773 31.6716 58.4489 31 59.2773 31C60.1058 31 60.7773 31.6716 60.7773 32.5C60.7773 33.3284 60.1058 34 59.2773 34ZM60.7773 37.5C60.7773 38.3284 60.1058 39 59.2773 39C58.4489 39 57.7773 38.3284 57.7773 37.5C57.7773 36.6716 58.4489 36 59.2773 36C60.1058 36 60.7773 36.6716 60.7773 37.5ZM64.7773 39C63.9489 39 63.2773 38.3284 63.2773 37.5C63.2773 36.6716 63.9489 36 64.7773 36C65.6058 36 66.2773 36.6716 66.2773 37.5C66.2773 38.3284 65.6058 39 64.7773 39ZM66.2773 32.5C66.2773 33.3284 65.6058 34 64.7773 34C63.9489 34 63.2773 33.3284 63.2773 32.5C63.2773 31.6716 63.9489 31 64.7773 31C65.6058 31 66.2773 31.6716 66.2773 32.5ZM70.2773 34C69.4489 34 68.7773 33.3284 68.7773 32.5C68.7773 31.6716 69.4489 31 70.2773 31C71.1058 31 71.7773 31.6716 71.7773 32.5C71.7773 33.3284 71.1058 34 70.2773 34Z" fill="currentColor"/></svg></span><span>Outlook 일정</span></button>
+                <button class="sc-tile" data-sc="sharepoint" data-tool="sharepoint" data-url="https://www.office.com/launch/sharepoint"><span class="sc-ic"><svg viewBox="51 20 29 24" fill="none" aria-hidden="true"><path d="M55.7777 20C53.3844 20 51.4443 21.9401 51.4443 24.3333V36.2157L54.1703 31.4941C55.1826 29.7409 57.0533 28.6608 59.0778 28.6608L75.4443 28.6608V27.6667C75.4443 25.2734 73.5042 23.3333 71.111 23.3333H64.1919L61.7372 20.8787C61.1746 20.3161 60.4116 20 59.6159 20H55.7777ZM59.0778 30.6608L76.437 30.6608C78.7464 30.6608 80.1898 33.1608 79.0351 35.1608L74.9869 42.1725C74.3319 43.307 73.1214 44.0059 71.8114 44.0059H54.4523C52.1429 44.0059 50.6995 41.5059 51.8542 39.5059L55.9024 32.4941C56.5574 31.3597 57.7679 30.6608 59.0778 30.6608Z" fill="currentColor"/></svg></span><span>SharePoint</span></button>
+                <button class="sc-tile" data-sc="teams" data-url="https://teams.microsoft.com"><span class="sc-ic"><svg viewBox="51 19 28 26" fill="none" aria-hidden="true"><path d="M64.7773 27C66.9865 27 68.7773 25.2091 68.7773 23C68.7773 20.7909 66.9865 19 64.7773 19C62.5682 19 60.7773 20.7909 60.7773 23C60.7773 25.2091 62.5682 27 64.7773 27ZM58.7773 23.5C58.7773 25.433 57.2103 27 55.2773 27C53.3443 27 51.7773 25.433 51.7773 23.5C51.7773 21.567 53.3443 20 55.2773 20C57.2103 20 58.7773 21.567 58.7773 23.5ZM77.7773 23.5C77.7773 25.433 76.2103 27 74.2773 27C72.3443 27 70.7773 25.433 70.7773 23.5C70.7773 21.567 72.3443 20 74.2773 20C76.2103 20 77.7773 21.567 77.7773 23.5ZM58.1547 29C57.6057 29.6848 57.2773 30.5541 57.2773 31.5V39C57.2773 40.2346 57.5757 41.3996 58.1042 42.4267C57.4092 42.7928 56.6175 43 55.7773 43C53.0159 43 50.7773 40.7614 50.7773 38V31.5C50.7773 30.1193 51.8966 29 53.2773 29H58.1547ZM71.4505 42.4267C71.979 41.3996 72.2773 40.2346 72.2773 39V31.5C72.2773 30.5541 71.949 29.6848 71.4 29H76.2773C77.6581 29 78.7773 30.1193 78.7773 31.5V38C78.7773 40.7614 76.5388 43 73.7773 43C72.9372 43 72.1455 42.7928 71.4505 42.4267ZM61.2773 29C59.8966 29 58.7773 30.1193 58.7773 31.5V39C58.7773 42.3137 61.4636 45 64.7773 45C68.0911 45 70.7773 42.3137 70.7773 39V31.5C70.7773 30.1193 69.6581 29 68.2773 29H61.2773Z" fill="currentColor"/></svg></span><span>Teams</span></button>
+                <button class="sc-tile" data-sc="todo" data-tool="todo" data-url="https://to-do.office.com"><span class="sc-ic"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16.0003 2.6665C23.3641 2.6665 29.3337 8.63604 29.3337 15.9998C29.3337 23.3636 23.3641 29.3332 16.0003 29.3332C8.63653 29.3332 2.66699 23.3636 2.66699 15.9998C2.66699 8.63604 8.63653 2.6665 16.0003 2.6665ZM20.2932 11.9594L14.3337 17.919L11.7074 15.2927C11.3169 14.9022 10.6837 14.9022 10.2932 15.2927C9.90269 15.6833 9.90269 16.3164 10.2932 16.7069L13.6266 20.0403C14.0171 20.4308 14.6502 20.4308 15.0408 20.0403L21.7074 13.3736C22.098 12.9831 22.098 12.3499 21.7074 11.9594C21.3169 11.5689 20.6837 11.5689 20.2932 11.9594Z" fill="currentColor"/></svg></span><span>Microsoft To Do</span></button>
               </div>
             </div>
 
@@ -980,9 +986,15 @@
     71:['눈','snow'],73:['눈','snow'],75:['폭설','snow'],80:['소나기','rain'],81:['소나기','rain'],82:['강한 소나기','rain'],
     95:['뇌우','storm'],96:['뇌우','storm'],99:['뇌우','storm']};
   var WX_NOW=null;
+  /* 도시(2026-12-07 기본 위젯 바꾸기, docs/widget-agent.md 18절): 서버 app/home_builtins.CITIES 와 같은 차례 · 이름, 좌표는 여기에만(화면이 Open-Meteo 를 부른다)
+     cities (2026-12-07, changing built-ins, section 18): the same order and names as the server's app/home_builtins.CITIES; coordinates live only here */
+  var WX_CITIES={'서울':[37.5665,126.978],'부산':[35.1796,129.0756],'인천':[37.4563,126.7052],'대구':[35.8714,128.6014],'대전':[36.3504,127.3845],
+    '광주':[35.1595,126.8526],'울산':[35.5384,129.3114],'세종':[36.4801,127.289],'수원':[37.2636,127.0286],'춘천':[37.8813,127.7298],'강릉':[37.7519,128.8761],
+    '청주':[36.6424,127.489],'전주':[35.8242,127.148],'포항':[36.019,129.3435],'창원':[35.228,128.6811],'제주':[33.4996,126.5312]};
+  var wxCity='서울', wxSeq=0;
   function wxSet(t, code, hi, lo, rain, hum, src){
     var w=WMO[code]||['흐림','cloud'];
-    WX_NOW={위치:'서울', 현재기온:Math.round(t)+'°C', 날씨:w[0], 최고:Math.round(hi)+'°C', 최저:Math.round(lo)+'°C', 강수확률:rain+'%', 습도:hum+'%'};
+    WX_NOW={위치:wxCity, 현재기온:Math.round(t)+'°C', 날씨:w[0], 최고:Math.round(hi)+'°C', 최저:Math.round(lo)+'°C', 강수확률:rain+'%', 습도:hum+'%'};
     WX_NOW.출처=src;
     var ic=document.getElementById('wxEmoji');
     if(ic) ic.innerHTML='<svg viewBox="0 0 64 64" aria-hidden="true">'+(WX_SVG[w[1]]||WX_SVG.cloud)+'</svg>';
@@ -997,10 +1009,17 @@
     setTx('wxHum', hum+'%');
     setTx('wxSrc', src);
   }
-  fetch('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&current=temperature_2m,weather_code,relative_humidity_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=1')
-    .then(function(r){ return r.json(); })
-    .then(function(d){ wxSet(d.current.temperature_2m, d.current.weather_code, d.daily.temperature_2m_max[0], d.daily.temperature_2m_min[0], d.daily.precipitation_probability_max[0], d.current.relative_humidity_2m, 'Open-Meteo 실시간'); })
-    .catch(function(){ wxSet(28, 2, 31, 24, 20, 65, '예시 데이터 (오프라인)'); });
+  // 고른 도시의 날씨를 부른다. 늦게 온 앞 도시의 답은 버린다(도시를 바꾸면 seq 가 바뀐다) / loads the chosen city; a late answer for an earlier city is dropped
+  function wxLoad(){
+    var c=WX_CITIES[wxCity]||WX_CITIES['서울'], my=++wxSeq;
+    var loc=document.querySelector('.wg[data-wg="wx"] .wx-loc'), tn=loc&&[].filter.call(loc.childNodes, function(n){ return n.nodeType===3 && n.nodeValue.trim(); })[0];
+    if(tn) tn.nodeValue=wxCity;
+    fetch('https://api.open-meteo.com/v1/forecast?latitude='+c[0]+'&longitude='+c[1]+'&current=temperature_2m,weather_code,relative_humidity_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=1')
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if(my!==wxSeq) return; wxSet(d.current.temperature_2m, d.current.weather_code, d.daily.temperature_2m_max[0], d.daily.temperature_2m_min[0], d.daily.precipitation_probability_max[0], d.current.relative_humidity_2m, 'Open-Meteo 실시간'); })
+      .catch(function(){ if(my===wxSeq) wxSet(28, 2, 31, 24, 20, 65, '예시 데이터 (오프라인)'); });
+  }
+  wxLoad();
 
   SNAP.wx=function(){ return {source: WX_NOW ? WX_NOW.출처 : 'Open-Meteo', as_of: new Date().toISOString(), data: WX_NOW || {상태:'불러오는 중'}}; };
 
@@ -1024,6 +1043,11 @@
   ];
   var calView={y:today.getFullYear(), m:today.getMonth()}, calSel=new Date(today);
   var calGrid=document.getElementById('calGrid'), calList=document.getElementById('calList');
+  /* 일정 목록 고르기(2026-12-07, 18절): 머리줄 알약 = 전체 일정 · Teams 회의 · 대면 일정. 기본값은 위젯 에이전트의 설정(filter), 알약으로 고른 것은 이 화면에서만
+     the list filter (2026-12-07, section 18): the head pill picks all, Teams meetings or in-person; the default comes from the widget agent's settings
+     (filter), a pick on the pill lasts for this page only */
+  var CAL_F={all:'전체 일정', teams:'Teams 회의', offline:'대면 일정'}, calFilter='all';
+  function calShown(list){ return (list||[]).filter(function(e){ return calFilter==='all' || (calFilter==='teams' ? !!e.teams : !e.teams); }); }
   function renderCal(){
     setTx('calLabel', monthLabel(calView.y, calView.m));
     var wds=isEn()?WD_EN:WD_KO, h='';
@@ -1033,11 +1057,12 @@
     for(var d=1; d<=n; d++){
       var dt=new Date(calView.y, calView.m, d), k=dkey(dt), wd=dt.getDay();
       var cls='cal-d'+(wd===0?' sun':wd===6?' sat':'')+(k===dkey(today)?' today':'')+(k===dkey(calSel)?' sel':'');
-      h+='<button class="'+cls+'" data-day="'+k+'"><span class="n">'+d+'</span>'+(EVENTS[k]?'<span class="dot"></span>':'')+'</button>';
+      h+='<button class="'+cls+'" data-day="'+k+'"><span class="n">'+d+'</span>'+(calShown(EVENTS[k]).length?'<span class="dot"></span>':'')+'</button>';
     }
     calGrid.innerHTML=h;
     setTx('calSelT', dkey(calSel));
-    var ev=EVENTS[dkey(calSel)]||[];
+    setTx('calScopeTx', CAL_F[calFilter]);
+    var ev=calShown(EVENTS[dkey(calSel)]);
     calList.innerHTML=ev.length
       ? ev.map(function(e){ return '<div class="ev-row"><span class="ev-t">'+esc(e.t)+'</span><span class="ev-bar"></span><div class="ev-c"><div class="ev-n">'+esc(e.n)+'</div><div class="ev-p"'+(e.teams?' data-teams="1"':'')+'>'+esc(e.p)+'</div></div></div>'; }).join('')
       : '<div class="ev-empty">이 날의 일정이 없습니다.</div>';
@@ -1056,7 +1081,7 @@
   calList.addEventListener('click', function(e){ if(e.target.closest('[data-teams]')) toast('실서비스에서는 Teams 회의가 열립니다 (예시)'); });
   SNAP.cal=function(){
     var ev={}; Object.keys(EVENTS).forEach(function(k){ ev[k]=EVENTS[k].map(function(e){ return {시각:e.t, 일정:e.n, 장소:e.p}; }); });
-    return {source:'예시 데이터(Outlook 일정 연동 전)', as_of:dkey(today), data:{오늘:dkey(today), 선택한_날:dkey(calSel), 일정:ev}};
+    return {source:'예시 데이터(Outlook 일정 연동 전)', as_of:dkey(today), data:{오늘:dkey(today), 선택한_날:dkey(calSel), 목록:CAL_F[calFilter], 일정:ev}};
   };
   document.getElementById('calOpen').addEventListener('click', function(){ window.open('https://outlook.office.com/calendar','_blank','noopener'); });
   renderCal();
@@ -1076,7 +1101,7 @@
   }
   function closePop(){ pop.classList.remove('show'); }
   document.addEventListener('click', function(e){
-    if(!e.target.closest('#miniPop') && !e.target.closest('#plusBtn') && !e.target.closest('#scopeBtn2')) closePop();
+    if(!e.target.closest('#miniPop') && !e.target.closest('#plusBtn') && !e.target.closest('#scopeBtn2') && !e.target.closest('#calScope')) closePop();
   });
   document.addEventListener('keydown', function(e){ if(e.key==='Escape') closePop(); });
 
@@ -1123,8 +1148,15 @@
       showChip();
     }
     else if(b.dataset.scope){ scope=b.dataset.scope; document.getElementById('scopeTx').textContent=scope; }
+    else if(b.dataset.calf){ calFilter=b.dataset.calf; renderCal(); }   // 일정 목록 고르기(이 화면에서만) / the schedule list filter (this page only)
     else if(b.dataset.file){ toast('파일 첨부는 예시입니다 — 실서비스에서 연결됩니다'); }
     closePop();
+  });
+  var CK='<span class="ck"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="4.5 12.5 10 18 19.5 6.5"/></svg></span>';
+  document.getElementById('calScope').addEventListener('click', function(e){
+    e.stopPropagation();
+    if(pop.classList.contains('show')){ closePop(); return; }
+    openPop(this, Object.keys(CAL_F).map(function(k){ return '<button class="pop-it'+(calFilter===k?' on':'')+'" data-calf="'+k+'">'+CAL_F[k]+CK+'</button>'; }).join(''));
   });
   document.getElementById('miniChipX').addEventListener('click', function(){ miniField=null; showChip(); });
   showChip();   // 기본 분야 칩 표시 / show the default domain chip
@@ -1143,14 +1175,59 @@
 
   /* ── 바로가기(2026-09-15 사용자 지시): 모든 타일이 해당 앱(Outlook 메일·일정, SharePoint, Teams, To Do)을 새 탭으로 연다 — @토큰 삽입 폐지 ── */
   /* ── Shortcuts (user request 2026-09-15): every tile opens its app (Outlook mail/calendar, SharePoint, Teams, To Do) in a new tab — no more @token insertion ── */
-  document.querySelectorAll('.sc-tile').forEach(function(b){ b.addEventListener('click', function(){
-    if(!b.dataset.url) return;
+  /* 타일 고르기(2026-12-07 기본 위젯 바꾸기, 18절): 처음 5개는 마크업의 단추(data-sc)를 그대로 쓰고, 더할 수 있는 Microsoft 365 앱은 아래 그림 · 공식 https 주소로
+     만든다. 직접 넣은 바로가기 하나 = 이름(사용자 데이터라 사전이 번역하지 않는다) + https 주소. 누르기는 격자 하나가 받는다(새로 만든 타일도)
+     picking tiles (2026-12-07, changing built-ins, section 18): the first five reuse the markup's buttons (data-sc); addable Microsoft 365 apps get the
+     glyphs and official https URLs below; one custom tile = a name (user data, never translated) plus an https URL. One grid listener handles clicks */
+  var SC_GRID=document.querySelector('.wg[data-wg="sc"] .sc-grid'), SC_EL={}, SC_DEF=['mail','calendar','sharepoint','teams','todo'];
+  if(SC_GRID) [].forEach.call(SC_GRID.querySelectorAll('.sc-tile[data-sc]'), function(b){ SC_EL[b.dataset.sc]=b; });
+  function scSvg(d){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>'; }
+  var SC_MORE={
+    onedrive:['OneDrive','https://www.office.com/launch/onedrive', scSvg('<path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.5 4.5 0 0 1-.5 10z"/>')],
+    word:['Word','https://www.office.com/launch/word', scSvg('<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="m7.5 8.5 1.8 7 2.7-5.5 2.7 5.5 1.8-7"/>')],
+    excel:['Excel','https://www.office.com/launch/excel', scSvg('<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="m8.5 8.5 7 7M15.5 8.5l-7 7"/>')],
+    powerpoint:['PowerPoint','https://www.office.com/launch/powerpoint', scSvg('<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M9.5 16V8.5h3a2.5 2.5 0 0 1 0 5h-3"/>')],
+    onenote:['OneNote','https://www.office.com/launch/onenote', scSvg('<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M9 16V8.5l6 7.5V8.5"/>')],
+    custom:['', '', scSvg('<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>')]
+  };
+  // https 주소만, 계정 정보 · 빈칸 없이 = 서버 app/home_builtins.check_url 과 같은 규칙(경로의 '@' 는 된다 — 독립 검토)
+  // https only, no credentials or spaces: the server's app/home_builtins.check_url rule (an '@' in the path is fine; independent review)
+  function scUrlOk(u){ try{ var x=new URL(u); return x.protocol==='https:' && !!x.hostname && !x.username && !x.password && !/\s/.test(u); }catch(e){ return false; } }
+  function scTile(id, s){
+    if(SC_EL[id] && id!=='custom') return SC_EL[id];
+    var m=SC_MORE[id]; if(!m) return null;
+    var name=id==='custom' ? String(s.custom_name||'').slice(0,20) : m[0], url=id==='custom' ? String(s.custom_url||'') : m[1];
+    if(!name || !scUrlOk(url)) return null;
+    var b=document.createElement('button');
+    b.type='button'; b.className='sc-tile'; b.dataset.sc=id; b.dataset.url=url;
+    b.innerHTML='<span class="sc-ic">'+m[2]+'</span><span'+(id==='custom'?' data-i18n-skip':'')+'>'+esc(name)+'</span>';
+    if(id!=='custom') SC_EL[id]=b;
+    return b;
+  }
+  function scApply(s){
+    if(!SC_GRID) return;
+    var ids=Array.isArray(s.tiles) && s.tiles.length ? s.tiles : SC_DEF, tiles=ids.map(function(id){ return scTile(id, s); }).filter(Boolean);
+    if(!tiles.length) tiles=SC_DEF.map(function(id){ return SC_EL[id]; }).filter(Boolean);
+    SC_GRID.textContent='';
+    tiles.forEach(function(t){ SC_GRID.appendChild(t); });
+  }
+  if(SC_GRID) SC_GRID.addEventListener('click', function(e){
+    var b=e.target.closest('.sc-tile'); if(!b || !b.dataset.url) return;
     var w=window.open(b.dataset.url,'_blank','noopener');
     if(!w) toast('팝업이 차단되었습니다. 브라우저에서 새 창 열기를 허용해 주세요');
-  }); });
+  });
+  // 토큰 사용량 줄 · 한도(18절) / token rows and limits (section 18)
+  function tokApply(s){
+    var rows=['mine','team'].indexOf(s.rows)>=0 ? s.rows : 'both';
+    BI_EL.tok.querySelectorAll('.cr-row[data-tok]').forEach(function(r){
+      r.style.display = rows==='both' || r.dataset.tok===rows ? '' : 'none';
+      r.style.marginTop = rows==='team' ? '0' : '';   // 팀 줄만 보이면 위 여백 없이(첫 줄처럼) / the team row alone sits like a first row
+    });
+    BI_EL.tok.querySelectorAll('.cr-sub').forEach(function(n){ n.style.display = s.limits===false ? 'none' : ''; });
+  }
 
   SNAP.tok=function(){
-    var el=document.querySelector('.wg[data-wg="tok"]'), lines=[];
+    var el=BI_EL.tok || document.querySelector('.wg[data-wg="tok"]'), lines=[];   // 원래 카드(18절) / the original card (section 18)
     if(el) el.querySelectorAll('.wg-head ~ *').forEach(function(n){ var t=n.innerText.replace(/\s+\n/g,'\n').trim(); if(t) lines.push(t); });
     return {source:'예시 데이터(관리 센터 › 토큰 설정 기준)', as_of:dkey(today), data:{표시:lines.join('\n')}};
   };
@@ -1164,13 +1241,17 @@
   var COLL_SEED=[{name:'보도 자료'},{name:'뉴스레터'},{name:'컨텐츠'}];
   // Dev 컬렉션 아이콘(원 30 #F2F6FF + 폴더 #7186FF) / the Dev collection icon (a 30 #F2F6FF circle with a #7186FF folder)
   var COLL_SVG='<svg viewBox="0 0 30 30" fill="none" aria-hidden="true"><path d="M0 15C0 6.71573 6.71573 0 15 0C23.2843 0 30 6.71573 30 15C30 23.2843 23.2843 30 15 30C6.71573 30 0 23.2843 0 15Z" fill="#F2F6FF"/><path d="M7 10.5C7 9.11929 8.11929 8 9.5 8H11.9822C12.4464 8 12.8915 8.18437 13.2197 8.51256L14.5 9.79289L12.4393 11.8536C12.3456 11.9473 12.2184 12 12.0858 12H7V10.5ZM7 13V19.5C7 20.8807 8.11929 22 9.5 22H20.5C21.8807 22 23 20.8807 23 19.5V12.5C23 11.1193 21.8807 10 20.5 10H15.7071L13.1464 12.5607C12.8651 12.842 12.4836 13 12.0858 13H7Z" fill="#7186FF"/></svg>';
-  var COLL_NOW=[];
+  var COLL_NOW=[], COLL_LIMIT=0, collLoaded=false;   // COLL_LIMIT = 보이는 수(0 = 모두, 18절) / rows shown (0 = all, section 18)
   SNAP.coll=function(){ return {source:'컬렉션', as_of:dkey(today), data:{컬렉션:COLL_NOW.map(function(c){ return c.name; })}}; };
+  function collApply(s){
+    COLL_LIMIT = typeof s.limit==='number' && s.limit>0 ? Math.min(12, Math.round(s.limit)) : 0;
+    if(collLoaded) renderColl(COLL_NOW);   // 아직 불러오는 중이면 받은 뒤에 / while still loading it applies on arrival
+  }
   function renderColl(list){
-    COLL_NOW=list.slice();
+    COLL_NOW=list.slice(); collLoaded=true;
     var box=document.getElementById('collList');
     if(!list.length){ box.innerHTML='<div class="cl-empty">컬렉션이 없습니다.</div>'; return; }
-    box.innerHTML=list.map(function(c){
+    box.innerHTML=(COLL_LIMIT>0 ? list.slice(0, COLL_LIMIT) : list).map(function(c){
       return '<button class="cl-row" data-nav="컬렉션 › '+esc(c.name)+'"><span class="cl-l">'+COLL_SVG+'<span class="t">'+esc(c.name)+'</span></span>'
         +'<span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button>';
     }).join('');
@@ -1257,6 +1338,13 @@
   if(ops) ops.addEventListener('input', function(){ ogQ=this.value.trim(); renderOrg(); });
   ogSel='재무회계파트';
   renderOrg();
+  // 처음 여는 부서 · 영문 이름(18절): 부서는 이 위젯 에이전트 설정이 바뀔 때만 다시 고른다 / the first department and romanized names (section 18)
+  function orgApply(s){
+    var el=BI_EL.org;   // 원래 카드(통째로 바꾼 카드가 아니다 — 독립 검토) / the original card, never a replacement (review)
+    if(el) el.classList.toggle('og-noroman', s.roman===false);
+    var dept=leaves().some(function(n){ return n.n===s.dept; }) ? s.dept : '재무회계파트';
+    if(dept!==ogSel){ ogSel=dept; renderOrg(); }
+  }
   SNAP.org=function(){
     return {source:'조직도', as_of:dkey(today), data:{조직:ORG.map(function(h){
       var mem=function(ps){ return ps.map(function(pr){ return pr[0]+' '+pr[1]+(pr[2]?' (파트장)':''); }); };
@@ -1326,19 +1414,21 @@
      e-Approval widget (2026-12-01): four counts, the latest five documents to approve and [Open e-Approval]. Since the e-Approval tab went on
      2026-12-04 the counts and [Open e-Approval] have no screen to open, so they show the pre-integration notice like the rows (as the › buttons
      of the attendance and groupware board widgets, removed the same day, did). ── */
+  var eapApply=null;   // 건수 칸 · 문서 수(18절, 아래에서 채운다) / count tiles and the document count (section 18, set below)
   (function(){
     var kp=document.getElementById('eapKpis'), list=document.getElementById('eapList'), open=document.getElementById('eapOpen'), cnt=document.getElementById('eapCnt');
     if(!kp || !list || !open) return;
-    var KEYS=['pending','progress','done','rejected'];
+    var KEYS=['pending','progress','done','rejected'], SHOW={counts:KEYS.slice(), docs:5};
     function docs(k){ return EA_SEED.docs.filter(function(d){ return d[4]===k; }); }
     function day(iso){ return iso.slice(5,7)+'/'+iso.slice(8,10); }
     function render(){
-      kp.innerHTML=KEYS.map(function(k){
+      kp.innerHTML=SHOW.counts.map(function(k){
         return '<button type="button" class="eap-k '+k+'" data-eapk="'+k+'"><span class="lb">'+EA_ST[k]+'</span><span class="v">'+docs(k).length+'</span></button>';
       }).join('');
+      kp.style.display=SHOW.counts.length ? '' : 'none';
       var mine=docs('pending');
       if(cnt) cnt.textContent=String(mine.length);
-      list.innerHTML=mine.length ? mine.slice(0,5).map(function(d){
+      list.innerHTML=mine.length ? mine.slice(0,SHOW.docs).map(function(d){
         return '<button type="button" class="gb-item" data-eapdoc="1" title="'+esc(d[0])+'"><span class="dot"></span><span class="t">'+esc(d[0])+'</span><span class="a">'+esc(d[1])+'</span><span class="d">'+day(d[3])+'</span></button>';
       }).join('') : '<div class="eap-none">결재할 문서가 없습니다.</div>';
     }
@@ -1348,11 +1438,60 @@
     list.addEventListener('click', function(e){ if(e.target.closest('[data-eapdoc]')) notYet(); });
     open.addEventListener('click', notYet);
     render();
+    eapApply=function(s){
+      SHOW.counts=Array.isArray(s.counts) ? KEYS.filter(function(k){ return s.counts.indexOf(k)>=0; }) : KEYS.slice();
+      SHOW.docs=typeof s.docs==='number' && s.docs>=3 && s.docs<=8 ? Math.round(s.docs) : 5;
+      render();
+    };
     SNAP.eap=function(){
       var counts={}; KEYS.forEach(function(k){ counts[EA_ST[k]]=docs(k).length; });
       return {source:'예시 데이터(전자결재 연동 전)', as_of:dkey(today), data:{건수:counts, 문서:EA_SEED.docs.map(function(d){ return {제목:d[0], 기안자:d[1], 부서:d[2], 요청일:d[3], 상태:EA_ST[d[4]]}; })}};
     };
   })();
+
+  /* ── 기본 위젯 바꾸기(2026-12-07, docs/widget-agent.md 18절): 위젯마다 apply(설정) 하나 = window.AI365_homeBuiltin[키].apply(settings).
+     설정은 서버(app/home_builtins)가 검사한 것만 오지만 여기서도 모르는 값은 기본값으로 읽는다. 빈 객체 = 기본 모습(되돌리기에 새로 불러오기가 필요 없다).
+     공통 = 제목(머리의 첫 글자 노드, 사용자가 바꾼 것만 건드린다) · 강조 색(정해 둔 9색, 카드 머리 위의 띠). static/home_dash.js 가 대시보드의
+     override(바뀐 것만)로 부른다.
+     Changing built-ins (2026-12-07, section 18): one apply(settings) per widget = window.AI365_homeBuiltin[key].apply(settings). Settings arrive
+     already checked by the server (app/home_builtins), and unknown values still read as defaults here; an empty object is the default look (a
+     reset needs no reload). Common = the title (the head's first text node, touched only when the user changed it) and the accent (nine fixed
+     colours, a band over the card head). static/home_dash.js calls it with the dashboard's override (changed ones only). ── */
+  var ASK_DEF={placeholder:'어떤 업무를 도와드릴까요?', scope:'사내', field:'그룹웨어'}, ASK_FIELD={groupware:'그룹웨어', knowledge:'지식 관리', data:'데이터 분석', none:''};
+  function askApply(s){
+    mi.placeholder=typeof s.placeholder==='string' && s.placeholder ? s.placeholder.slice(0,40) : ASK_DEF.placeholder;
+    scope=['사내','외부','자동'].indexOf(s.scope)>=0 ? s.scope : ASK_DEF.scope;
+    document.getElementById('scopeTx').textContent=scope;
+    miniField=s.field && Object.prototype.hasOwnProperty.call(ASK_FIELD, s.field) ? (ASK_FIELD[s.field] || null) : ASK_DEF.field;
+    showChip();
+  }
+  SNAP.ask=function(){ return {source:'AI 질문 입력창', as_of:dkey(today), data:{안내_문구:mi.placeholder, 검색_방식:scope, 분야:miniField||'없음'}}; };
+  var TITLES={wx:'오늘의 날씨', cal:'일정', tok:'토큰 사용량', ask:'AI 질문', sc:'바로가기', coll:'컬렉션', org:'조직도', eap:'전자결재'};
+  var ACCENT={blue:'#4450CE', sky:'#2F80ED', teal:'#0E9F8E', green:'#1BA672', yellow:'#D99A1E', orange:'#F06A2A', red:'#E35B62', violet:'#7B5BD6', gray:'#6B6D79'};
+  var BI_EL={};   // 홈 파일의 기본 위젯 카드(배치가 서랍으로 옮겨도 같은 요소) / the home file's built-in cards (the same elements wherever the layout moves them)
+  document.querySelectorAll('.wg[data-wg]').forEach(function(el){ BI_EL[el.dataset.wg]=el; });
+  function commonApply(key, s){
+    var el=BI_EL[key]; if(!el) return;
+    var head=el.querySelector('.wg-head'), tn=head && [].filter.call(head.childNodes, function(n){ return n.nodeType===3 && n.nodeValue.trim(); })[0];
+    var title=typeof s.title==='string' ? s.title.trim().slice(0,30) : '';
+    if(tn && title){ tn.nodeValue=title; el._hdTitle=title; }
+    else if(tn && el._hdTitle){ tn.nodeValue=TITLES[key]; el._hdTitle=''; }   // 바꾼 제목만 되돌린다(번역된 기본 제목은 그대로) / only a changed title is restored
+    var c=ACCENT[s.accent];
+    el.classList.toggle('hd-acc', !!c);
+    if(c) el.style.setProperty('--wg-acc', c); else el.style.removeProperty('--wg-acc');
+  }
+  var BI_APPLY={
+    // 도시가 바뀌면 앞 도시의 숫자를 지우고 새로 부른다(잠깐이라도 다른 도시의 숫자가 보이지 않게) / a new city clears the old numbers first, then loads
+    wx:function(s){ var c=WX_CITIES[s.city] ? s.city : '서울'; if(c!==wxCity){ wxCity=c; setTx('wxTemp','--°'); setTx('wxHi','--°'); setTx('wxLo','--°'); setTx('wxDesc','잠시만요…'); wxLoad(); } },
+    cal:function(s){ calFilter=CAL_F[s.filter] ? s.filter : 'all'; renderCal(); },
+    tok:tokApply, ask:askApply, sc:scApply, coll:collApply, org:orgApply,
+    eap:function(s){ if(eapApply) eapApply(s); }
+  };
+  window.AI365_homeBuiltin={};
+  Object.keys(TITLES).forEach(function(k){
+    window.AI365_homeBuiltin[k]={ apply:function(s){ s=s && typeof s==='object' ? s : {}; commonApply(k, s); BI_APPLY[k](s); } };
+  });
+  window.AI365_homeBuiltin.cities=Object.keys(WX_CITIES);
 
   /* 위젯 배치와 배치 편집은 static/home_dash.js 가 맡는다(2026-11-13: 서버에 저장하는 배치 · 만든 위젯, 2026-11-17 4단계: 3열 격자 · 끌어 옮기기 · 크기 조절).
      종전의 편집 모드(▲▼✕ · 숨긴 위젯 트레이 · localStorage)는 걷었다 — 옛 저장본 ai365_home_widgets_v2 는 그 스크립트가 한 번 옮긴다. */
