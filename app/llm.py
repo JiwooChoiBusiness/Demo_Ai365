@@ -14,6 +14,8 @@
   first response (the first chunk for stream and generate, the whole call for function calling and grounding), timed by a watcher thread;
   past it the model rests on every key like a 504 and the call moves straight to the next model. The last model, explicit `models`
   (Agentic, embeddings) are exempt, and the SDK timeout stays as is because it also cuts the request on the server (X-Server-Timeout).
+- Agentic 스트림(2026-12-22): stream(first_limit_sec=초)를 주면 명시 models 에도 같은 첫 응답 제한을 건다(기본 None = 종전 그대로).
+  / The Agentic stream (2026-12-22): stream(first_limit_sec=seconds) applies the same limit to explicit models (None = unchanged).
 - 로깅에는 키 인덱스 번호와 모델명만 남긴다. 키 값을 코드/로그/대화에 출력 금지.
 """
 # Gemini client — 5-key round-robin + model fallback chain + generation/streaming/grounding/embedding.
@@ -113,6 +115,57 @@ def _first_response_limit(stage: int, chain_len: int) -> float:
     """이 단계의 첫 응답 제한(초). 다음 모델이 남은 단계만 걸고, 체인 마지막 모델은 0(기다릴 다음 모델이 없다).
     This stage's limit: only stages that still have a next model; the chain's last model gets 0 (there is nothing to move to)."""
     return 0.0 if stage >= chain_len - 1 else _first_response_sec()
+
+
+def _stage_limit(stage: int, chain_len: int, explicit: bool, first_limit_sec: float | None) -> float:
+    """_with_rotation 의 단계별 첫 응답 제한(초). first_limit_sec 가 None 이면 종전 그대로(명시 models 는 0, 티어 체인은
+    GEMINI_FIRST_RESPONSE_SEC). 숫자면(2026-12-22, Agentic 스트림) 명시 models 여도 다음 모델이 남은 단계에 그 값, 마지막 모델은 0.
+    The per-stage first-response limit of _with_rotation. With first_limit_sec None nothing changes (0 for explicit models,
+    GEMINI_FIRST_RESPONSE_SEC on tier chains). A number (2026-12-22, the Agentic stream) applies to every stage that still has a
+    next model, explicit models included; the last model gets 0."""
+    if first_limit_sec is None:
+        return 0.0 if explicit else _first_response_limit(stage, chain_len)
+    if stage >= chain_len - 1:
+        return 0.0
+    try:
+        return max(0.0, float(first_limit_sec))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def stream_retryable(e: BaseException) -> bool:
+    """스트림 도중 오류 중 라운드를 처음부터 다시 받을 만한 것(2026-12-22, Agentic): 503 · 504 · 전송 오류(연결 · 읽기 · 시간 초과)
+    A mid-stream failure worth restarting the round for (2026-12-22, Agentic): 503, 504 and transport errors"""
+    return isinstance(e, Exception) and (_is_unavailable(e) or _is_deadline(e) or _is_transport_error(e))
+
+
+def stream_failure(e: BaseException, note: str = "") -> Exception:
+    """다시 받기를 다 쓴 스트림 오류(stream_retryable) → 화면에 보일 한 줄 오류: 전송 오류 = ModelUnreachableError, 503 · 504 =
+    ModelBusyError(2026-12-22, Agentic) / a stream error that used up its restarts → the one-line error to show: transport errors
+    become ModelUnreachableError, 503 and 504 ModelBusyError (2026-12-22, Agentic)"""
+    if _is_transport_error(e):
+        return ModelUnreachableError(note)
+    return ModelBusyError(note)
+
+
+def invalid_argument(e: BaseException) -> bool:
+    """400 INVALID_ARGUMENT 인가(넘길 수 없는 요청 오류, 2026-12-22 Agentic) / is this a 400 INVALID_ARGUMENT (2026-12-22, Agentic)"""
+    return isinstance(e, errors.APIError) and (e.code == 400 or "INVALID_ARGUMENT" in (e.status or "").upper())
+
+
+def signature_rejected(e: BaseException) -> bool:
+    """함수 호출의 thought_signature 가 없어 400 이 났는가(2026-12-22, Agentic 지난 턴 도구 라운드). 생각 설정과는 무관하다
+    Was a 400 raised for a function call without a thought_signature (2026-12-22, Agentic past-turn tool rounds); not about thinking"""
+    text = str(e).lower()
+    return invalid_argument(e) and ("thought_signature" in text or "thoughtsignature" in text)
+
+
+def thinking_rejected(e: BaseException) -> bool:
+    """생각 설정(thinking_level)을 넣은 호출이 400 INVALID_ARGUMENT 로 거절됐는가(2026-12-22, Agentic effort: 체인 아래 모델이 그 값을
+    받지 않을 때). 호출부는 생각 설정 없이 한 번 더 부른다. 서명 오류(signature_rejected)는 생각 설정 탓이 아니라 빼고 본다.
+    Was a call with a thinking level refused with 400 (2026-12-22, Agentic effort: a lower model of the chain may not take the
+    value); the caller retries once without it. A missing-signature 400 (signature_rejected) is not about thinking and is left out."""
+    return invalid_argument(e) and not signature_rejected(e)
 
 
 def _close_late(result: Any) -> None:
@@ -439,7 +492,7 @@ class GeminiClient:
             return strikes.get(key, 0)
 
     def _with_rotation(self, fn: Callable[[genai.Client, str], Any], tier: str = "main",
-                       kind: str = "gen", models: list[str] | None = None) -> Any:
+                       kind: str = "gen", models: list[str] | None = None, first_limit_sec: float | None = None) -> Any:
         """키 라운드로빈 × **키별** 모델 폴백 체인 + 429 쿨다운 (2026-08-28 키별 체인 도입).
 
         단계(stage) 우선 순회: 각 키의 자기 체인 s번째 모델을 전 키에 시도하고, 실패하면 다음 단계로.
@@ -448,6 +501,11 @@ class GeminiClient:
         models가 오면(임베딩 등) 전 키 동일 체인으로 취급한다.
         첫 응답 제한(2026-10-30): 티어 체인 호출에서 다음 모델이 남은 단계는 fn 을 감시 스레드로 돌려 GEMINI_FIRST_RESPONSE_SEC 까지만
         기다리고, 넘으면 504 와 같이 그 모델을 모든 키에서 쉬게 하고 바로 다음 모델로 간다(models 명시 · 마지막 모델은 제한 없음).
+        first_limit_sec(2026-12-22, Agentic 스트림): 숫자를 주면 models 명시여도 다음 모델이 남은 단계에 그 초만큼 같은 제한을 건다
+        (마지막 모델은 0, 0 이면 끔). None 이면 위 규칙 그대로(기존 호출부는 한 글자도 달라지지 않는다).
+        first_limit_sec (2026-12-22, the Agentic stream): a number applies the same limit, in seconds, to every stage that still has
+        a next model even with explicit models (the last model gets 0; 0 turns it off). None keeps the rule above, so existing
+        callers behave exactly as before.
         """
         # Key round-robin x PER-KEY model fallback chains + 429 cooldown (per-key chains, 2026-08-28).
         #
@@ -488,9 +546,10 @@ class GeminiClient:
                         continue  # 쿨다운 중 — 헛시도 생략 / cooling down — skip the pointless attempt
                     tried += 1
                     t_call = time.monotonic()   # 504 를 기다린 시간 → 그 모델의 쿨다운 길이 / time a 504 took sets the model's cooldown
-                    # 첫 응답 제한(2026-10-30): 티어 체인에서 다음 모델이 남은 단계만, 명시 models · 마지막 모델은 0(제한 없음)
+                    # 첫 응답 제한(2026-10-30): 티어 체인에서 다음 모델이 남은 단계만, 명시 models · 마지막 모델은 0(제한 없음).
+                    # first_limit_sec 를 주면(2026-12-22) 명시 models 도 그 값 / with first_limit_sec (2026-12-22) explicit models too
                     # First-response limit (2026-10-30): tier chains only, stages with a next model; explicit models and the last model get 0
-                    limit = 0.0 if models else _first_response_limit(stage, len(chain))
+                    limit = _stage_limit(stage, len(chain), bool(models), first_limit_sec)
                     try:
                         if limit > 0:
                             result = _call_with_first_response_limit(fn, self._clients[pos], model, limit)
@@ -719,14 +778,18 @@ class GeminiClient:
 
     def stream(self, messages: list[Message] | str, system: str | None = None,
                tier: str = "main", models: list[str] | None = None, thinking: str | None = None,
-               tools: list | None = None, calls: list | None = None) -> Iterator[str]:
+               tools: list | None = None, calls: list | None = None, first_limit_sec: float | None = None) -> Iterator[str]:
         """토큰 제너레이터(yield str). SSE 연계용.
         선택 인자(2026-12-05, AI Agent 플랫폼 · 기본값이면 종전 그대로): models = 명시 체인(generate_calls 와 같다), thinking = 생각 수준,
         tools + calls = 함수 선언과 함께 흘려 받기. 함수 호출 파트는 calls 목록에 담고(thought_signature · id 포함) 글 파트만 내보낸다.
         tools 가 있으면 도중 오류에 이어쓰기를 하지 않고 그대로 던진다(호출부가 비스트림으로 다시 부른다).
+        first_limit_sec(2026-12-22, Agentic 스트림): 숫자면 models 명시여도 다음 모델이 남은 단계의 첫 청크를 그 초까지만 기다린다
+        (_with_rotation 참고). None(기본)이면 종전 그대로.
         Optional arguments (2026-12-05, the AI Agent platform; defaults keep the old behaviour): models = an explicit chain as in
         generate_calls, thinking = the thinking level, tools + calls = streaming with function declarations; function-call parts go
         into calls (signature and id kept) and only text parts are yielded. With tools a mid-stream error is raised, not resumed.
+        first_limit_sec (2026-12-22, the Agentic stream): a number waits only that long for the first chunk on every stage that still
+        has a next model, explicit models included (see _with_rotation); None (the default) keeps the old behaviour.
 
         첫 청크를 로테이션 구간 안에서 받아 키/모델 오류 시 다음으로 재시도한다. 그 뒤 청크에서 난 오류(503 등)는
         다음 키/모델로 스트림을 다시 열어 이어쓰기한다(최대 _STREAM_RESUME_MAX회; 본문이 없었으면 처음부터 다시).
@@ -757,7 +820,8 @@ class GeminiClient:
             # (모델, 키 위치)는 받아들인 시도에서만 적는다: 첫 응답 제한으로 버려진 시도가 늦게 끝나 덮어쓰지 않게(2026-10-30)
             # Record (model, key position) from the accepted attempt only, so an attempt abandoned by the first-response limit
             # cannot overwrite it when it finishes late (2026-10-30)
-            head, chunks, used["model"], used["pos"] = self._with_rotation(opener(contents), tier=tier, models=models)
+            head, chunks, used["model"], used["pos"] = self._with_rotation(opener(contents), tier=tier, models=models,
+                                                                           first_limit_sec=first_limit_sec)
             return head, chunks
 
         first, it = open_stream(base)
@@ -931,9 +995,11 @@ def generate_calls(messages, system=None, tools=None, tier="main", models=None, 
     return get_client().generate_calls(messages, system=system, tools=tools, tier=tier, models=models, thinking=thinking)
 
 
-def stream(messages, system=None, tier="main", models=None, thinking=None, tools=None, calls=None):
+def stream(messages, system=None, tier="main", models=None, thinking=None, tools=None, calls=None, first_limit_sec=None):
     # 선택 인자(2026-12-05)는 GeminiClient.stream 참고, 기본값이면 종전 그대로 / optional arguments: see GeminiClient.stream; defaults unchanged
-    return get_client().stream(messages, system=system, tier=tier, models=models, thinking=thinking, tools=tools, calls=calls)
+    # first_limit_sec(2026-12-22, Agentic): 명시 체인에도 첫 응답 제한 / a first-response limit even for explicit chains
+    return get_client().stream(messages, system=system, tier=tier, models=models, thinking=thinking, tools=tools, calls=calls,
+                               first_limit_sec=first_limit_sec)
 
 
 def generate_grounded(messages, system=None, tier="main"):

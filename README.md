@@ -36,9 +36,9 @@ Turn a chat answer's data into one HTML page holding a dashboard and a report (P
 
 ### Agentic 모드 / Agentic mode
 
-로컬이나 브라우저에서 고른 폴더를 세션에 연결하면 에이전트가 파일을 찾아 읽고 고칩니다. 서브에이전트, 계획, 승인, Git 체크포인트와 되돌리기를 지원합니다.
+로컬이나 브라우저에서 고른 폴더를 세션에 연결하면 에이전트가 파일을 찾아 읽고 고칩니다. 서브에이전트, 계획, 승인, Git 체크포인트와 되돌리기를 지원합니다. 답은 받는 대로 흘러나오고, 실패하거나 끊긴 턴은 다시 시도할 수 있으며, 앞 턴에서 읽은 파일과 명령 결과를 다음 턴이 이어받습니다. 생각 깊이를 고를 수 있고, 파일을 고치는 승인에는 바뀔 내용이 미리 보입니다. 코드를 실행하는 명령은 자동 모드에서도 승인을 거칩니다.
 
-Connect a folder picked locally or in the browser; the agent finds, reads and edits files, with sub-agents, plans, approvals, Git checkpoints and undo.
+Connect a folder picked locally or in the browser; the agent finds, reads and edits files, with sub-agents, plans, approvals, Git checkpoints and undo. Answers stream as they arrive, a failed or interrupted turn can be retried, and the next turn keeps the files and command results of earlier turns. You can pick a thinking depth, approvals for file edits preview the change, and commands that execute code ask for approval even in Auto mode.
 
 ### AI Agent 플랫폼 데모 / AI Agent platform demo
 

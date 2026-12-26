@@ -36,9 +36,20 @@ import httpx
 from fastapi import FastAPI
 
 from db_fixture import isolate_db
-from app import agentic_api, agentic_exec, agentic_runner as runner, agentic_store, agentic_tools
+from app import agentic_api, agentic_exec, agentic_runner as runner, agentic_store, agentic_tools, llm
 
 GIT = shutil.which("git")
+
+
+def stream_via_calls(messages, system=None, tier="main", models=None, thinking=None, tools=None, calls=None,
+                     first_limit_sec=None):
+    """llm.stream 대역(4차): 지금 걸린 가짜 generate_calls 의 답을 스트림 모양으로(호출은 calls 에, 글은 7자 조각)
+    A stand-in for llm.stream (phase 4): replays the patched fake generate_calls in the stream shape"""
+    res = llm.generate_calls(messages, system=system, tools=tools, tier=tier, models=models)
+    if calls is not None:
+        calls.extend(res.get("calls") or [])
+    text = str(res.get("text") or "")
+    return iter([text[i:i + 7] for i in range(0, len(text), 7)])
 
 
 def git(cwd: str, *args: str) -> str:
@@ -113,6 +124,7 @@ class Api2Case(unittest.IsolatedAsyncioTestCase):
         self.stack.enter_context(patch("app.llm.generate", side_effect=AssertionError("unexpected LLM")))
         self.stack.enter_context(patch("app.llm.generate_grounded_meta", side_effect=AssertionError("unexpected web")))
         self.stack.enter_context(patch("app.notify.send_mail", side_effect=AssertionError("unexpected mail")))
+        self.stack.enter_context(patch("app.llm.stream", stream_via_calls))   # 맨 위 루프의 스트림(4차) / the top-level stream
         runner.REGISTRY.clear()
         runner.SUBS.clear()
         runner._BUSY.clear()

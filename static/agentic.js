@@ -48,6 +48,28 @@
    (ai365_agentic_fs / handles); without permission the bar above the transcript (.ai365-ag-fsbar) asks again inside a user
    gesture ([Allow], [Open folder], [Retry]). On only when window.showDirectoryPicker exists, whatever the server settings say.
    No commands, hooks or git there (Changes and Terminal are hidden).
+
+   4차(2026-12-22, 계약 4 의 F 몫): 새 화면 요소는 GET /settings 의 features 가 켠 것만 보인다(feat(); features 가 없는 옛 서버 · 1~3차
+   스텁은 화면이 그대로, 새 주소도 부르지 않는다). stream = SSE 'delta' 로 흘러나오는 답(임시 말풍선 [data-ag-live], 한 프레임에 한 번 그리기,
+   같은 rid 의 assistant 이벤트가 그 자리를 차지) · retry = 마지막 턴의 오류 줄 · 중단 구분선의 [다시 시도](POST …/retry)와 retry_of 구분 줄 ·
+   effort = 입력줄의 생각 깊이 select(모델의 efforts, PATCH effort) · preview = 승인 카드의 편집 미리보기([data-ag-preview]) · rules = Environment
+   끝의 '허용 규칙 n'과 [취소](DELETE …/rules/{id}). 깃발과 무관하게: api() 의 오류 문구(네트워크 실패 · 모르는 주소 · detail 없는 5xx)와
+   연속 2번 이상 끊긴 SSE 의 '다시 연결하는 중' 표시([data-ag="reconn"]).
+   Phase 4 (2026-12-22, the F part of contract 4): new screen pieces show only for the names GET /settings turns on in features
+   (feat(); an older server without features and the phase 1-3 stubs keep their screen and new addresses are never called).
+   stream = the answer flowing in over SSE 'delta' (a live bubble [data-ag-live], painted once per frame, replaced in place by the
+   assistant event with the same rid); retry = [Retry] on the last turn's error line or stop marker (POST …/retry) and the retry_of
+   divider; effort = the effort select in the composer (the model's efforts, PATCH effort); preview = the edit preview in approval
+   cards ([data-ag-preview]); rules = 'Allow rules n' with [Cancel] at the end of Environment (DELETE …/rules/{id}). Regardless of the
+   flags: api()'s error wording (network failure, unknown address, 5xx without a detail) and the 'reconnecting' note after two or
+   more SSE drops in a row ([data-ag="reconn"]).
+   4차 후속(2026-12-22 검토): SSE 가 끊기면 임시 글을 내려놓고 다시 붙은 뒤의 snapshot(빈 글 = 그 rid 비우기)으로 되살린다 · 3번 끊길 때마다
+   세션을 확인해 404 면 다시 붙지 않고 '이 세션은 지워졌습니다' · 끊겼다 붙으면 깃발을 다시 읽어 새로 켜진 UI 를 그린다 · 오류 문구는 한국어
+   키로 담고 그리는 때 번역 · 입력줄 PATCH 는 마지막 요청의 응답만 · [다시 시도]는 줄을 다시 그리지 않고 버튼만 넣고 뺀다.
+   Phase 4 follow-up (review 2026-12-22): an SSE drop puts the live text down and the snapshot after the reattach brings it back (an
+   empty one clears that rid); every third drop checks the session and a 404 stops reattaching with 'This session was deleted'; a
+   reattach after a drop re-reads the flags and draws newly enabled UI; error phrases are stored as Korean keys and translated when
+   drawn; composer PATCHes apply only the latest answer; [Retry] goes in and out as a button without redrawing its line.
 ===================================================================== */
 (function () {
   'use strict';
@@ -96,6 +118,16 @@
   const FS_MAX_BYTES = 10 * 1024 * 1024, FS_LIST_MAX = 500, FS_SCAN_MAX = 50000, FS_GREP_FILE = 5 * 1024 * 1024, FS_GREP_LINE = 300;
   const FS_GREP_DEFAULT = 200, FS_GREP_MAX = 1000, FS_GREP_MS = 30000, FS_VIEW_BYTES = 512 * 1024, FS_VIEW_CHARS = 100000, FS_PAR = 16;
   const FS_DOC = { pdf: true, docx: true, pptx: true, xlsx: true };   // 브라우저가 /extract 로 본문을 뽑는 문서 / documents the browser extracts through /extract
+  // 4차(2026-12-22, 계약 4): 생각 깊이 라벨([한국어, 영어]; '자동'은 예약 범위 사전이 맡은 낱말이라 전역 사전에 넣지 않고 SRC_LABEL 처럼 짝으로 둔다) ·
+  // 낱말 순서 · 승인 미리보기를 접는 줄 수 / Phase 4 (2026-12-22, contract 4): effort labels ([KO, EN]; '자동' belongs to the schedule-scoped
+  // map, so the pairs live here like SRC_LABEL instead of the global dictionary), their order, and the line count past which a preview folds
+  const EFFORT_LABEL = { auto: ['자동', 'Auto'], low: ['낮음', 'Low'], medium: ['보통', 'Medium'], high: ['높음', 'High'] };
+  const EFFORT_ORDER = ['low', 'medium', 'high'];
+  const PV_LINES = 12;
+  // 4차 G: api() 가 보여 주는 문구(EN 은 사전) / phase 4 G: the wording api() shows (EN in the dictionary)
+  const NET_FAIL = '서버에 연결하지 못했습니다. 서버가 켜져 있는지 확인해 주세요.';
+  const NO_ROUTE = '서버가 이 기능을 아직 모릅니다. 서버를 다시 켠 뒤 시도해 주세요.';
+  const SERVER_FAIL = '서버에서 오류가 났습니다. 잠시 뒤 다시 시도해 주세요.';
 
   /* ── 도우미 / helpers ── */
   const esc = (typeof ai365Esc === 'function') ? ai365Esc : function (s) {
@@ -105,7 +137,10 @@
   function T(ko) { return (typeof ai365T === 'function') ? ai365T(ko) : ko; }
   function isEn() { return typeof ai365CurrentLang === 'function' && ai365CurrentLang() === 'en'; }
   function acting() { return (typeof ai365ActingId === 'function') ? ai365ActingId() : ''; }
-  function say(msg) { if (msg && typeof toast === 'function') toast(msg); }
+  // 4차: api() 의 세 문구(한국어 키로 담는다)만 보여 주는 때 번역한다. 서버 detail 은 사전과 우연히 같아도 그대로 둔다
+  // Phase 4: only api()'s three phrases (stored as Korean keys) are translated on display; a server detail stays as it is even if it matches a dictionary key
+  function errT(m) { return (m === NET_FAIL || m === NO_ROUTE || m === SERVER_FAIL) ? T(m) : m; }
+  function say(msg) { if (msg && typeof toast === 'function') toast(errT(msg)); }
   function noop() { /* 일부러 비움 / intentionally empty */ }
   // 이 클릭이 언어 토글에서 왔는지(전달 시점 경로 우선) / whether this click came from the language toggle (dispatch-time path first)
   function fromLangToggle(e) {
@@ -129,14 +164,25 @@
     if (Array.isArray(d.detail) && d.detail[0] && d.detail[0].msg) return String(d.detail[0].msg);   // FastAPI 검증 오류 / FastAPI validation errors
     return '';
   }
+  // 4차 G: 모르는 주소(404 에 detail 이 없거나 'Not Found' = 옛 서버) · detail 없는 5xx 는 사람이 읽을 문구로, 서버가 준 detail 은 그대로
+  // Phase 4 G: an unknown address (a 404 without a detail or with 'Not Found' = an older server) and a 5xx without a detail get readable
+  // wording; a detail from the server stays as it is
+  // 세 문구는 한국어 키 그대로 담고 그리는 때 T() 로 바꾼다(실패한 순간의 언어로 굳지 않게) / the three phrases stay Korean keys and are translated when drawn (not frozen in the language of the moment)
+  function httpMsg(status, detail) {
+    if (status === 404 && (!detail || detail === 'Not Found')) return NO_ROUTE;
+    if (status >= 500 && !detail) return SERVER_FAIL;
+    return detail || ('HTTP ' + status);
+  }
+  // 네트워크 실패(fetch 가 던짐)는 우리 문구로, status 없이 던진다(폴더 고르기 · 내 컴퓨터 폴더의 다시 보내기가 status 로 가른다)
+  // A network failure (fetch threw) gets our wording and no status (folder picking and the browser-folder resend tell it apart by the status)
   function api(url, method, body) {
     return fetch(url, { method: method || 'GET', headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (d) {
-        if (!res.ok) { const err = new Error(detailOf(d) || ('HTTP ' + res.status)); err.status = res.status; throw err; }
+        if (!res.ok) { const err = new Error(httpMsg(res.status, detailOf(d))); err.status = res.status; throw err; }
         return d;
       });
-    });
+    }, function () { throw new Error(NET_FAIL); });
   }
 
   // 서버 시각은 오프셋 없는 KST 벽시계 문자열이다(kst.js 가 있으면 그것을 쓴다) / server times are naive KST strings (kst.js when present)
@@ -290,6 +336,20 @@
     "폴더 '{name}' 접근을 허용해 주세요": "Allow access to the folder '{name}'", '폴더 접근이 거부되었습니다': 'Folder access was denied',
     '에이전트가 폴더를 기다리고 있습니다({n})': 'The agent is waiting for the folder ({n})', '폴더 열기': 'Open folder',
     '미리 볼 수 없습니다': 'No preview', '폴더 선택 창을 열지 못했습니다': 'Could not open the folder window',
+    // 4차(2026-12-22, 계약 4). '다시 시도' · '취소' · '접기'는 전역 사전에 이미 있다(Retry · Cancel · Collapse). {n} 은 그리는 때 채운다
+    // Phase 4 (2026-12-22, contract 4). '다시 시도', '취소' and '접기' already exist globally (Retry, Cancel, Collapse); {n} is filled when drawn
+    '서버에 연결하지 못했습니다. 서버가 켜져 있는지 확인해 주세요.': 'Could not reach the server. Check that the server is running.',
+    '서버가 이 기능을 아직 모릅니다. 서버를 다시 켠 뒤 시도해 주세요.': 'The server does not know this feature yet. Restart the server and try again.',
+    '서버에서 오류가 났습니다. 잠시 뒤 다시 시도해 주세요.': 'The server ran into an error. Try again in a moment.',
+    '연결이 끊겨 다시 연결하는 중…': 'Connection lost. Reconnecting…',
+    '마지막 요청 다시 시도': 'Retry the last request', '생각 깊이': 'Thinking depth',
+    '변경 미리보기': 'Change preview', '새 파일': 'New file', '펼치기 ({n}줄)': 'Expand ({n} lines)', '미리보기 접기': 'Collapse the preview',
+    // '이 규칙 취소'의 EN 은 보이는 버튼 글(Cancel)을 담는다(이름에 보이는 글이 들어가게) / the EN carries the visible button text (Cancel), so the name contains it
+    '허용 규칙': 'Allow rules', '이 규칙 취소': 'Cancel this rule', '이 세션은 지워졌습니다': 'This session was deleted',
+    // 서버가 status 의 note 로 쓰는 고정 문구(app/agentic_runner.py · app/agentic_store.py). 모르는 note 는 그대로 보인다
+    // Fixed phrases the server writes as a status note (app/agentic_runner.py, app/agentic_store.py); an unknown note shows as it is
+    '사용자가 중단했습니다': 'Stopped by the user', '서버가 다시 시작되어 중단됨': 'Stopped by a server restart', '예산 한도에서 멈췄습니다': 'Stopped at the budget limit',
+    '거절된 호출이 반복되어 멈췄습니다': 'Stopped after repeated refused calls', '모델이 응답하지 못했습니다': 'The model did not respond',
   };
   if (typeof AI365_KO2EN !== 'undefined') {
     Object.keys(DICT).forEach(function (k) { if (!(k in AI365_KO2EN)) AI365_KO2EN[k] = DICT[k]; });
@@ -349,6 +409,8 @@
     drive: svg(14, '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5.2 13 7.6 5h8.8l2.4 8"/><path d="M16.5 16.5h.01"/>', 2),
     // 내 컴퓨터 폴더(2026-10-20): 노트북 / folders on my computer: a laptop
     laptop: svg(15, '<rect x="4" y="5" width="16" height="10.5" rx="1.6"/><path d="M2.5 19h19"/>'),
+    // 4차: 다시 시도(시계 방향 화살표) / phase 4: retry (a clockwise arrow)
+    retry: svg(14, '<path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 4.5v4.2h-4.2"/>', 2),
   };
   const GROUP_ICON = { read: IC.read, write: IC.write, run: IC.run, search: IC.find, web: IC.web, mcp: IC.mcp, agent: IC.agent };
 
@@ -937,6 +999,37 @@
       '.ai365-ag-fsst.ask{background:' + WARN_BG + ';color:' + WARN_FG + ';}',
       '.ai365-ag-empty .acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px;}',
       '.ai365-ag-empty .acts .ai365-ag-btn{margin-top:0;}',
+      /* ── 4차(2026-12-22): 흘러나오는 답 · [다시 시도] · 다시 연결하는 중 · 승인 미리보기 · 허용 규칙 ──
+         phase 4: the live answer, [Retry], reconnecting, the approval preview and allow rules */
+      '.ai365-ag-msg.agent.live{min-height:22px;}',
+      '.ai365-ag-err .tx{flex:1;min-width:0;}',
+      '.ai365-ag-err .ai365-ag-btn{flex:none;align-self:center;margin:-4px 0;}',
+      '.ai365-ag-mark .ai365-ag-btn{flex:none;}',
+      '.ai365-ag-mark.retry svg{flex:none;color:' + FG3 + ';}',
+      // 구분 줄의 ⟲ 는 줄 안에 놓고, 줄에 올리거나 초점이 가면 보인다(실행 중엔 .busy 규칙이 숨긴다) / the divider's restore button sits inline and shows on hover or focus (.busy hides it while running)
+      '.ai365-ag-mark.retry .ai365-ag-rst{position:static;transform:none;width:28px;height:28px;}',
+      '.ai365-ag-mark.retry:hover .ai365-ag-rst{opacity:1;}',
+      '.ai365-ag-mark.retry .ai365-ag-rst svg{color:inherit;}',
+      '.ai365-ag-status .ai365-ag-reconn{font:' + CAP1 + ';color:' + WARN_FG + ';}',
+      '.ai365-ag-status.reconn .ai365-ag-spin{border-color:' + WARN_BD + ';border-top-color:' + WARN_FILL + ';}',
+      '.ai365-ag-status.gone svg{flex:none;color:' + BAD + ';}',
+      '.ai365-ag-status.gone .ai365-ag-reconn{color:' + BAD + ';}',
+      '.ai365-ag-apv{display:flex;flex-direction:column;gap:6px;min-width:0;}',
+      '.ai365-ag-apvh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-ag-apvh .ds{font-variant-numeric:tabular-nums;}',
+      '.ai365-ag-apvh .ds .a{color:' + OK + ';font-weight:700;}',
+      '.ai365-ag-apvh .ds .d{color:' + BAD + ';font-weight:700;}',
+      '.ai365-ag-apv .ai365-ag-diff{max-height:320px;border-color:' + WARN_BD + ';}',
+      '.ai365-ag-apv .ai365-ag-link{align-self:flex-start;margin-left:0;}',
+      '.ai365-ag-rules{margin-top:10px;padding-top:8px;border-top:1px solid ' + ST2 + ';}',
+      '.ai365-ag-rulesh{width:100%;height:24px;display:flex;align-items:center;gap:6px;padding:0 4px;border-radius:' + R_NAV + ';font:' + CAP1S + ';color:' + FG2 + ';text-align:left;transition:background .12s;}',
+      '.ai365-ag-rulesh:hover{background:' + BG2 + ';color:' + FG2_H + ';}',
+      '.ai365-ag-rulesh .cv{display:flex;color:' + FG3 + ';transition:transform .15s;}',
+      '.ai365-ag-rules.open .ai365-ag-rulesh .cv{transform:rotate(90deg);}',
+      '.ai365-ag-rulesh .cnt{display:inline-flex;align-items:center;height:20px;font:' + CAP2S + ';color:' + FGB2 + ';background:' + BRAND2 + ';box-shadow:inset 0 0 0 1px ' + BSTROKE2 + ';border-radius:' + R_BADGE + ';padding:0 6px;}',
+      '.ai365-ag-rlist{display:flex;flex-direction:column;gap:4px;margin-top:6px;max-height:220px;overflow:auto;}',
+      '.ai365-ag-rule{display:flex;align-items:center;gap:8px;min-width:0;}',
+      '.ai365-ag-rule code{flex:1;min-width:0;font-family:' + MONO + ';font-size:12px;color:' + FG2 + ';background:' + BG1 + ';border:1px solid ' + ST2 + ';border-radius:' + R8 + ';padding:3px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
     ].join('\n');
     document.head.appendChild(s);
   })();
@@ -983,6 +1076,19 @@
     // Answers not delivered yet (request_id → {q, body, tries, timer, busy}), whether the server explicitly turned browser folders
     // off (browser_folders === false), and whether this is a remote client (settings remote: hide the server-folder UI; server decision 2026-10-20)
     fsOut: {}, bfOff: false, remote: false,
+    // 4차(2026-12-22, 계약 4): 서버가 GET /settings 의 features 로 알린 기능(I, 없으면 전부 꺼짐) · 흘러나오는 답 {rid, text}(A4) ·
+    // 그리기 예약 · assistant 로 확정됐거나 턴이 끝난 rid · 임시 말풍선을 그린 횟수(점검용) · [다시 시도]를 단 항목의 seq(C) · 그 요청 중 ·
+    // 서버가 422 로 거절한 seq · 미리보기를 펼친 approval id(F) · 허용 규칙 목록 펼침과 취소 중인 규칙 id(H4)
+    // Phase 4 (2026-12-22, contract 4): the features the server announced in GET /settings (I; all off when missing), the answer
+    // streaming in {rid, text} (A4), its scheduled paint, rids finalized by an assistant event or the end of a turn, the live bubble's
+    // paint count (for checks), the seq of the item carrying [Retry] (C), that request in flight, seqs the server refused with 422,
+    // approval ids whose preview is expanded (F), the allow-rule list's open state and the rule ids being revoked (H4)
+    features: {},
+    live: null, liveRaf: null, liveDone: {}, livePaints: 0,
+    retryAt: 0, retrying: false, retryGone: {}, lastTurnSeq: 0,   // lastTurnSeq = 턴을 여는 마지막 user 이벤트(서버 opens_turn 과 같다) / the last turn-opening user event (the server's opens_turn)
+    pvOpen: {}, rulesOpen: false, ruleBusy: {},
+    gone: '',      // 다른 데서 지워진 세션 id(다시 붙지 않는다) / the id of a session deleted elsewhere (never reattached)
+    compSeq: 0,    // 입력줄 PATCH 일련번호(마지막 요청의 응답만 반영) / the composer PATCH serial (only the latest request's answer applies)
   };
   const R = {};   // 끼운 DOM 참조 / references to the inserted DOM
 
@@ -994,6 +1100,10 @@
     return !!(st && ('notify_default' in st || 'hooks' in st || 'commands' in st));
   }
   function isBusy() { return !!(S.cur && BUSY[S.cur.status]); }
+  // 4차 기능 깃발(계약 4 I): features 에 true 로 온 것만 켠다. 옛 서버(와 1~3차 테스트 스텁)는 features 가 없어 화면이 지금 그대로다
+  // Phase-4 feature flags (contract 4, I): only names sent as true are on. Older servers (and the phase 1-3 test stubs) send no
+  // features, so their screen stays exactly as it was
+  function feat(name) { return !!(S.features && S.features[name] === true); }
   // 내 컴퓨터 폴더 세션인가(세션 행의 kind, 계약 A) / a browser-folder session (the row's kind, contract A)
   function isBrowser(s) { s = s === undefined ? S.cur : s; return !!(s && s.kind === 'browser'); }
   // 내 컴퓨터 폴더를 열 수 있나: 브라우저가 지원하고 서버가 끄지 않았다 / can a folder on this computer be opened: the browser supports it and the server did not turn it off
@@ -1010,6 +1120,9 @@
     S.steer = []; S.cps = {}; S.userIt = {}; S.lastUserSeq = 0; S.lastPlanSeq = 0; S.planDone = {}; S.planIt = {};
     S.sub = {}; S.tids = []; S.taskCalls = []; S.bash = []; S.fixed = {}; S.linkT = {}; S.linkC = {}; S.orph = {};
     S.hookOpen = {}; S.compOpen = {}; S.cpLive = null;
+    // 4차: 임시 말풍선 · 다시 시도 · 미리보기 펼침 · 취소 중인 규칙(세션마다 새로) / phase 4: the live bubble, retry, preview state and rule revokes (fresh per session)
+    liveStop(); S.live = null; S.liveDone = {};
+    S.retryAt = 0; S.retrying = false; S.retryGone = {}; S.lastTurnSeq = 0; S.pvOpen = {}; S.ruleBusy = {};
   }
 
   /* ── 마운트 · 해제 / mount and unmount ── */
@@ -1049,11 +1162,13 @@
     R.stop = R.shell.querySelector('[data-ag="stop"]');
     R.perm = R.shell.querySelector('[data-ag-perm]');
     R.model = R.shell.querySelector('[data-ag-model]');
+    R.effort = R.shell.querySelector('[data-ag="effort"]');   // 4차 E: 생각 깊이(깃발 · 모델의 efforts 가 있을 때만 보인다) / phase 4 E: effort (shown only with the flag and the model's efforts)
     R.env = R.shell.querySelector('.ai365-ag-env');
     R.slash = R.shell.querySelector('.ai365-ag-slash');
     R.fsbar = R.shell.querySelector('.ai365-ag-fsbar');
     S.fsOk = typeof window.showDirectoryPicker === 'function';   // 늦게 실린 폴리필도 / a polyfill loaded late too
     S.ready = false; S.fsBar = ''; S.fsChk = '';
+    S.features = {}; S.reFails = 0; S.gone = '';   // 4차: 깃발은 설정 응답이 오면 채운다 · 지난 마운트의 끊김 수 · 지워진 세션 표시는 버린다 / phase 4: flags come with the settings answer; the last mount's drops and deleted mark go
     R.shell.addEventListener('click', onShellClick);
     R.shell.addEventListener('change', onShellChange);
     R.shell.addEventListener('mousedown', onShellDown);
@@ -1114,6 +1229,7 @@
       + '<select class="ai365-ag-sel" data-ag-perm data-i18n-skip></select>'
       + '<span class="sp"></span>'
       + '<select class="ai365-ag-sel" data-ag-model data-i18n-skip></select>'
+      + '<select class="ai365-ag-sel" data-ag="effort" data-i18n-skip hidden></select>'   // 4차 E / phase 4 E
       + '<button type="button" class="ai365-ag-send" data-ag="send" disabled>' + IC.send + '</button>'
       + '<button type="button" class="ai365-ag-stopb" data-ag="stop" hidden>' + IC.stop + '</button>'
       + '</div></div></div></div>'
@@ -1137,6 +1253,8 @@
     ]).then(function (res) {
       if (tok !== S.mountTok || !S.on) return;
       const st = res[0], md = res[1], ss = res[2];
+      // 4차 I: 기능 깃발(설정을 못 읽었거나 features 가 없으면 전부 꺼짐) / phase 4 I: feature flags (all off when the settings failed or carry no features)
+      S.features = (st && st.features && typeof st.features === 'object' && !Array.isArray(st.features)) ? st.features : {};
       if (st) {
         S.settings = st.settings || {}; S.host = st.host || ''; S.picker = !!st.folder_picker;
         // browser_folders 는 명시적으로 false 일 때만 끈다(값이 없는 서버 · 스텁은 켠 채), remote 면 서버 폴더 UI 를 숨긴다
@@ -1297,11 +1415,13 @@
         S.userIt[ev.seq] = it;
         if (S.lastPlanSeq && S.lastPlanSeq > S.lastUserSeq) r.plan = S.lastPlanSeq;   // 뒤에 글이 왔으니 계획 버튼을 거둔다 / a later message retires the plan buttons
         S.lastUserSeq = ev.seq;
+        if (opensTurn(p)) S.lastTurnSeq = ev.seq;   // 4차 C: 스티어링 · 내장 명령은 턴을 열지 않는다 / phase 4 C: steers and built-in commands open no turn
         r.add = it;
         break;
       }
       case 'assistant': {
         if (tid) { addChild(r, tid, { k: 'stext', ev: ev }); break; }   // 서브에이전트의 글 / a subagent's text
+        if (p.rid !== undefined && p.rid !== null) S.liveDone[String(p.rid)] = true;   // 4차 A4: 이 라운드는 확정됐다(늦은 조각은 버린다) / phase 4 A4: this round is final (late pieces are dropped)
         const it = pushItem({ k: 'agent', ev: ev });
         if (p.plan) { if (S.lastPlanSeq && S.lastPlanSeq > S.lastUserSeq) r.plan = S.lastPlanSeq; S.lastPlanSeq = ev.seq; S.planIt[ev.seq] = it; }
         if (p.command && !isBusy()) r.changes = true;   // /commit · /checkpoint 같은 내장 명령은 턴 끝이 없다 / built-in commands such as /commit have no turn end
@@ -1485,7 +1605,8 @@
     if (!r || !S.on || !R.tx) return;
     const near = nearBottom();
     if (r.pend) paintPend();
-    if (r.add) appendItem(r.add);
+    if (r.add && !liveSwap(r.add)) appendItem(r.add);   // 4차 A4: 같은 rid 의 답은 임시 말풍선 자리에 / phase 4 A4: an answer with the live rid takes the bubble's place
+    if (r.add) syncRetry();   // 4차 C: 새 턴 · 오류 줄 · 구분선이 [다시 시도] 자리를 바꾼다 / phase 4 C: a new turn, error line or marker moves [Retry]
     if (r.sub) appendSub(r.sub.parent, r.sub.it);
     if (r.relink && r.relink.length) repaintParents(r.relink);
     if (r.tool) repaintTool(r.tool);
@@ -1506,13 +1627,14 @@
 
   function onStatusChange(st, ts) {
     if (!S.cur) return;
+    if (st !== 'running') liveEnd();   // 4차 A4: 턴 끝(idle · stopped · error) · 승인 대기 = 남은 임시 글을 걷는다 / phase 4 A4: a turn end or an approval wait drops the live text
     const i = idxSess(S.cur.id);
     if (i >= 0) { S.sessions[i] = Object.assign({}, S.sessions[i], { status: st }, ts ? { updated: ts } : {}); sortSessions(); }
     renderSideList(); paintStatus(); syncComposer(); repaintPendingTools();
     ensureTaskPoll();
     // 상태로 바뀌는 것(버튼 disabled)만 제자리에서 토글한다: 다시 그리면 패널 스크롤이 처음으로 가고 펼친 카드가 깜빡인다(적대 검토 L7)
     // Toggle only the state-driven bits (disabled buttons) in place: a repaint resets panel scroll and flickers open cards (review L7)
-    syncPlanBtns(); syncChangesBtns();
+    syncPlanBtns(); syncChangesBtns(); syncRetry();   // 4차 C: [다시 시도]는 쉬는 동안만 / phase 4 C: [Retry] only while not running
     if (!BUSY[st]) {
       loadTasks(); refreshMeta(); refreshTree(); refreshViewer();
       if (v2()) { loadChanges(); loadOutputs(); }   // 턴 끝 / the end of a turn
@@ -1561,13 +1683,17 @@
   function connect() {
     closeStream();
     if (!S.on || !S.cur || typeof window.EventSource !== 'function') return;
+    if (S.gone === S.cur.id) return;   // 4차 G: 다른 데서 지워진 세션엔 다시 붙지 않는다 / phase 4 G: never reattach to a session deleted elsewhere
     const sid = S.cur.id, tok = S.openTok;
     let es;
-    try { es = new EventSource(sessUrl(sid, '/stream') + qs({ after: S.lastSeq })); } catch (e) { S.reFails += 1; retry(sid, tok); return; }
+    try { es = new EventSource(sessUrl(sid, '/stream') + qs({ after: S.lastSeq })); } catch (e) { liveDrop(); S.reFails += 1; paintReconn(); retry(sid, tok); return; }
     S.es = es;
     es.onopen = function () {
       if (S.es !== es) return;
+      const was = S.reFails;
       S.reFails = 0;
+      paintReconn();   // 4차 G: 다시 붙었으면 '다시 연결하는 중' 을 걷는다 / phase 4 G: reattached, so the reconnecting note goes
+      if (was > 0) refreshFlags();   // 4차: 끊겼다 붙음 = 서버가 새 코드로 다시 켜졌을 수 있다 / phase 4: a reattach after a drop may mean a server back on new code
       if (isBrowser()) fsSync();   // 다시 붙을 때마다 대기 요청을 맞춰 본다(계약 F3) / re-sync the waiting requests on every (re)connect (contract F3)
     };
     es.onmessage = function (m) {
@@ -1583,20 +1709,73 @@
       try { p = JSON.parse(m.data); } catch (err) { return; }
       onToolRequest(p);
     });
+    // 4차 A4: 흘러나오는 답(transient, seq 없음). 리스너는 늘 붙이고 깃발은 onDelta 가 본다(설정이 오기 전에 연 세션도 듣게)
+    // Phase 4 A4: the answer streaming in (transient, no seq). The listener is always attached and onDelta checks the flag (so a
+    // session opened before the settings arrived still hears it)
+    es.addEventListener('delta', function (m) {
+      if (S.es !== es || tok !== S.openTok) return;
+      let p = null;
+      try { p = JSON.parse(m.data); } catch (err) { return; }
+      onDelta(p);
+    });
     es.onerror = function () {   // 끊김(서버 재시작 · 응답 끝) → 닫고 3초 뒤 after 를 새로 해서 다시 / dropped → close, reconnect in 3 s with a fresh after
       if (S.es !== es) return;
       es.close();
       S.es = null;
+      // 4차 A4: 임시 글은 내려놓는다(확정으로 두지 않는다). 다시 붙으면 서버의 snapshot 이 되살린다
+      // Phase 4 A4: the live text is put down (not finalized); after the reattach the server's snapshot brings it back
+      liveDrop();
       S.reFails += 1;
+      paintReconn();
+      if (S.reFails % 3 === 0) checkGone(sid, tok);   // 4차 G: 3번마다 세션이 아직 있는지 / phase 4 G: every third drop, is the session still there
       retry(sid, tok);
     };
+  }
+  // 4차 G: 붙지 못하고 연속 2번 이상 끊기면 상태 줄에 '다시 연결하는 중', 붙으면 걷는다(깃발과 무관). 응답이 끝나 끊기는 것은 바로 다시 붙으므로
+  // 1번에서 멈춘다. 세션이 다른 데서 지워졌으면(GET 404) 다시 붙기를 멈추고 '이 세션은 지워졌습니다'
+  // Phase 4 G: two or more drops in a row without an open show 'reconnecting' in the status line, an open clears it (no flag needed).
+  // A stream that simply ends reattaches at once, so it stops at one. A session deleted elsewhere (GET 404) stops reattaching and says so
+  function reconnShown() { return S.reFails >= 2 && !!S.cur && !S.sessLoading && !S.sessErr; }
+  function goneShown() { return !!(S.cur && S.gone && S.gone === S.cur.id); }
+  function reconnMode() { return goneShown() ? 'gone' : (reconnShown() ? 're' : ''); }
+  function paintReconn() { if (R.status && (R.status.getAttribute('data-reconn') || '') !== reconnMode()) paintStatus(); }
+  function checkGone(sid, tok) {
+    api(sessUrl(sid) + qs()).then(noop, function (err) {
+      if (!err || err.status !== 404 || tok !== S.openTok || !S.cur || S.cur.id !== sid) return;
+      S.gone = sid;
+      closeStream();   // 다시 붙기를 멈춘다 / stop reattaching
+      paintStatus();
+    });
   }
   function retry(sid, tok) {
     clearTimeout(S.reTimer);
     S.reTimer = setTimeout(function () {
       S.reTimer = null;
-      if (S.on && S.cur && S.cur.id === sid && tok === S.openTok) connect();
+      if (S.on && S.cur && S.cur.id === sid && tok === S.openTok && S.gone !== sid) connect();
     }, S.reFails > 5 ? RETRY_SLOW_MS : RETRY_MS);
+  }
+  // 4차: 끊겼다 다시 붙으면 깃발을 다시 읽는다(켜지는 방향만). 새로 켜진 것이 있으면 모델 목록 · 세션을 다시 읽고 깃발에 걸린 곳을 다시 그린다
+  // Phase 4: after a drop and a reattach the flags are read again (turning on only). Newly on flags re-read the models and the
+  // session and repaint what depends on them
+  const FLAG_NAMES = ['stream', 'retry', 'effort', 'preview', 'rules'];
+  function refreshFlags() {
+    if (!S.on || FLAG_NAMES.every(feat)) return;
+    const tok = S.mountTok;
+    Promise.all([api(BASE + '/settings' + qs()).catch(function () { return null; }), api(BASE + '/models' + qs()).catch(function () { return null; })]).then(function (res) {
+      if (tok !== S.mountTok || !S.on) return;
+      const next = res[0] && res[0].features;
+      if (!next || typeof next !== 'object' || Array.isArray(next)) return;
+      const gained = Object.keys(next).filter(function (k) { return next[k] === true && !feat(k); });
+      if (!gained.length) return;
+      S.features = Object.assign({}, S.features);
+      gained.forEach(function (k) { S.features[k] = true; });
+      if (res[1] && Array.isArray(res[1].models) && res[1].models.length) S.models = res[1].models;
+      if (!S.cur || S.sessLoading || S.sessErr) { renderAll(); return; }
+      const near = nearBottom();
+      paintTranscript(); renderEnv(); syncComposer();
+      if (near) scrollBottom();
+      refreshMeta();   // 새 서버의 세션 모양(규칙 id · effort) / the new server's session shape (rule ids, effort)
+    });
   }
   function closeStream() {
     clearTimeout(S.reTimer); S.reTimer = null;
@@ -1604,6 +1783,83 @@
   }
   // 보내기 · 승인 · 중단 뒤 스트림이 쉬고 있으면 기다리지 않고 바로 다시 붙는다 / after send, approve or stop, reattach at once when the stream is idle
   function kick() { if (S.on && S.cur && !S.es) connect(); }
+
+  /* ── 흘러나오는 답(4차 A4, features.stream) / the answer streaming in (phase 4 A4, features.stream) ──
+     SSE 'delta'(transient, seq 없음): {rid, text} = 이어 붙이기, {rid, reset} = 그 rid 의 임시 글 지우기(다시 받는 중), {rid, text, snapshot}
+     = 지금까지 전체로 바꾸기(다시 붙은 직후). 트랜스크립트 맨 끝(대기 말풍선 · 상태 줄 앞)에 임시 답변 말풍선 하나([data-ag-live])를 두고
+     조각마다가 아니라 한 프레임에 한 번 그 말풍선만 마크다운 렌더러로 다시 그린다. 같은 rid 의 assistant 이벤트가 오면 그 자리를 그 이벤트가
+     차지하고, 턴이 끝나거나(idle · stopped · error) 승인 대기로 가면 남은 임시 글을 걷는다. 확정된 rid 의 늦은 조각은 버린다.
+     SSE 'delta' (transient, no seq): {rid, text} appends, {rid, reset} clears that rid's text (it is being received again), {rid, text,
+     snapshot} replaces it with everything so far (right after a reattach). One live bubble ([data-ag-live]) sits at the end of the
+     transcript (before the pending bubbles and the status line); only that bubble is redrawn through the markdown renderer, once per
+     frame rather than once per piece. An assistant event with the same rid takes its place; the end of a turn (idle, stopped, error) or
+     a wait for approval drops what is left. Late pieces of a finalized rid are ignored. */
+  function onDelta(p) {
+    if (!p || p.rid === undefined || p.rid === null || !S.on || !S.cur || !feat('stream')) return;
+    const rid = String(p.rid);
+    if (!rid || S.liveDone[rid]) return;   // 확정된(또는 끝난) 라운드의 늦은 조각 / a late piece of a finalized (or ended) round
+    if (p.reset) { if (S.live && S.live.rid === rid) liveDrop(); return; }
+    if (S.live && S.live.rid !== rid) liveEnd();   // 새 라운드: 앞 라운드의 임시 글은 확정으로 두고 걷는다(그 이벤트는 따로 온다) / a new round finalizes and drops the previous round's text (its event comes on its own)
+    if (!S.live) S.live = { rid: rid, text: '' };
+    const text = typeof p.text === 'string' ? p.text : '';
+    if (p.snapshot) S.live.text = text; else S.live.text += text;
+    liveSchedule();
+  }
+  // 한 프레임에 한 번(requestAnimationFrame, 없으면 16ms) / once per frame (requestAnimationFrame, else 16 ms)
+  function liveSchedule() {
+    if (S.liveRaf) return;
+    const tick = function () { S.liveRaf = null; livePaint(); };
+    S.liveRaf = typeof window.requestAnimationFrame === 'function' ? { raf: window.requestAnimationFrame(tick) } : { to: setTimeout(tick, 16) };
+  }
+  function liveStop() {
+    const r = S.liveRaf;
+    if (!r) return;
+    S.liveRaf = null;
+    if (r.raf !== undefined) window.cancelAnimationFrame(r.raf); else clearTimeout(r.to);
+  }
+  // 글은 마크다운 렌더러가 이스케이프한다 / the markdown renderer escapes the text
+  function liveHtml() {
+    const L = S.live;
+    return L && L.text ? '<div class="ai365-ag-msg agent live" data-ag-live="' + E(L.rid) + '" aria-busy="true" data-i18n-skip>' + md(L.text) + '</div>' : '';
+  }
+  // 임시 말풍선만 다시 그린다(없으면 맨 끝에 넣는다). 읽느라 위로 올려 둔 스크롤은 끌어내리지 않는다
+  // Redraw the live bubble only (inserted at the end when missing); a scroll moved up for reading is not pulled down
+  function livePaint() {
+    if (!S.on || !R.tx || !R.status) return;
+    const L = S.live;
+    const el = R.tx.querySelector('[data-ag-live]');
+    if (!L || !L.text) { if (el) el.remove(); return; }
+    const near = nearBottom();
+    if (el && el.getAttribute('data-ag-live') === L.rid) el.innerHTML = md(L.text);
+    else {
+      if (el) el.remove();
+      const hint = R.tx.querySelector('.ai365-ag-hint');
+      if (hint) hint.remove();
+      (R.tx.querySelector('.ai365-ag-msg.pend') || R.status).insertAdjacentHTML('beforebegin', liveHtml());
+    }
+    S.livePaints += 1;
+    if (near) scrollBottom();
+  }
+  function liveDrop() {
+    liveStop();
+    S.live = null;
+    const el = R.tx && R.tx.querySelector('[data-ag-live]');
+    if (el) el.remove();
+  }
+  // 턴 끝 · 승인 대기: 지금 rid 를 확정된 것으로 두고 걷는다(늦은 조각이 다시 띄우지 않게) / end of a turn or an approval wait: mark the rid finalized and drop it
+  function liveEnd() { if (S.live) { S.liveDone[S.live.rid] = true; liveDrop(); } }
+  // 같은 rid 의 assistant 항목 → 임시 말풍선 자리에 그 항목을 그린다(깜빡임 없이 같은 자리, 그렸으면 true)
+  // An assistant item with the same rid takes the live bubble's place (same spot, no flicker; true when drawn)
+  function liveSwap(it) {
+    const L = S.live, p = (it && it.ev && it.ev.payload) || {};
+    if (!L || it.k !== 'agent' || p.rid === undefined || p.rid === null || String(p.rid) !== L.rid) return false;
+    liveStop();
+    S.live = null;
+    const el = R.tx && R.tx.querySelector('[data-ag-live]');
+    if (!el) return false;
+    el.outerHTML = itemHtml(it);
+    return true;
+  }
 
   /* ── 백그라운드 작업 / background tasks ── */
   function loadTasks() {
@@ -1731,7 +1987,7 @@
   function renderSideList() {
     if (!R.slist) return;
     if (S.listLoading && !S.sessions.length) { R.slist.innerHTML = '<div class="ai365-ag-snone hide-on-collapse">' + E(T('불러오는 중…')) + '</div>'; return; }
-    if (S.listErr && !S.sessions.length) { R.slist.innerHTML = '<div class="ai365-ag-snone hide-on-collapse" data-i18n-skip>' + E(S.listErr) + '</div>'; return; }
+    if (S.listErr && !S.sessions.length) { R.slist.innerHTML = '<div class="ai365-ag-snone hide-on-collapse" data-i18n-skip>' + E(errT(S.listErr)) + '</div>'; return; }
     const q = S.search.trim().toLowerCase();
     const list = S.sessions.filter(function (s) { return !q || String(s.title || '').toLowerCase().indexOf(q) >= 0 || String(s.folder || '').toLowerCase().indexOf(q) >= 0; });
     if (!list.length) { R.slist.innerHTML = '<div class="ai365-ag-snone hide-on-collapse">' + E(T(S.sessions.length ? '검색 결과가 없습니다' : '세션이 없습니다')) + '</div>'; return; }
@@ -1806,15 +2062,17 @@
     R.status = null;
     if (!S.cur) {
       if (S.listLoading || S.fsMaking) R.tx.innerHTML = '<div class="ai365-ag-hint">' + E(T('불러오는 중…')) + '</div>';
-      else if (S.listErr) R.tx.innerHTML = stateHtml(T('세션 목록을 불러오지 못했습니다'), S.listErr, 'retry', '다시 시도', true);
+      else if (S.listErr) R.tx.innerHTML = stateHtml(T('세션 목록을 불러오지 못했습니다'), errT(S.listErr), 'retry', '다시 시도', true);
       else if (fsAvail() || S.remote) R.tx.innerHTML = emptyFsHtml();   // 내 컴퓨터 폴더 + 서버 폴더(계약 F2, 원격은 내 컴퓨터만) / my-computer and server folders (contract F2; remote: my computer only)
       else R.tx.innerHTML = stateHtml(T('작업 폴더를 골라 새 세션을 시작하세요'), T('에이전트가 작업 폴더 안에서 파일을 읽고 고치고 명령을 실행합니다.'), 'newc', '새 세션', false);
       return;
     }
     if (S.sessLoading) { R.tx.innerHTML = '<div class="ai365-ag-hint">' + E(T('불러오는 중…')) + '</div>'; return; }
-    if (S.sessErr) { R.tx.innerHTML = stateHtml(T('세션을 불러오지 못했습니다'), S.sessErr, '', '', true); return; }
-    R.tx.innerHTML = (S.items.length ? S.items.map(itemHtml).join('') : '<div class="ai365-ag-hint">' + E(T('아직 대화가 없습니다. 아래 입력창에 맡길 작업을 적어 보세요.')) + '</div>')
-      + pendHtml() + '<div class="ai365-ag-status" role="status" aria-live="polite" hidden></div>';
+    if (S.sessErr) { R.tx.innerHTML = stateHtml(T('세션을 불러오지 못했습니다'), errT(S.sessErr), '', '', true); return; }
+    S.retryAt = retryTarget();   // 4차 C: [다시 시도]를 달 항목 / phase 4 C: the item that carries [Retry]
+    // 4차 A4: 흘러나오는 답은 항목 뒤 · 대기 말풍선 앞(다시 그려도 남는다) / phase 4 A4: the live answer after the items, before the pending bubbles (kept across a repaint)
+    R.tx.innerHTML = (S.items.length || S.live ? S.items.map(itemHtml).join('') : '<div class="ai365-ag-hint">' + E(T('아직 대화가 없습니다. 아래 입력창에 맡길 작업을 적어 보세요.')) + '</div>')
+      + liveHtml() + pendHtml() + '<div class="ai365-ag-status" role="status" aria-live="polite" hidden></div>';
     R.status = R.tx.querySelector('.ai365-ag-status');
     paintStatus();
   }
@@ -1847,12 +2105,13 @@
     R.tx.querySelectorAll('.ai365-ag-msg.pend').forEach(function (el) { el.remove(); });
     if ((S.pend || S.steer.length) && R.status) R.status.insertAdjacentHTML('beforebegin', pendHtml());
   }
+  // 새 항목은 흘러나오는 답(4차) · 대기 말풍선보다 앞에: 화면 순서 = seq 순서 / new items go before the live answer (phase 4) and the pending bubbles, so screen order = seq order
   function appendItem(it) {
     if (!R.tx || !R.status) return;
     const hint = R.tx.querySelector('.ai365-ag-hint');
     if (hint) hint.remove();
-    const pend = R.tx.querySelector('.ai365-ag-msg.pend');
-    (pend || R.status).insertAdjacentHTML('beforebegin', itemHtml(it));
+    const at = R.tx.querySelector('[data-ag-live]') || R.tx.querySelector('.ai365-ag-msg.pend');
+    (at || R.status).insertAdjacentHTML('beforebegin', itemHtml(it));
   }
   function repaintTool(id) {
     const el = R.tx && R.tx.querySelector('.ai365-ag-tool[data-call="' + cssq(id) + '"]');
@@ -1907,7 +2166,8 @@
     if (cm) { cm.disabled = busy || !files.length; cm.title = tip; }
   }
   function bySeq(cls, seq) { return R.tx ? R.tx.querySelector('.' + cls + '[data-seq="' + cssq(seq) + '"]') : null; }
-  function repaintUser(seq) { const it = S.userIt[seq], el = bySeq('ai365-ag-msg.user', seq); if (it && el) el.outerHTML = itemHtml(it); }
+  // 사용자 말풍선, 또는 다시 시도로 연 턴의 구분 줄(4차) / a user bubble, or the divider of a turn opened by retry (phase 4)
+  function repaintUser(seq) { const it = S.userIt[seq], el = bySeq('ai365-ag-msg.user', seq) || bySeq('ai365-ag-mark.retry', seq); if (it && el) el.outerHTML = itemHtml(it); }
   function repaintPlan(seq) { const it = S.planIt[seq], el = bySeq('ai365-ag-msg.agent.plan', seq); if (it && el) el.outerHTML = itemHtml(it); }
   function repaintSeqItem(cls, seq) {   // 훅 줄 · 압축 칩(본문이나 task 카드 안) / a hook line or compact chip (body or inside a task card)
     const el = bySeq(cls, seq), it = findSeqItem(seq);
@@ -1940,6 +2200,93 @@
     if (tid) el.setAttribute('data-tid', tid); else el.removeAttribute('data-tid');   // 처음 묶인 카드도 / a card linked just now too
   }
 
+  /* ── 다시 시도(4차 C, features.retry) / retry (phase 4 C, features.retry) ──
+     마지막 턴(턴을 여는 마지막 user 이벤트 뒤, 서버 retry_target 과 같은 규칙)이 답 없이 끝났을 때 그 턴의 retryable 오류 줄, 없으면 retryable
+     중단 구분선 하나에만 [다시 시도]([data-ag="retry"])를 단다. 스티어링 · 전달되지 않은 글 · 내장 명령(command 만 있고 expanded 없음)은 턴을
+     열지 않는다(실패한 턴 뒤 /model 을 쳐도 버튼이 남는다). 세션이 실행 · 승인 대기 중이 아닐 때만 보이고, 누르면 바로 비활성 → POST …/retry.
+     서버가 422(다시 시도할 것이 없음)로 답한 자리는 걷는다. 줄은 다시 그리지 않고 버튼 노드만 넣고 뺀다(role="alert" 를 또 읽히지 않게).
+     [Retry] ([data-ag="retry"]) sits on one item of the last turn (after the last turn-opening user event, the server's retry_target
+     rule) when that turn ended without an answer: its retryable error line, else its retryable stop marker. Steers, undelivered texts and
+     built-in commands (command without expanded) open no turn, so /model after a failed turn keeps the button. It shows only while the
+     session is neither running nor waiting, disables at once on a click and posts …/retry; a spot the server answers with 422 (nothing
+     to retry) loses it. The line is never redrawn: only the button node goes in or out (so role="alert" is not read again). */
+  function opensTurn(p) { return !(p.steer || p.dropped || (p.command && !p.expanded)); }
+  // 서버 turn_answered 와 같다: 요약이 있거나, 맨 위 마지막 답(명령 답 아님) 뒤에 맨 위 도구 호출이 없으면 답이 났다
+  // The server's turn_answered: answered when a summary exists, or no top-level tool call follows the last top-level answer (not a command reply)
+  function turnAnswered(seq) {
+    const after = S.events.filter(function (ev) { return ev.seq > seq; });
+    let last = -1;
+    for (let i = 0; i < after.length; i++) {
+      const p = after[i].payload || {};
+      if (after[i].kind === 'summary' && !p.task_id) return true;
+      if (after[i].kind === 'assistant' && !p.task_id && !p.command) last = i;
+    }
+    if (last < 0) return false;
+    for (let j = last + 1; j < after.length; j++) if (after[j].kind === 'tool_call' && !('task_id' in (after[j].payload || {}))) return false;
+    return true;
+  }
+  function retryTarget() {
+    if (!feat('retry') || !S.cur || !S.lastTurnSeq || isBusy() || S.sessLoading || S.sessErr || turnAnswered(S.lastTurnSeq)) return 0;
+    let err = 0, mark = 0;
+    S.items.forEach(function (it) {
+      const ev = it.ev, p = (ev && ev.payload) || {};
+      if (!ev || ev.seq <= S.lastTurnSeq || p.retryable !== true || S.retryGone[ev.seq]) return;
+      if (it.k === 'err') err = ev.seq; else if (it.k === 'mark') mark = ev.seq;
+    });
+    return err || mark;
+  }
+  function markerEl(seq) { return R.tx ? R.tx.querySelector('.ai365-ag-err[data-seq="' + cssq(seq) + '"], .ai365-ag-mark[data-seq="' + cssq(seq) + '"]') : null; }
+  // 그 줄의 [다시 시도] 노드만 맞춘다: 달 자리면 넣거나 disabled 만 고치고, 아니면 뺀다 / fix only that line's [Retry] node: insert it
+  // (or just update disabled) where it belongs, remove it elsewhere
+  function placeRetry(seq) {
+    const el = markerEl(seq);
+    if (!el) return;
+    const old = el.querySelector(':scope > [data-ag="retry"]');
+    if (seq !== S.retryAt) { if (old) old.remove(); return; }
+    if (old) { old.disabled = S.retrying; return; }
+    const tail = el.classList.contains('ai365-ag-mark') ? el.querySelector(':scope > .ln:last-child') : null;
+    if (tail) tail.insertAdjacentHTML('beforebegin', retryBtnHtml(seq)); else el.insertAdjacentHTML('beforeend', retryBtnHtml(seq));
+  }
+  // 상태 · 새 항목이 바뀔 때 [다시 시도] 자리를 맞춘다 / move [Retry] on status and item changes
+  function syncRetry() {
+    if (!R.tx) return;
+    const want = retryTarget(), had = S.retryAt;
+    if (want === had) return;
+    S.retryAt = want;
+    if (had) placeRetry(had);
+    if (want) placeRetry(want);
+  }
+  function retryBtnHtml(seq) {
+    if (!seq || seq !== S.retryAt) return '';
+    return '<button type="button" class="ai365-ag-btn sm" data-ag="retry" aria-label="' + E(T('마지막 요청 다시 시도')) + '"' + (S.retrying ? ' disabled' : '') + '>'
+      + IC.retry + '<span>' + E(T('다시 시도')) + '</span></button>';
+  }
+  function retryTurn(btn) {
+    if (!S.cur || S.retrying || isBusy() || !feat('retry')) return;
+    const sid = S.cur.id, at = S.retryAt;
+    S.retrying = true;
+    if (btn) btn.disabled = true;   // 누르면 바로 비활성 / disabled at once
+    api(sessUrl(sid, '/retry'), 'POST', withActing()).then(function (d) {
+      if (!S.cur || S.cur.id !== sid) return;
+      S.retrying = false;
+      if (d && d.session) upsert(d.session);
+      if (at && at === S.retryAt) placeRetry(at);   // 아직 쉬는 중이면 다시 누를 수 있게 / still idle: clickable again
+      kick();
+    }).catch(function (err) {
+      if (S.cur && S.cur.id === sid) {
+        S.retrying = false;
+        if (err.status === 422 && at) S.retryGone[at] = true;   // 서버: 다시 시도할 요청이 없다 / the server: nothing to retry
+        const had = S.retryAt;
+        syncRetry();
+        if (had && had === S.retryAt) placeRetry(had);   // 같은 자리면 버튼만 다시 켠다 / same spot: re-enable the button
+        // 비활성 동안 떨어진 초점은 그 버튼으로(키보드로 다시 누를 수 있게) / a focus lost while disabled returns to the button (keyboard users can press again)
+        const nb = R.tx && R.tx.querySelector('[data-ag="retry"]');
+        if (nb && (!document.activeElement || document.activeElement === document.body)) { try { nb.focus(); } catch (e) { /* 무시 / ignore */ } }
+      }
+      say(err.message);
+    });
+  }
+
   function itemHtml(it) {
     const p = (it.ev && it.ev.payload) || {};
     switch (it.k) {
@@ -1950,9 +2297,12 @@
       case 'tool': return toolHtml(it.id);
       case 'appr': return apprHtml(it.id);
       case 'sum': return sumHtml(p);
-      case 'err': return '<div class="ai365-ag-err" role="alert">' + IC.alert + '<span data-i18n-skip>' + E(p.message || T('오류')) + '</span></div>';
-      case 'mark': return '<div class="ai365-ag-mark ' + E(p.state || '') + '"><span class="ln"></span><span>' + E(T(p.state === 'error' ? '오류로 멈췄습니다' : '실행을 중단했습니다'))
-        + (p.note ? ' · </span><span data-i18n-skip>' + E(p.note) : '') + '</span><span class="ln"></span></div>';
+      // 오류 줄 · 중단 구분선(data-seq = [다시 시도]를 옮겨 다는 자리, 4차 C) / the error line and the stop marker (data-seq lets [Retry] move, phase 4 C)
+      case 'err': return '<div class="ai365-ag-err" role="alert" data-seq="' + E(it.ev.seq) + '">' + IC.alert + '<span class="tx" data-i18n-skip>' + E(p.message || T('오류')) + '</span>'
+        + retryBtnHtml(it.ev.seq) + '</div>';
+      // note 는 서버의 고정 문구면 사전으로 번역한다(모르는 note 는 그대로) / a note that is one of the server's fixed phrases is translated (unknown notes stay)
+      case 'mark': return '<div class="ai365-ag-mark ' + E(p.state || '') + '" data-seq="' + E(it.ev.seq) + '"><span class="ln"></span><span>' + E(T(p.state === 'error' ? '오류로 멈췄습니다' : '실행을 중단했습니다'))
+        + (p.note ? ' · </span><span data-i18n-skip>' + E(T(p.note)) : '') + '</span>' + retryBtnHtml(it.ev.seq) + '<span class="ln"></span></div>';
       case 'stext': case 'hook': return subItemHtml(it);   // 부모 카드가 없는 서브에이전트 자식 · 본문의 훅 / a parentless subagent child, or a hook in the body
       case 'compact': return compactHtml(it.ev, p);
       case 'cpmark': return '<div class="ai365-ag-mark checkpoint" data-seq="' + E(it.ev.seq) + '"><span class="ln"></span>' + IC.restore + '<span>' + E(T('체크포인트로 되돌렸습니다'))
@@ -1966,6 +2316,15 @@
   // title), the checkpoint restore button (only for checkpoints alive on the server; hidden by CSS while running)
   function userHtml(ev, p) {
     const cp = cpShown(S.cps[ev.seq]) ? S.cps[ev.seq] : null, text = String(p.text || '');
+    // 4차 C: 다시 시도로 연 턴(retry_of)은 같은 글을 또 보이지 않고 작은 구분 줄 '다시 시도'(글은 title). 그 턴의 체크포인트 ⟲ 도
+    // 평소 말풍선과 같은 조건으로 단다 / phase 4 C: a turn opened by retry (retry_of) shows a small 'Retry' divider instead of the same
+    // text again (the text sits in the title), with that turn's checkpoint restore button on the same terms as a normal bubble
+    if (p.retry_of !== undefined && p.retry_of !== null) {
+      return '<div class="ai365-ag-mark retry' + (cp ? ' has-cp' : '') + '" data-seq="' + E(ev.seq) + '" data-retry-of="' + E(p.retry_of) + '" title="' + E(text) + '" data-i18n-skip><span class="ln"></span>'
+        + IC.retry + '<span>' + E(T('다시 시도')) + '</span>'
+        + (cp ? '<button type="button" class="ai365-ag-rst" data-ag-restore="' + E(cp.id) + '" title="' + E(T('이 시점으로 되돌리기')) + '" aria-label="' + E(T('이 시점으로 되돌리기')) + '">' + IC.restore + '</button>' : '')
+        + '<span class="ln"></span></div>';
+    }
     let body = E(text);
     if (p.command || p.skill) {
       const raw = /^\s*\//.test(text) ? text : '/' + (p.command || p.skill) + (text ? ' ' + text : '');
@@ -2238,6 +2597,7 @@
       + '<div class="rs">' + E(T(REASON[a.reason] || '승인이 필요합니다')) + '</div>';
     const sum = budget ? '' : argsSummary(a.args);
     if (sum) h += '<div class="ar" data-i18n-skip>' + E(sum) + '</div>';
+    h += previewHtml(aid, a, pend);   // 4차 F / phase 4 F
     if (pend) {
       // 범위가 있으면 라벨 전체를 한 span 으로(버튼의 flex 간격이 괄호 사이에 끼지 않게), 명령 · 도구 이름만 고정폭 글꼴
       // With a scope the whole label is one span (so the button's flex gap stays out of the parentheses); only commands and tool names are monospace
@@ -2261,6 +2621,27 @@
         + (a.decided_at ? '<span class="at" data-i18n-skip>' + E(hm(a.decided_at)) + '</span>' : '') + '</div>';
     }
     return h + '</div>';
+  }
+  // 4차 F: write_file · edit_file 승인의 미리보기(features.preview 그리고 payload.preview 가 있을 때). 기다리는 동안 = +n −m · 새 파일 표시 ·
+  // diff(12줄 넘으면 접고 [펼치기]), 결정한 뒤 = +n −m 한 줄(실제 diff 는 그 도구 카드에 있다). diff 는 diffHtml 이 이스케이프한다
+  // Phase 4 F: the preview of a write_file or edit_file approval (features.preview and payload.preview). While pending = +n −m, the
+  // new-file tag and the diff (folded past 12 lines with [Expand]); once decided = the +n −m line only (the real diff is in the tool
+  // card). diffHtml escapes the diff
+  function previewHtml(aid, a, pend) {
+    const pv = a.preview;
+    if (!feat('preview') || !pv || typeof pv !== 'object') return '';
+    const lines = String(pv.diff || '').replace(/\r\n/g, '\n').split('\n');
+    if (lines.length && lines[lines.length - 1] === '') lines.pop();
+    const head = '<div class="ai365-ag-apvh"><span class="ds" data-i18n-skip>' + plusMinus(pv.added, pv.removed) + '</span>'
+      + (pv.new_file ? '<span class="ai365-ag-kb">' + E(T('새 파일')) + '</span>' : '')
+      + (pv.truncated && pend ? '<span class="mu">' + E(T('변경 내용이 길어 앞부분만 보여 줍니다')) + '</span>' : '') + '</div>';
+    if (!pend || !lines.length) return '<div class="ai365-ag-apv" data-ag-preview>' + head + '</div>';
+    const long = lines.length > PV_LINES, open = long && !!S.pvOpen[aid], more = fmtT('펼치기 ({n}줄)', { n: lines.length });
+    return '<div class="ai365-ag-apv' + (open ? ' open' : '') + '" data-ag-preview role="group" aria-label="' + E(T('변경 미리보기')) + '">' + head
+      + diffHtml((long && !open ? lines.slice(0, PV_LINES) : lines).join('\n'))
+      + (long ? '<button type="button" class="ai365-ag-link" data-ag-pv="' + E(aid) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="'
+        + E(open ? T('미리보기 접기') : more) + '">' + E(open ? T('접기') : more) + '</button>' : '')
+      + '</div>';
   }
   // 규칙의 범위 글: bash = prefix + ' …', mcp_tool = 커넥터 이름(모르면 id), 그 밖 = 도구 이름. 규칙이 없거나 비면 ''
   // The rule's scope text: bash = its prefix plus ' …', mcp_tool = the connector name (its id when unknown), others = the tool name; '' without a rule
@@ -2288,8 +2669,24 @@
 
   function paintStatus() {
     if (!R.status) return;
-    const st = S.cur && S.cur.status;
-    if (!BUSY[st]) { R.status.hidden = true; R.status.className = 'ai365-ag-status'; R.status.innerHTML = ''; return; }
+    const st = S.cur && S.cur.status, mode = reconnMode(), re = mode === 're';
+    R.status.setAttribute('data-reconn', mode);
+    // 4차 G: 다른 데서 지워진 세션 = 다시 붙지 않고 이 줄만 / phase 4 G: a session deleted elsewhere = no reattach, this line only
+    if (mode === 'gone') {
+      R.status.hidden = false;
+      R.status.className = 'ai365-ag-status reconn gone';
+      R.status.innerHTML = IC.alert + '<span class="ai365-ag-reconn" data-ag="reconn">' + E(T('이 세션은 지워졌습니다')) + '</span>';
+      return;
+    }
+    // 4차 G: 다시 연결하는 중(쉬는 세션에서도 이 줄만 보인다) / phase 4 G: reconnecting (on an idle session this line alone shows)
+    const reH = re ? '<span class="ai365-ag-reconn" data-ag="reconn">' + E(T('연결이 끊겨 다시 연결하는 중…')) + '</span>' : '';
+    if (!BUSY[st]) {
+      if (!re) { R.status.hidden = true; R.status.className = 'ai365-ag-status'; R.status.innerHTML = ''; return; }
+      R.status.hidden = false;
+      R.status.className = 'ai365-ag-status reconn';
+      R.status.innerHTML = '<span class="ai365-ag-spin" aria-hidden="true"></span>' + reH;
+      return;
+    }
     const p = S.lastStatus || {}, waiting = st === 'waiting';
     const budget = waiting && Object.keys(S.approvals).some(function (k) { const a = S.approvals[k]; return (a.decision || 'pending') === 'pending' && (a.reason === 'budget' || a.tool === 'continue'); });
     const note = !waiting && p.state === 'running' && p.note ? String(p.note) : '';
@@ -2298,7 +2695,7 @@
     R.status.hidden = false;
     R.status.className = 'ai365-ag-status ' + st;
     R.status.innerHTML = '<span class="ai365-ag-spin" aria-hidden="true"></span><span class="tx"' + (note ? ' data-i18n-skip' : '') + '>' + E(text) + '</span>'
-      + (step ? '<span class="stp" data-i18n-skip>' + E(step) + '</span>' : '');
+      + (step ? '<span class="stp" data-i18n-skip>' + E(step) + '</span>' : '') + reH;
   }
 
   function syncComposer() {
@@ -2323,7 +2720,31 @@
     R.model.value = (cur && cur.model) || (S.models[0] && S.models[0].id) || '';
     R.model.title = T('모델'); R.model.setAttribute('aria-label', T('모델'));
     R.perm.disabled = R.model.disabled = off;
+    syncEffort(off);
     paintQueue();
+  }
+  // 4차 E: 생각 깊이 select = 자동 + 세션 모델의 efforts(서버 GET /models), 비면 숨긴다. 깃발 없는 서버에서는 늘 숨김
+  // Phase 4 E: the effort select = Auto plus the session model's efforts (from GET /models), hidden when empty; always hidden without the flag
+  function effortList(cur) {
+    if (!feat('effort') || !cur) return [];
+    const m = S.models.filter(function (x) { return x && x.id === cur.model; })[0];
+    const ok = m && Array.isArray(m.efforts) ? m.efforts.map(String) : [];
+    const list = EFFORT_ORDER.filter(function (v) { return ok.indexOf(v) >= 0; });
+    if (!list.length) return [];
+    const now = String(cur.effort || 'auto');   // 지금 값이 목록 밖이면 그것도 보여 준다(서버가 정리한다) / a current value outside the list still shows (the server sorts it out)
+    return ['auto'].concat(EFFORT_ORDER.filter(function (v) { return list.indexOf(v) >= 0 || v === now; }));
+  }
+  function effortLabel(v) { const p = EFFORT_LABEL[v]; return p ? p[isEn() ? 1 : 0] : String(v); }
+  function syncEffort(off) {
+    if (!R.effort) return;
+    const cur = S.cur, list = effortList(cur);
+    R.effort.hidden = !list.length;
+    if (!list.length) return;
+    const now = list.indexOf(String(cur.effort || 'auto')) >= 0 ? String(cur.effort || 'auto') : 'auto';
+    setOptions(R.effort, list.map(function (v) { return '<option value="' + E(v) + '"' + (v === now ? ' selected' : '') + '>' + E(effortLabel(v)) + '</option>'; }).join(''));
+    R.effort.value = now;
+    R.effort.title = T('생각 깊이'); R.effort.setAttribute('aria-label', T('생각 깊이'));
+    R.effort.disabled = off;
   }
   // 바뀐 때만 옵션을 다시 쓴다(열린 목록이 닫히지 않게) / rewrite options only when they change, so an open list stays open
   function setOptions(sel, html) { if (sel && sel.__agOpts !== html) { sel.innerHTML = html; sel.__agOpts = html; } }
@@ -2350,7 +2771,22 @@
   function renderEnv() {
     if (!R.env) return;
     R.shell.classList.toggle('noenv', !S.env);
+    const fsel = ruleFocusSel();
     R.env.innerHTML = shownSections().map(secHtml).join('');
+    refocusEnv(fsel);
+  }
+  // 4차 H4: 허용 규칙 줄 · [취소]에 초점이 있었으면 Environment 를 다시 그린 뒤 같은 곳으로 돌려준다 / phase 4 H4: a focus on the allow-rule
+  // row or a [Cancel] returns to the same spot after Environment is redrawn
+  function ruleFocusSel() {
+    const a = document.activeElement;
+    if (!a || !R.env || !R.env.contains(a) || !a.closest) return '';
+    const r = a.closest('[data-ag-rule]');
+    if (r) return '[data-ag-rule="' + cssq(r.getAttribute('data-ag-rule')) + '"]';
+    return a.closest('[data-ag-rules]') ? '[data-ag-rules]' : '';
+  }
+  function refocusEnv(sel) {
+    const n = sel && R.env ? R.env.querySelector(sel) : null;
+    if (n) { try { n.focus(); } catch (e) { /* 무시 / ignore */ } }
   }
   // 머리줄 숫자: 서랍 = 실행 중 작업 수, Connectors = 고른 수, Changes = 바뀐 파일 수, Outputs = 파일 수 / header counts: running tasks, checked connectors, changed files, outputs
   function secCount(key) {
@@ -2368,14 +2804,15 @@
       + '<div class="ai365-ag-secb">' + secBody(sec.key) + '</div></section>';
   }
   // 섹션을 다시 그려도 안쪽 목록의 스크롤은 지킨다(적대 검토 L7) / a section repaint keeps its inner lists' scroll (review L7)
-  const SCROLLERS = '.ai365-ag-ftree,.ai365-ag-chl,.ai365-ag-olist,.ai365-ag-tlist,.ai365-ag-clist,.ai365-ag-out';
+  const SCROLLERS = '.ai365-ag-ftree,.ai365-ag-chl,.ai365-ag-olist,.ai365-ag-tlist,.ai365-ag-clist,.ai365-ag-out,.ai365-ag-rlist';
   function paintSec(key) {
     if (!R.env) return;
     const el = R.env.querySelector('[data-sec="' + key + '"]'), sec = SECTIONS.filter(function (x) { return x.key === key; })[0];
     if (!el || !sec) return;
-    const marks = [];
+    const marks = [], fsel = key === 'env' ? ruleFocusSel() : '';
     el.querySelectorAll(SCROLLERS).forEach(function (x, i) { if (x.scrollTop) marks.push([i, x.scrollTop]); });
     el.outerHTML = secHtml(sec);
+    refocusEnv(fsel);   // 4차 H4 / phase 4 H4
     if (!marks.length) return;
     const now = R.env.querySelector('[data-sec="' + key + '"]'), list = now ? now.querySelectorAll(SCROLLERS) : [];
     marks.forEach(function (m) { if (list[m[0]]) list[m[0]].scrollTop = m[1]; });
@@ -2393,14 +2830,14 @@
           + kv('호스트', '<span>' + E(T('내 컴퓨터(브라우저)')) + '</span>')
           + kv('작업 폴더', '<span data-i18n-skip title="' + E(c.folder || '') + '">' + E(c.folder || '-') + '</span>'
             + (st ? '<span class="ai365-ag-fsst ' + st[0] + '" data-ag-fsst="' + st[0] + '">' + E(T(st[1])) + '</span>' : ''))
-          + '</dl>';
+          + '</dl>' + rulesHtml(c);
       }
       return '<dl class="ai365-ag-kv">'
         + kv('호스트', '<span data-i18n-skip>' + E(S.host || '-') + '</span>')
         + kv('작업 폴더', '<span data-i18n-skip title="' + E(c.folder || '') + '">' + pathHtml(c.folder || '-') + '</span>')
         + kv('추가 폴더', extra.length ? extra.map(function (f) { return '<span class="ln" data-i18n-skip>' + pathHtml(f) + '</span>'; }).join('') : '<span class="mu">' + E(T('없음')) + '</span>')
         + kv('브랜치', !g ? '<span class="mu" data-i18n-skip>-</span>' : (g.repo ? '<span class="br" data-i18n-skip>' + IC.branch + E(g.branch || 'HEAD') + '</span>' : '<span class="mu">' + E(T('git 저장소 아님')) + '</span>'))
-        + '</dl>';
+        + '</dl>' + rulesHtml(c);   // 4차 H4: 허용 규칙(Environment 끝) / phase 4 H4: allow rules (end of Environment)
     }
     if (key === 'ctx') {
       const pct = Math.max(0, Math.min(100, Math.round(Number(c.context_pct) || 0)));
@@ -2443,6 +2880,60 @@
     if (key === 'outputs') return outputsBody();
     return '';
   }
+  /* ── '항상 허용' 규칙(4차 H4, features.rules) / always-allow rules (phase 4 H4, features.rules) ──
+     Environment 섹션 끝 '허용 규칙 n' 줄(규칙이 없으면 숨김) → 펼치면 행마다 [취소] = DELETE …/rules/{id}(실행 중에도 된다). 규칙 id · label 은
+     서버가 만든다(label 은 데이터라 번역하지 않는다). An 'Allow rules n' row at the end of the Environment section (hidden without
+     rules); opened, each row has [Cancel] = DELETE …/rules/{id} (fine while running). The server makes the rule ids and labels (labels
+     are data and stay untranslated). */
+  function rulesOf(c) {
+    if (!feat('rules') || !c || !Array.isArray(c.rules)) return [];
+    return c.rules.filter(function (r) { return r && typeof r === 'object' && (typeof r.id === 'string' || typeof r.id === 'number') && String(r.id) !== ''; });
+  }
+  function rulesHtml(c) {
+    const list = rulesOf(c);
+    if (!list.length) return '';
+    const open = !!S.rulesOpen;
+    return '<div class="ai365-ag-rules' + (open ? ' open' : '') + '">'
+      + '<button type="button" class="ai365-ag-rulesh" data-ag-rules aria-expanded="' + (open ? 'true' : 'false') + '"' + (open ? ' aria-controls="ai365AgRules"' : '')
+      + ' aria-label="' + E(T('허용 규칙') + ' ' + list.length) + '">'
+      + '<span class="cv">' + IC.chevR + '</span><span>' + E(T('허용 규칙')) + '</span><span class="cnt" data-i18n-skip>' + list.length + '</span></button>'
+      + (open ? '<div class="ai365-ag-rlist" id="ai365AgRules">' + list.map(ruleRowHtml).join('') + '</div>' : '') + '</div>';
+  }
+  function ruleRowHtml(r) {
+    const id = String(r.id), label = String(r.label || r.tool || id), tool = String(r.tool || ''), busy = !!S.ruleBusy[id];
+    return '<div class="ai365-ag-rule" data-ag-rule-row="' + E(id) + '"><code data-i18n-skip title="' + E(tool && tool !== label ? tool + ' · ' + label : label) + '">' + E(label) + '</code>'
+      + '<button type="button" class="ai365-ag-btn sm" data-ag-rule="' + E(id) + '" aria-label="' + E(T('이 규칙 취소') + ': ' + label) + '"' + (busy ? ' disabled' : '') + '>'
+      + (busy ? '<span class="ai365-ag-spin sm"></span>' : '') + E(T('취소')) + '</button></div>';
+  }
+  function revokeRule(id) {
+    if (!S.cur || !id || S.ruleBusy[id] || !feat('rules')) return;
+    const sid = S.cur.id;
+    S.ruleBusy[id] = true; paintSec('env'); focusIn('[data-ag-rule="' + cssq(id) + '"]');
+    api(sessUrl(sid, '/rules/' + encodeURIComponent(id)) + qs(), 'DELETE').then(function (d) {
+      if (!S.cur || S.cur.id !== sid) return;
+      delete S.ruleBusy[id];
+      if (d && d.session) upsert(d.session); else paintSec('env');
+      if (!focusIn('[data-ag-rule]')) focusIn('[data-ag-rules]');   // 다음 규칙, 없으면 줄 / the next rule, else the row
+    }).catch(function (err) {
+      if (S.cur && S.cur.id === sid) {
+        delete S.ruleBusy[id];
+        paintSec('env');
+        if (err.status === 404) refreshMeta();   // 이미 없는 규칙 → 지금 목록을 다시 읽는다 / already gone → re-read the current list
+        focusIn('[data-ag-rule="' + cssq(id) + '"]');
+      }
+      say(err.message);
+    });
+  }
+  // 다시 그린 환경 패널 안으로 초점을 돌려준다: 초점이 패널 안이었거나(다시 그려 떨어졌거나) 아무 데도 없을 때만(입력 중인 칸은 뺏지 않는다)
+  // Return the focus into the repainted panel, only when it was there (and fell off with the repaint) or nowhere (a field being typed in keeps it)
+  function focusIn(sel) {
+    const a = document.activeElement;
+    if (a && a !== document.body && a.isConnected && !(R.env && R.env.contains(a))) return false;
+    const el = R.env && R.env.querySelector(sel);
+    if (!el) return false;
+    try { el.focus(); } catch (e) { return false; }
+    return true;
+  }
   // Connectors: 관리 센터 MCP 도구 중 이 세션이 쓸 것. 세션에 있는데 목록에 없는 id(지웠거나 끈 도구)는 '사용할 수 없음' 줄로 보이고
   // 다른 체크를 바꿔도 PATCH 에서 빠지지 않는다(적대 검토 L9) / the Admin Center MCP tools this session may use; session ids missing from the
   // list (removed or turned off) show as 'Unavailable' rows and stay in the PATCH when other boxes change (review L9)
@@ -2451,7 +2942,7 @@
   function connBody() {
     const cs = S.conns;
     if (!cs || (cs.loading && !cs.list)) return none('불러오는 중…');
-    if (!cs.list) return '<div class="ai365-ag-none" data-i18n-skip>' + E(cs.err || T('연결 도구를 불러오지 못했습니다')) + '</div>';
+    if (!cs.list) return '<div class="ai365-ag-none" data-i18n-skip>' + E(errT(cs.err) || T('연결 도구를 불러오지 못했습니다')) + '</div>';
     const on = {}, sh = connShown(), missing = connSel().filter(function (id) { return !sh[id]; });
     connSel().forEach(function (id) { on[id] = true; });
     const rows = cs.list.map(function (c) {
@@ -2473,7 +2964,7 @@
   function changesBody() {
     const ch = S.changes;
     if (!ch || (ch.loading && !ch.data)) return none('불러오는 중…');
-    if (!ch.data) return '<div class="ai365-ag-none" data-i18n-skip>' + E(ch.err || T('변경 사항을 불러오지 못했습니다')) + '</div>';
+    if (!ch.data) return '<div class="ai365-ag-none" data-i18n-skip>' + E(errT(ch.err) || T('변경 사항을 불러오지 못했습니다')) + '</div>';
     const d = ch.data;
     if (!d.repo) return none('git 저장소가 아닙니다');
     const files = Array.isArray(d.files) ? d.files : [], en = isEn(), busy = isBusy();
@@ -2502,7 +2993,7 @@
   function outputsBody() {
     const o = S.outputs;
     if (!o || (o.loading && !o.list)) return none('불러오는 중…');
-    if (!o.list) return '<div class="ai365-ag-none" data-i18n-skip>' + E(o.err || T('산출물을 불러오지 못했습니다')) + '</div>';
+    if (!o.list) return '<div class="ai365-ag-none" data-i18n-skip>' + E(errT(o.err) || T('산출물을 불러오지 못했습니다')) + '</div>';
     if (!o.list.length) return none('이 세션이 만든 파일이 없습니다');
     const sid = S.cur ? S.cur.id : '', br = isBrowser();   // 내 컴퓨터 폴더는 목록만(파일은 그 컴퓨터에 있다, 계약 F4) / browser folders list only (the files are on that computer)
     return '<div class="ai365-ag-olist">' + o.list.slice(0, LIST_CAP).map(function (f) {
@@ -2544,7 +3035,7 @@
     let h = isRoot ? '<div class="ai365-ag-froot" title="' + E(S.tree.browser ? rootName : path) + '">' + (S.tree.browser ? IC.laptop : IC.folder) + '<b data-i18n-skip>' + E(rootName) + '</b></div>' : '';
     if (!open || labelOnly) return h;
     const pad = 'padding-left:' + (6 + depth * 14) + 'px';
-    if (n.err && !n.entries) return h + '<div class="ai365-ag-fnote bad" style="' + pad + '" data-i18n-skip>' + E(n.err) + '</div>';
+    if (n.err && !n.entries) return h + '<div class="ai365-ag-fnote bad" style="' + pad + '" data-i18n-skip>' + E(errT(n.err)) + '</div>';
     if (!n.entries) return h + '<div class="ai365-ag-fnote" style="' + pad + '">' + E(T('불러오는 중…')) + '</div>';
     if (!n.entries.length) return h + '<div class="ai365-ag-fnote" style="' + pad + '">' + E(T('빈 폴더')) + '</div>';
     n.entries.forEach(function (en) {
@@ -2637,7 +3128,7 @@
     const d = v.data || {};
     let body;
     if (v.loading) body = '<div class="ai365-ag-vnote">' + E(T('불러오는 중…')) + '</div>';
-    else if (v.err) body = '<div class="ai365-ag-vnote bad" data-i18n-skip>' + E(v.err) + '</div>';
+    else if (v.err) body = '<div class="ai365-ag-vnote bad" data-i18n-skip>' + E(errT(v.err)) + '</div>';
     else if (v.kind === 'diff') {
       if (d.binary) body = '<div class="ai365-ag-vnote">' + E(T('이진 파일이라 비교할 수 없습니다')) + '</div>';
       else if (!d.unified) body = '<div class="ai365-ag-vnote">' + E(T('표시할 변경이 없습니다')) + '</div>';
@@ -2779,6 +3270,24 @@
     });
   }
 
+  // 4차: 입력줄의 권한 · 모델 · 생각 깊이 PATCH 는 일련번호를 달아 마지막 요청의 응답만 반영한다(응답이 역순으로 와도 옛 값으로 돌아가지
+  // 않게). 마지막 요청이 실패하면 고른 값을 되돌리고 세션을 다시 읽는다(그사이 버린 응답의 몫까지 맞춘다)
+  // Phase 4: the composer's mode, model and effort PATCHes carry a serial and only the latest request's answer applies (an answer
+  // arriving out of order never brings an old value back). When the latest fails, the pick reverts and the session is re-read
+  // (covering any answer dropped meanwhile)
+  function patchComposer(fields) {
+    if (!S.cur) return;
+    const sid = S.cur.id, my = ++S.compSeq;
+    api(sessUrl(sid), 'PATCH', withActing(fields)).then(function (d) {
+      if (my !== S.compSeq || !S.cur || S.cur.id !== sid) return;   // 더 새 요청이 있다 / a newer request exists
+      if (d && d.session) upsert(d.session);
+    }).catch(function (err) {
+      say(err.message);
+      if (my !== S.compSeq || !S.cur || S.cur.id !== sid) return;
+      syncComposer();
+      refreshMeta();
+    });
+  }
   function patch(fields, quiet) {
     if (!S.cur) return Promise.resolve(null);
     const sid = S.cur.id;
@@ -2997,7 +3506,7 @@
     const list = slashList();
     if (sl.sel >= list.length) sl.sel = Math.max(0, list.length - 1);
     let h;
-    if (!sl.items) h = '<div class="ai365-ag-snote"' + (sl.err ? ' data-i18n-skip' : '') + '>' + E(sl.err || T('불러오는 중…')) + '</div>';
+    if (!sl.items) h = '<div class="ai365-ag-snote"' + (sl.err ? ' data-i18n-skip' : '') + '>' + E(errT(sl.err) || T('불러오는 중…')) + '</div>';
     else if (!list.length) h = '<div class="ai365-ag-snote">' + E(T('일치하는 명령이 없습니다')) + '</div>';
     else h = list.map(function (c, i) {
       const src = String(c.source || 'builtin');
@@ -3114,7 +3623,7 @@
   }
   function closeDialog() { closeBrowse(true); if (S.dlg) { S.dlg.el.remove(); S.dlg = null; } }   // 탐색기는 대화 상자에 딸린다 / the explorer belongs to the dialog
   function submitDialog() { const d = S.dlg; if (d && !d.busy && d.ok) d.ok(d); }
-  function dlgErr(d, msg) { const el = d.el.querySelector('.ai365-ag-derr'); if (el) { el.hidden = !msg; el.textContent = msg || ''; } }
+  function dlgErr(d, msg) { const el = d.el.querySelector('.ai365-ag-derr'); if (el) { el.hidden = !msg; el.textContent = msg ? errT(msg) : ''; } }
   function dlgBusy(d, on) {
     d.busy = on;
     d.el.querySelectorAll('[data-ag-dlg], input, select, textarea, [data-ag]').forEach(function (el) { el.disabled = on; });
@@ -3317,7 +3826,7 @@
         return '<span class="ai365-ag-bsep" aria-hidden="true">' + IC.chevR + '</span><button type="button" class="ai365-ag-bc' + (i === all.length - 1 ? ' on' : '') + '" data-ag-bcrumb="' + E(c.path) + '" title="' + E(c.path) + '" data-i18n-skip>' + E(c.name || c.path) + '</button>';
       }).join('');
     let body = '';
-    if (b.err) body = '<div class="ai365-ag-bnote bad" data-i18n-skip>' + E(b.err) + '</div>';
+    if (b.err) body = '<div class="ai365-ag-bnote bad" data-i18n-skip>' + E(errT(b.err)) + '</div>';
     else if (!d) body = '<div class="ai365-ag-bnote">' + E(T('불러오는 중…')) + '</div>';
     else if (top) {
       const entries = d.entries || [], drives = d.drives || [];
@@ -4295,6 +4804,16 @@
   function onShellClick(e) {
     let t;
     if ((t = e.target.closest('[data-ag-tool]'))) { const id = t.getAttribute('data-ag-tool'); S.open[id] = !S.open[id]; repaintTool(id); return; }
+    if ((t = e.target.closest('[data-ag-pv]'))) {   // 4차 F: 미리보기 펼치기 · 접기(초점은 그 버튼에 남긴다) / phase 4 F: expand or fold the preview (focus stays on the button)
+      const aid = t.getAttribute('data-ag-pv');
+      S.pvOpen[aid] = !S.pvOpen[aid];
+      repaintAppr(aid);
+      const b = R.tx && R.tx.querySelector('[data-ag-pv="' + cssq(aid) + '"]');
+      if (b) { try { b.focus(); } catch (err) { /* 무시 / ignore */ } }
+      return;
+    }
+    if ((t = e.target.closest('[data-ag-rules]'))) { S.rulesOpen = !S.rulesOpen; paintSec('env'); focusIn('[data-ag-rules]'); return; }   // 4차 H4 / phase 4 H4
+    if ((t = e.target.closest('[data-ag-rule]'))) { if (!t.disabled) revokeRule(t.getAttribute('data-ag-rule')); return; }
     if ((t = e.target.closest('[data-ag-dec]'))) { const card = t.closest('[data-aid]'); if (card) decide(card.getAttribute('data-aid'), t.getAttribute('data-ag-dec')); return; }
     if ((t = e.target.closest('[data-ag-sec]'))) { const k = t.getAttribute('data-ag-sec'); S.shut[k] = !S.shut[k]; paintSec(k); return; }
     if ((t = e.target.closest('[data-ag-dir]'))) {
@@ -4331,7 +4850,9 @@
       else if (ag === 'fsopen') { if (!t.disabled) fsQuickOpen(); }   // 빈 화면의 [내 컴퓨터 폴더 열기] / the empty state's button
       else if (ag === 'fsgrant') { if (!t.disabled) fsGrant(); }      // 안내 줄 [허용] · [다시 시도] / the bar's [Allow] and [Retry]
       else if (ag === 'fsrelink') { if (!t.disabled) fsRelink(); }    // 안내 줄 [폴더 열기] / the bar's [Open folder]
-      else if (ag === 'retry') load();
+      // 4차 C: 오류 줄 · 구분선의 [다시 시도] = 그 턴 다시, 목록 오류 화면의 [다시 시도] = 목록 다시 읽기 / phase 4 C: [Retry] on an
+      // error line or marker retries the turn; [Retry] on the list-error screen re-reads the list
+      else if (ag === 'retry') { if (t.closest('.ai365-ag-err, .ai365-ag-mark')) { if (!t.disabled) retryTurn(t); } else load(); }
       else if (ag === 'plan-run') planRun(Number(t.getAttribute('data-seq')));
       else if (ag === 'plan-stay') planStay(Number(t.getAttribute('data-seq')));
       else if (ag === 'checkpoint') createCheckpoint();
@@ -4341,8 +4862,9 @@
   // 슬래시 팝업을 눌러도 입력줄이 포커스를 잃지 않게 / keep the composer focused while the slash popup is clicked
   function onShellDown(e) { if (e.target.closest && e.target.closest('.ai365-ag-slash')) e.preventDefault(); }
   function onShellChange(e) {
-    if (e.target.matches('[data-ag-perm]')) patch({ perm_mode: e.target.value }).catch(noop);
-    else if (e.target.matches('[data-ag-model]')) patch({ model: e.target.value }).catch(noop);
+    if (e.target.matches('[data-ag-perm]')) patchComposer({ perm_mode: e.target.value });
+    else if (e.target.matches('[data-ag-model]')) patchComposer({ model: e.target.value });
+    else if (e.target.matches('[data-ag="effort"]')) { if (feat('effort')) patchComposer({ effort: e.target.value }); }   // 4차 E: 바꾸면 바로 / phase 4 E: at once
     else if (e.target.matches('[data-ag-conn]')) toggleConn();
   }
   function onInputKey(e) {
@@ -4400,6 +4922,11 @@
         streaming: !!S.es, reconnecting: !!S.reTimer, taskPolling: !!S.taskTimer, listPolling: !!S.listTimer, queue: S.queue.slice(), env: S.env,
         // 2차: 끼워 넣기 대기 수 · 대기 중 승인 수 · 열린(접히지 않은) 환경 패널 섹션 / phase 2: pending steers, pending approvals, open (not collapsed) panel sections
         steer: S.steer.length,
+        // 4차: 켠 기능 · 흘러나오는 답(rid · 글자 수) · 임시 말풍선을 그린 횟수 · [다시 시도]를 단 seq · 붙지 못하고 끊긴 횟수
+        // Phase 4: the features on, the live answer (rid, length), live-bubble paints, the seq carrying [Retry], drops in a row without an open
+        features: Object.keys(S.features || {}).filter(function (k) { return S.features[k] === true; }).sort(),
+        live: S.live ? { rid: S.live.rid, chars: S.live.text.length } : null, livePaints: S.livePaints, retryAt: S.retryAt, reconnFails: S.reFails,
+        gone: goneShown(),   // 지금 세션이 다른 데서 지워졌다고 확인됐나 / whether the open session was found deleted elsewhere
         pendingApprovals: Object.keys(S.approvals).filter(function (k) { return (S.approvals[k].decision || 'pending') === 'pending'; }).length,
         sections: R.env ? shownSections().filter(function (x) { return !S.shut[x.key]; }).map(function (x) { return x.key; }) : [],
         // 내 컴퓨터 폴더: 지원 · 안내 줄 · 핸들 · 그 실제 폴더 이름 · 권한 · 기다리는 요청 수 · 처리 중 요청 수 · 아직 못 보낸 답 수 · 원격 · 서버가 껐나

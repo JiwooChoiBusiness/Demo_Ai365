@@ -133,6 +133,24 @@ def gate(release: threading.Event, entered: threading.Event, then):
     return step
 
 
+def stream_via_calls(messages, system=None, tier="main", models=None, thinking=None, tools=None, calls=None,
+                     first_limit_sec=None):
+    """llm.stream 대역(4차): 맨 위 루프는 흘려 받으므로 지금 걸린 가짜 generate_calls(FakeModel · Router)의 답을 스트림 모양으로 준다
+    (호출은 calls 에, 글은 7자 조각). 서브에이전트는 종전처럼 generate_calls 를 직접 부른다.
+    A stand-in for llm.stream (phase 4): the top-level loop streams, so the patched fake generate_calls (FakeModel, Router) is
+    replayed in the stream shape; subagents still call generate_calls directly."""
+    res = llm.generate_calls(messages, system=system, tools=tools, tier=tier, models=models)
+    if calls is not None:
+        calls.extend(res.get("calls") or [])
+    text = str(res.get("text") or "")
+    return iter([text[i:i + 7] for i in range(0, len(text), 7)])
+
+
+def canon(rules) -> list[dict]:
+    """세션 rules 의 저장 모양(보기용 id · label 을 뺀다, 4차 H4) / the stored shape of the session rules (view keys removed)"""
+    return [{k: v for k, v in r.items() if k not in ("id", "label")} for r in rules or []]
+
+
 def fake_module(stack: ExitStack, name: str, **funcs):
     """app.<name> 함수 바꿔 끼우기: 진짜 모듈이 있으면 patch.object, 없으면 가짜 모듈을 sys.modules 와 패키지에 넣는다.
     Swap functions of app.<name>: patch.object on the real module, or a fake module in sys.modules and the package."""
@@ -165,6 +183,7 @@ class Phase2Case(unittest.IsolatedAsyncioTestCase):
         self.stack.enter_context(patch("app.llm.generate_grounded_meta", side_effect=AssertionError("unexpected web")))
         self.stack.enter_context(patch("app.llm.generate", side_effect=AssertionError("unexpected llm.generate")))
         self.mail = self.stack.enter_context(patch("app.notify.send_mail", side_effect=AssertionError("unexpected mail")))
+        self.stack.enter_context(patch("app.llm.stream", stream_via_calls))   # 맨 위 루프의 스트림(4차) / the top-level stream
 
     async def asyncTearDown(self):
         for g in self.gates:
@@ -508,11 +527,15 @@ class SubagentTests(Phase2Case):
     async def test_stop_cancels_running_subagents_and_closes_their_calls(self):
         write(os.path.join(self.folder, "slow.py"), "import time\ntime.sleep(30)\n")
         cmd = f'"{sys.executable}" slow.py' if os.name == "nt" else f"{shlex.quote(sys.executable)} slow.py"
+        # 4차(H1): 스크립트 실행은 승인을 받으므로, 도는 명령을 멈추는지 보려고 이 프로그램을 항상 허용해 둔다
+        # Phase 4 (H1): script runs ask, so the program is always allowed here to test stopping a command that really runs
+        agentic_store.update_session(self.sid, rules=[agentic_tools.rule_for("bash", {"command": cmd})])
         self.router([{"calls": [self.task("느린 작업", self.P_B, "worker")]}],
                     {self.P_B: [{"calls": [("bash", {"command": cmd})]}]})
         runner.start_turn(self.sid, "오래 걸리는 일")
         await self.until(lambda: any(c.get("task_id") for c in self.of("tool_call")))
         await asyncio.sleep(0.5)
+        self.assertNotIn("approval", self.kinds())                                                    # 승인 없이 돈다 / runs unasked
         tid = self.of("tool_call")[0]["subagent"]["task_id"]
         t0 = time.monotonic()
         self.assertTrue(await runner.stop(self.sid))
@@ -665,7 +688,9 @@ class PlanTests(Phase2Case):
                          [("edit_file", False, "플랜 모드"), ("bash", False, "플랜 모드"), ("read_file", True, "2줄 읽음")])
         self.assertEqual(res[0]["detail"], agentic_tools.PLAN_REFUSAL)
         self.assertEqual(read(os.path.join(self.folder, "README.md")), "# 데모\nThis is teh demo.\n")
-        self.assertEqual(self.of("assistant")[-1], {"text": plan_text, "plan": True})
+        # 4차: 최종 답에 라운드 id(rid)도 실린다 / phase 4: the final answer carries its round id too
+        self.assertEqual({k: v for k, v in self.of("assistant")[-1].items() if k != "rid"}, {"text": plan_text, "plan": True})
+        self.assertRegex(self.of("assistant")[-1]["rid"], r"^r[0-9a-f]{7}$")
         self.assertEqual(agentic_store.get_session(self.sid)["steps"], 3)                           # 거절도 스텝으로 센다(L4) / refusals count
         self.assertEqual(fake.seen[1]["messages"][-1]["results"][0]["response"],
                          {"ok": False, "summary": "플랜 모드", "detail": agentic_tools.PLAN_REFUSAL})
@@ -1189,7 +1214,7 @@ class McpTests(Phase2Case):
         self.assertIn("이 세션에 연결되지 않은 도구", res[2]["detail"])
         self.assertEqual(self.calls, [("cn_r", "{\"q\": 1}"), ("cn_a", "{}")])
         self.assertEqual([c["group"] for c in self.of("tool_call")], ["mcp", "mcp", "mcp"])
-        self.assertIn({"tool": "mcp_tool", "connector": "cn_a"}, agentic_store.get_session(self.sid)["rules"])
+        self.assertIn({"tool": "mcp_tool", "connector": "cn_a"}, canon(agentic_store.get_session(self.sid)["rules"]))
         before = self.last_seq()
         runner.start_turn(self.sid, "한 번 더")
         await self.finish()

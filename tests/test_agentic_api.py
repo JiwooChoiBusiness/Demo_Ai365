@@ -25,7 +25,19 @@ import httpx
 from fastapi import FastAPI
 
 from db_fixture import isolate_db
-from app import agentic_api, agentic_exec, agentic_runner as runner, agentic_store, agentic_tools
+from app import agentic_api, agentic_exec, agentic_runner as runner, agentic_store, agentic_tools, llm
+
+
+def stream_via_calls(messages, system=None, tier="main", models=None, thinking=None, tools=None, calls=None,
+                     first_limit_sec=None):
+    """llm.stream 대역(4차): 지금 걸린 가짜 generate_calls 의 답을 스트림 모양으로(호출은 calls 에, 글은 7자 조각)
+    A stand-in for llm.stream (phase 4): replays the patched fake generate_calls in the stream shape"""
+    res = llm.generate_calls(messages, system=system, tools=tools, tier=tier, models=models)
+    if calls is not None:
+        calls.extend(res.get("calls") or [])
+    text = str(res.get("text") or "")
+    return iter([text[i:i + 7] for i in range(0, len(text), 7)])
+
 
 SESSION_KEYS = {"id", "owner", "title", "folder", "extra_folders", "model", "effort", "perm_mode", "status", "context_pct",
                 "rules", "steps", "last_seq", "created", "updated",
@@ -120,6 +132,7 @@ class ApiCase(unittest.IsolatedAsyncioTestCase):
         self.stack.enter_context(patch("app.resources_api._eff", side_effect=eff_of))
         self.stack.enter_context(patch("app.llm.generate", side_effect=AssertionError("unexpected LLM")))
         self.stack.enter_context(patch("app.llm.generate_grounded_meta", side_effect=AssertionError("unexpected web")))
+        self.stack.enter_context(patch("app.llm.stream", stream_via_calls))   # 맨 위 루프의 스트림(4차) / the top-level stream
         runner.REGISTRY.clear()
         runner.SUBS.clear()
         self.gates: list[threading.Event] = []
@@ -237,9 +250,15 @@ class SessionApiTests(ApiCase):
         r = await self.req("PUT", "/api/agentic/settings", {"acting_user_id": "7", "settings": {"default_perm": "ask"}})
         self.assertEqual((r.status_code, r.json()), (403, {"detail": "슈퍼관리자 전용 기능입니다"}))
         models = (await self.req("GET", "/api/agentic/models")).json()["models"]
-        self.assertEqual(models, [{"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen"},
-                                  {"id": "gemini-3.5-flash", "label": "Gemini 3.5 Flash"},
-                                  {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite"}])
+        # 4차(E): 항목마다 그 모델이 받는 생각 깊이 efforts / phase 4 (E): each entry lists the efforts the model takes
+        self.assertEqual([{k: m[k] for k in ("id", "label")} for m in models],
+                         [{"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen"},
+                          {"id": "gemini-3.5-flash", "label": "Gemini 3.5 Flash"},
+                          {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite"}])
+        self.assertEqual(models, [dict(m) for m in agentic_store.MODELS])
+        for m in models:
+            self.assertEqual(set(m), {"id", "label", "efforts"})
+            self.assertLessEqual(set(m["efforts"]), {"low", "medium", "high"})
 
     async def test_remote_requests_keep_to_browser_sessions_and_ids_are_numeric_or_empty(self):
         # 비숫자 신원은 이 라우터에서 403(다른 API 의 '비숫자 = 슈퍼' 관례를 받지 않는다) / non-numeric ids are refused here

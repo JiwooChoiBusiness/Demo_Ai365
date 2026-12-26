@@ -473,10 +473,70 @@ def _pump(stream, out: _Output) -> None:
 
 
 def _child_env() -> dict:
-    """자식 환경 = 서버 환경 - 비밀 변수(API 키 · 토큰 · 비밀번호 · GEMINI_*) / the server environment minus secrets"""
+    """자식 환경 = 서버 환경 - 비밀 변수(API 키 · 토큰 · 비밀번호 · GEMINI_*). Windows 는 NoDefaultCurrentDirectoryInExePath=1 을 넣어
+    cmd 가 경로 없는 명령을 현재 폴더에서 먼저 찾지 않게 한다(4차 H1 보강: 에이전트가 작업 폴더에 심은 git.bat 같은 파일이 'git status' 로
+    도는 길을 막는다). bash · background · 훅 · git 호출이 모두 이 환경을 쓴다(훅 명령이 폴더 안 파일이면 .\\이름 처럼 경로를 적어야 한다).
+    The server environment minus secrets. On Windows NoDefaultCurrentDirectoryInExePath=1 stops cmd from looking in the current
+    folder first for a command without a path (phase 4 H1 follow-up: a git.bat the agent planted in the folder no longer runs as
+    'git status'). bash, background commands, hooks and git calls all use this environment (a hook running a file inside the folder
+    must name it with a path such as .\\name)."""
     env = {k: v for k, v in os.environ.items() if not _SECRET_ENV.search(k)}
     env.setdefault("PYTHONIOENCODING", "utf-8")
+    if os.name == "nt":
+        env["NoDefaultCurrentDirectoryInExePath"] = "1"
     return env
+
+
+# ── 실제로 돌 프로그램 찾기(4차 H1 보강) / finding the program that would really run (phase 4 H1 follow-up) ──
+# 셸 내장 명령: 같은 이름의 파일보다 먼저 돈다(2026-12-22 cmd 로 확인: dir · echo · type · cd · md · mkdir), 찾지 않는다
+# Shell builtins run before any same-named file (checked with cmd on 2026-12-22: dir, echo, type, cd, md, mkdir); never looked up
+SHELL_BUILTINS = (frozenset({"dir", "echo", "type", "cd", "chdir", "md", "mkdir"}) if os.name == "nt"
+                  else frozenset({"echo", "cd", "pwd", "type"}))
+_DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD"
+
+
+def find_program(name: str, env: dict | None = None, cwd: str | None = None, include_cwd: bool = False) -> str | None:
+    """경로 없는 명령 이름 → 실제로 돌 파일의 realpath(없으면 None). PATH 를 차례로, Windows 는 PATHEXT 를 붙여 본다(이름에 PATHEXT 의
+    확장자가 있으면 그 이름 그대로도). 현재 폴더는 include_cwd 일 때만 맨 앞에서 본다. PATH 의 빈 항목 · '.' · 상대 경로는 cwd 기준
+    (cwd 가 없으면 건너뛴다: 서버 쪽 찾기는 서버의 현재 폴더를 보지 않는다).
+    A bare command name → the realpath of the file that would run (None when nothing is found). PATH is walked in order, adding the
+    PATHEXT extensions on Windows (and the name itself when it already carries one of them). The current folder is looked at first
+    only with include_cwd. Empty, '.' and relative PATH entries count from cwd (skipped without cwd, so a server-side lookup never
+    looks in the server's own current folder)."""
+    nm = str(name or "").strip().strip("\"'")
+    if not nm or re.search(r"[\\/]", nm) or re.match(r"^[A-Za-z]:", nm):
+        return None
+    env = os.environ if env is None else env
+    dirs: list[str] = []
+    if include_cwd and cwd:
+        dirs.append(cwd)
+    for d in str(env.get("PATH") or env.get("Path") or os.defpath).split(os.pathsep):
+        d = d.strip().strip('"')
+        if not d or not os.path.isabs(d):
+            if cwd:
+                dirs.append(os.path.join(cwd, d) if d else cwd)
+            continue
+        dirs.append(d)
+    if os.name == "nt":
+        exts = [e for e in str(env.get("PATHEXT") or _DEFAULT_PATHEXT).split(";") if e]
+        has_ext = os.path.splitext(nm)[1].upper() in {e.upper() for e in exts}
+        cands = ([nm] if has_ext else []) + [nm + e for e in exts]
+    else:
+        cands = [nm]
+    seen = set()
+    for d in dirs:
+        key = os.path.normcase(os.path.abspath(d))
+        if key in seen:
+            continue
+        seen.add(key)
+        for c in cands:
+            p = os.path.join(d, c)
+            try:
+                if os.path.isfile(p) and (os.name == "nt" or os.access(p, os.X_OK)):
+                    return os.path.realpath(p)
+            except (OSError, ValueError):
+                continue
+    return None
 
 
 def _spawn(command: str, cwd: str) -> subprocess.Popen:
@@ -610,8 +670,9 @@ def live_session_tasks(session_id: str) -> int:
 
 
 def _git_branch(folder: str) -> str | None:
-    """git rev-parse --abbrev-ref HEAD(5초), 실패하면 None / the current branch, None on failure"""
-    git = shutil.which("git")
+    """git rev-parse --abbrev-ref HEAD(5초), 실패하면 None. git 은 find_program 으로 찾는다(현재 폴더를 보지 않는다, 4차 H1 보강)
+    The current branch, None on failure; git is found with find_program, never in the current folder (phase 4 H1 follow-up)"""
+    git = find_program("git")
     if not git:
         return None
     try:

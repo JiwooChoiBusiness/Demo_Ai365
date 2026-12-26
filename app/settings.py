@@ -118,6 +118,16 @@ REPORT_AGENT_TIER = os.getenv("REPORT_AGENT_TIER", "lite")
 # Agentic 모드(2026-10-19): 이 서버 PC 에서 명령을 돌리므로 기본은 루프백(127.0.0.1 · ::1) 요청만 받는다. 1 이면 원격 요청도 받는다.
 # Agentic mode (2026-10-19) runs commands on this server PC, so only loopback requests are served by default; 1 allows remote ones.
 AGENTIC_ALLOW_REMOTE = os.getenv("AGENTIC_ALLOW_REMOTE", "").strip().lower() in ("1", "true", "yes")
+# Agentic 답 스트리밍(2026-12-22, 4차): 맨 위 루프의 LLM 호출을 흘려 받아 글을 받는 대로 화면에 보낸다(transient delta). 0 이면 종전처럼
+# 라운드가 끝나야 한 번에(generate_calls). / Agentic answer streaming (2026-12-22, phase 4): the top-level loop streams its LLM call
+# and sends text to the screen as it arrives (transient delta events); 0 keeps the old one-shot round (generate_calls).
+AGENTIC_STREAM = os.getenv("AGENTIC_STREAM", "1").strip().lower() not in ("0", "false", "no", "off")
+# Agentic 첫 응답 제한(초, 2026-12-22): 스트림 경로에서 다음 모델이 남은 단계의 첫 응답을 이만큼만 기다린다(생각 깊이 medium ×2 · high ×3).
+# 기본 = GEMINI_FIRST_RESPONSE_SEC, 0 이면 끔. 비스트림(서브에이전트 · AGENTIC_STREAM=0)은 제한 없음.
+# Agentic first-response limit in seconds (2026-12-22): on the stream path, a stage that still has a next model waits this long for
+# its first response (times 2 for effort medium, 3 for high). Defaults to GEMINI_FIRST_RESPONSE_SEC; 0 disables it. The non-stream
+# paths (subagents, AGENTIC_STREAM=0) have no limit.
+AGENTIC_FIRST_RESPONSE_SEC = float(os.getenv("AGENTIC_FIRST_RESPONSE_SEC", str(GEMINI_FIRST_RESPONSE_SEC)))
 
 # 지식관리(KB) 설정
 # Knowledge management (KB) settings

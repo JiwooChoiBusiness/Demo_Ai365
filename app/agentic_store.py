@@ -12,6 +12,9 @@ agentic_checkpoints(git 체크포인트) · agentic_outputs(세션이 만들거�
 와 예산 compact_pct · max_subagents · subagent_max_steps. commands · skills · hooks 검증은 agentic_commands · agentic_hooks 가 한다.
 내 컴퓨터 폴더(2026-10-20): 세션 열 kind = local(서버 폴더, 종전) | browser(사용자의 브라우저가 연 폴더). browser 세션의 folder 는
 폴더 이름(표시용, realpath 하지 않는다)이고 extra_folders 는 늘 [] 이다(docs/agentic-browser-folder-contract.md A).
+4차(2026-12-22): MODELS 의 efforts(모델이 받는 생각 깊이) · 세션 effort 검사 · 예산 max_sessions_total · 드라이브 루트 허용 폴더 거절
+(norm_folder) · 세션 응답의 rules 에 안정된 id · label(저장 모양은 그대로) · 기동 정리의 retryable 표시 · 턴 판정 도우미(opens_turn ·
+turn_answered).
 """
 # Agentic mode store (2026-10-19): sessions, events, background tasks and settings (SQLite, the same db._conn()
 # pattern as the other stores).
@@ -30,7 +33,11 @@ agentic_checkpoints(git 체크포인트) · agentic_outputs(세션이 만들거�
 # Folders on my computer (2026-10-20): the session column kind = local (a server folder, as before) | browser (a folder
 # the user's browser opened). A browser session's folder is the folder name (for display, never realpathed) and its
 # extra_folders stay [] (docs/agentic-browser-folder-contract.md A).
+# Phase 4 (2026-12-22): efforts in MODELS (the thinking levels each model takes), session effort checks, the budget
+# max_sessions_total, drive roots refused as allowed folders (norm_folder), stable ids and labels on the session's rules (the
+# stored shape is unchanged), the retryable mark of the boot cleanup and turn helpers (opens_turn, turn_answered).
 
+import hashlib
 import json
 import os
 import re
@@ -43,12 +50,21 @@ from app import db, kst
 # 모델(Gemini 만, 2026-10-19 사용자 결정). 체인은 세션 모델부터 아래로. 2026-10-30 채팅과 같은 3.7 → 3.5 → 3.5-lite(3.8 지연 · 504 로 뺌,
 # 옛 세션의 3.8 은 목록에 없어 체인 맨 앞부터 돈다) / Gemini only; the chain runs down from the session model. Since 2026-10-30 the same
 # 3.7 → 3.5 → 3.5-lite as chat (3.8 dropped for delays and 504s; an old session's 3.8 is not listed, so its chain starts at the top)
+# efforts(2026-12-22, 4차): 그 모델이 실제로 받는 생각 깊이(thinking_level). 세 모델 × low · medium · high 를 실제로 불러 받은 값만
+# 적는다(받지 않거나 확인하지 못한 값은 뺀다). auto(기본) = 생각 설정을 넣지 않는다, 늘 된다. 2026-12-22 실측: 4 Hydrogen · 3.5 Flash-Lite
+# 는 셋 다 받음, 3.5 Flash 는 그날 9키 모두 503 이라 확인하지 못해 비워 뒀다가 2026-12-26 다시 불러 셋 다 받는 것을 확인해 넣었다
+# (화면은 빈 목록이면 고르기를 숨긴다).
+# efforts (2026-12-22, phase 4): the thinking levels each model really takes, measured by calling the models with low, medium and
+# high (values refused or not confirmed are left out). auto (the default) sends no thinking config and always works. Measured on
+# 2026-12-22: 4 Hydrogen and 3.5 Flash-Lite take all three; 3.5 Flash answered 503 on all nine keys that day, stayed empty, and
+# was called again on 2026-12-26, taking all three (the screen hides the picker for an empty list).
 MODELS = [
-    {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen"},
-    {"id": "gemini-3.5-flash", "label": "Gemini 3.5 Flash"},
-    {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite"},
+    {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "efforts": ["low", "medium", "high"]},
+    {"id": "gemini-3.5-flash", "label": "Gemini 3.5 Flash", "efforts": ["low", "medium", "high"]},
+    {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite", "efforts": ["low", "medium", "high"]},
 ]
 MODEL_IDS = tuple(m["id"] for m in MODELS)
+EFFORTS = ("auto", "low", "medium", "high")   # 세션 생각 깊이 값 / the session's effort values
 PERM_MODES = ("auto", "ask", "plan")   # plan(2차) = 읽기 · 조사만, 계획을 글로 낸다 / plan (phase 2) reads only and writes a plan
 # 세션 종류(2026-10-20): local = 서버 폴더(종전), browser = 내 컴퓨터 폴더(브라우저가 연 폴더, 도구는 브라우저가 실행)
 # Session kinds (2026-10-20): local = a server folder (as before), browser = a folder on my computer (the browser runs the tools)
@@ -88,11 +104,17 @@ DEFAULT_DENY = [
 ]
 # 2차 예산: compact_pct = 컨텍스트 압축 임계(%) · max_subagents = 한 라운드에 동시에 도는 서브에이전트 · subagent_max_steps =
 # 서브에이전트 하나의 라운드 상한 / phase-2 budgets: the compaction threshold (%), concurrent subagents per round, rounds per subagent
+# 4차(2026-12-22): max_sessions = 사용자(소유자)당 동시 실행 세션, max_sessions_total = 서버 전체
+# Phase 4 (2026-12-22): max_sessions = concurrent sessions per user (owner), max_sessions_total = for the whole server
 DEFAULT_BUDGETS = {"max_steps": 200, "max_minutes": 120, "max_sessions": 3, "bash_timeout_sec": 120, "max_output_chars": 20000,
-                   "compact_pct": 80, "max_subagents": 3, "subagent_max_steps": 60}
+                   "compact_pct": 80, "max_subagents": 3, "subagent_max_steps": 60, "max_sessions_total": 12}
 BUDGET_RANGES = {"max_steps": (1, 10000), "max_minutes": (1, 1440), "max_sessions": (1, 20),
                  "bash_timeout_sec": (1, 600), "max_output_chars": (1000, 200000),
-                 "compact_pct": (30, 95), "max_subagents": (1, 8), "subagent_max_steps": (5, 500)}
+                 "compact_pct": (30, 95), "max_subagents": (1, 8), "subagent_max_steps": (5, 500),
+                 "max_sessions_total": (1, 100)}
+ROOT_FOLDER = "드라이브 전체는 허용 폴더로 쓸 수 없습니다. 그 아래 폴더를 고르세요"   # H6(2026-12-22)
+EFFORT_UNKNOWN = "생각 깊이는 auto · low · medium · high 중 하나입니다"                    # E(2026-12-22)
+EFFORT_UNSUPPORTED = "이 모델은 그 생각 깊이를 받지 않습니다"
 SETTING_KEYS = ("allowed_folders", "default_perm", "default_model", "deny_commands", "budgets",
                 "notify_default", "commands", "skills", "hooks")
 
@@ -193,9 +215,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
 
 def _cleanup_stale(conn: sqlite3.Connection) -> int:
     """이전 프로세스가 남긴 running · waiting 세션 → stopped(+ status 이벤트). 대기 중 승인은 거부로 닫는다.
-    정리는 사용자 활동이 아니므로 세션의 updated 는 건드리지 않는다. 바꾼 세션 수를 돌려준다."""
+    정리는 사용자 활동이 아니므로 세션의 updated 는 건드리지 않는다. 바꾼 세션 수를 돌려준다.
+    4차(2026-12-22): 마지막 턴이 답 없이 끊겼으면 그 status 에 retryable: true(화면의 [다시 시도] · POST …/retry 의 근거)."""
     # running/waiting sessions left by a previous process → stopped (+ a status event); pending approvals close as denied.
     # Cleanup is not user activity, so the session's `updated` stays. Returns the number of sessions changed.
+    # Phase 4 (2026-12-22): when the last turn was cut off without an answer, that status carries retryable: true (the
+    # screen's retry button and POST …/retry rely on it).
     now = _now()
     rows = conn.execute("SELECT id FROM agentic_sessions WHERE status IN ('running', 'waiting')").fetchall()
     for r in rows:
@@ -208,10 +233,60 @@ def _cleanup_stale(conn: sqlite3.Connection) -> int:
         for p in latest.values():
             if p.get("decision") == "pending":
                 _append(conn, sid, "approval", {**p, "decision": "deny", "decided_at": now}, touch=False)
-        _append(conn, sid, "status", {"state": "stopped", "note": RESTART_NOTE}, touch=False)
+        evs = [_event(e) for e in conn.execute("SELECT seq, ts, kind, payload FROM agentic_events WHERE session=? ORDER BY seq",
+                                               (sid,))]
+        status = {"state": "stopped", "note": RESTART_NOTE}
+        if unanswered_turn(evs) is not None:
+            status["retryable"] = True
+        _append(conn, sid, "status", status, touch=False)
         conn.execute("UPDATE agentic_sessions SET status='stopped' WHERE id=?", (sid,))
     conn.execute("UPDATE agentic_tasks SET status='stopped', ended=? WHERE status='running'", (now,))
     return len(rows)
+
+
+# ────────────────────────────────────────────────────────
+# 턴 판정(4차, 2026-12-22) / turn helpers (phase 4)
+# ────────────────────────────────────────────────────────
+
+def opens_turn(payload: dict) -> bool:
+    """턴을 여는 user 이벤트인가: 스티어링 · 전달되지 않은 글(dropped) · 내장 명령(command 만 있고 expanded 없음)은 아니다
+    Does this user event open a turn: steers, dropped messages and builtin commands (command without expanded) do not"""
+    p = payload if isinstance(payload, dict) else {}
+    return not (p.get("steer") or p.get("dropped") or (p.get("command") and not p.get("expanded")))
+
+
+def _top(payload: dict) -> bool:
+    """맨 위 루프의 이벤트인가(서브에이전트 안쪽은 task_id 가 있다) / a top-level event (a subagent's carry task_id)"""
+    return not (payload or {}).get("task_id")
+
+
+def turn_answered(after: list[dict]) -> bool:
+    """턴의 user 이벤트 뒤 이벤트들로 답이 났는가: summary 가 있거나, 마지막 맨 위 답(assistant, 명령 답 아님) 뒤에 맨 위 도구 호출이
+    없다(stop 훅 · 알림 도중 끊겨도 답은 났다). 라운드 중간 글(도구와 함께 온 글)은 뒤에 그 라운드의 tool_call 이 온다.
+    Did the turn get an answer, judged from the events after its user event: a summary exists, or no top-level tool call
+    follows the last top-level answer (not a command reply), so a cut during stop hooks or the mail still counts as answered.
+    An interim text that came with tool calls is followed by that round's tool_call events."""
+    last = None
+    for i, ev in enumerate(after):
+        p = ev.get("payload") or {}
+        if ev.get("kind") == "summary" and _top(p):
+            return True
+        if ev.get("kind") == "assistant" and _top(p) and not p.get("command"):
+            last = i
+    if last is None:
+        return False
+    return not any(ev.get("kind") == "tool_call" and "task_id" not in (ev.get("payload") or {}) for ev in after[last + 1:])
+
+
+def unanswered_turn(events: list[dict]) -> dict | None:
+    """마지막 턴의 user 이벤트(답 없이 끝났을 때만, 아니면 None) / the last turn's user event when it ended without an answer"""
+    idx = None
+    for i, ev in enumerate(events):
+        if ev.get("kind") == "user" and opens_turn(ev.get("payload") or {}):
+            idx = i
+    if idx is None or turn_answered(events[idx + 1:]):
+        return None
+    return events[idx]
 
 
 # ────────────────────────────────────────────────────────
@@ -227,9 +302,23 @@ def default_folders() -> list[str]:
     return out
 
 
+def is_fs_root(path: str) -> bool:
+    """파일 시스템 루트인가(C:\\ 같은 드라이브 루트, /, UNC 공유 루트 \\\\서버\\공유) / a file-system root (a drive root, /, a UNC
+    share root)"""
+    s = str(path or "")
+    if not s:
+        return False
+    _drive, rest = os.path.splitdrive(s)
+    return not rest.strip("\\/")
+
+
 def norm_folder(path) -> str:
     """절대 경로이고 있는 폴더만, realpath 로 정규화(심볼릭 링크 · 정션을 푼다). 아니면 ValueError.
-    Absolute, existing directories only, normalized with realpath (links resolved); ValueError otherwise."""
+    4차(2026-12-22, H6): 파일 시스템 루트(드라이브 · / · UNC 공유 루트)도 ValueError(ROOT_FOLDER). 설정 저장 · 세션 폴더 · 추가 폴더가
+    모두 이 함수를 지난다. 이미 저장된 루트 허용 폴더는 건드리지 않는다(다음 저장 때 걸린다).
+    Absolute, existing directories only, normalized with realpath (links resolved); ValueError otherwise. Phase 4 (2026-12-22,
+    H6): file-system roots (drives, /, UNC share roots) are a ValueError too (ROOT_FOLDER); saving settings, session folders and
+    extra folders all pass through here. A root already stored as an allowed folder stays until the next save."""
     s = str(path or "").strip()
     if not s:
         raise ValueError("폴더 경로가 비어 있습니다")
@@ -238,6 +327,8 @@ def norm_folder(path) -> str:
     if not os.path.isabs(s):
         raise ValueError(f"절대 경로가 아닙니다: {s}")
     real = os.path.realpath(s)
+    if is_fs_root(real) or is_fs_root(s):
+        raise ValueError(ROOT_FOLDER)
     if not os.path.isdir(real):
         raise ValueError(f"폴더가 없습니다: {s}")
     return real
@@ -388,17 +479,102 @@ def model_chain(model: str) -> list[str]:
     return list(MODEL_IDS[i:])
 
 
+def efforts_of(model: str) -> list[str]:
+    """그 모델이 받는 생각 깊이(auto 제외, MODELS 의 efforts). 모르는 모델은 [] / the levels a model takes (auto aside)"""
+    for m in MODELS:
+        if m["id"] == model:
+            return list(m.get("efforts") or [])
+    return []
+
+
+def effort_ok(model: str, effort: str) -> bool:
+    """세션 생각 깊이 검사(4차): auto 는 늘 된다, 그 밖은 그 모델의 efforts 에 있어야 한다 / auto always works, others must be listed"""
+    return effort == "auto" or (effort in EFFORTS and effort in efforts_of(model))
+
+
 # ────────────────────────────────────────────────────────
 # 세션 / sessions
 # ────────────────────────────────────────────────────────
 
-def _session(row) -> dict | None:
+# ── '항상 허용' 규칙의 id · label(4차, H4) / ids and labels of the always-allow rules (phase 4, H4) ──
+_RULE_VIEW_KEYS = ("id", "label")   # 보기용 키(저장하지 않는다) / view-only keys, never stored
+
+
+def rule_canon(rule: dict) -> dict:
+    """저장 모양(보기용 id · label 을 뺀 것) / the stored shape (view-only id and label removed)"""
+    return {k: v for k, v in (rule or {}).items() if k not in _RULE_VIEW_KEYS}
+
+
+def rule_id(rule: dict) -> str:
+    """규칙 내용에서 만든 안정된 id('r' + sha1 10자리, 같은 규칙 = 같은 id) / a stable id derived from the rule's content"""
+    body = json.dumps(rule_canon(rule), ensure_ascii=False, sort_keys=True, default=str)
+    return "r" + hashlib.sha1(body.encode("utf-8")).hexdigest()[:10]
+
+
+def rule_label(rule: dict) -> str:
+    """사람이 읽는 범위: bash = '<prefix> …', mcp_tool = 연결 도구 이름(모르면 id), 그 밖 = 도구 이름
+    A readable scope: bash '<prefix> …', mcp_tool the connector's name (its id when unknown), other tools their name"""
+    tool = str((rule or {}).get("tool") or "")
+    if tool == "bash":
+        return f"{str(rule.get('prefix') or '').strip()} …"
+    if tool == "mcp_tool":
+        cid = str(rule.get("connector") or "").strip()
+        try:
+            from app import agentic_mcp   # 지연 임포트(DB 를 읽는다) / lazy import, reads the DB
+            return str(agentic_mcp.label(cid) or cid)
+        except Exception:  # noqa: BLE001 (이름을 못 읽으면 id / the id when the name cannot be read)
+            return cid
+    return tool
+
+
+def _rules_view(raw) -> list[dict]:
+    """세션 응답의 rules: 저장 모양 + id · label(계약 H4 {"id", "tool", "label"}, prefix · connector 도 그대로)
+    The session answer's rules: the stored shape plus id and label (contract H4), prefix and connector kept"""
+    out = []
+    for r in raw if isinstance(raw, list) else []:
+        if isinstance(r, dict):
+            c = rule_canon(r)
+            out.append({**c, "id": rule_id(c), "label": rule_label(c)})
+    return out
+
+
+def _rules_store(raw) -> list[dict]:
+    """저장할 rules: 보기용 키를 빼고 같은 규칙은 한 번만 / the rules to store: view keys removed, duplicates dropped"""
+    out: list[dict] = []
+    for r in raw if isinstance(raw, list) else []:
+        if isinstance(r, dict):
+            c = rule_canon(r)
+            if c not in out:
+                out.append(c)
+    return out
+
+
+def delete_rule(session_id: str, rid: str) -> dict | None:
+    """'항상 허용' 규칙 하나를 지운다(id 로) → 세션. 그런 규칙이 없으면 None, 세션이 없으면 SessionGone. 실행 중에도 된다
+    (도구 판정이 호출마다 세션을 다시 읽는다). 활동이 아니므로 updated 는 그대로.
+    Remove one always-allow rule by id → the session; None without such a rule, SessionGone without the session. Fine while
+    running (each tool check re-reads the session); not activity, so `updated` stays."""
+    s = get_session(session_id)
+    if s is None:
+        raise SessionGone(session_id)
+    rules = s.get("rules") or []
+    keep = [r for r in rules if r.get("id") != rid]
+    if len(keep) == len(rules):
+        return None
+    return update_session(session_id, touch=False, rules=keep)
+
+
+def _session(row, view_rules: bool = True) -> dict | None:
+    """세션 행 → dict. view_rules=False 면 rules 를 저장 모양 그대로 둔다(목록용: 라벨을 만들며 DB 를 읽지 않게, 4차)
+    A session row → dict; view_rules=False keeps rules in the stored shape (for lists, so no label lookups hit the DB, phase 4)"""
     if row is None:
         return None
+    raw_rules = _loads(row["rules"], [])
     return {"id": row["id"], "owner": row["owner"], "title": row["title"], "folder": row["folder"],
             "extra_folders": _loads(row["extra_folders"], []), "model": row["model"], "effort": row["effort"],
             "perm_mode": row["perm_mode"], "status": row["status"], "context_pct": int(row["context_pct"] or 0),
-            "rules": _loads(row["rules"], []), "steps": int(row["steps"] or 0), "last_seq": int(row["last_seq"] or 0),
+            "rules": _rules_view(raw_rules) if view_rules else raw_rules, "steps": int(row["steps"] or 0),
+            "last_seq": int(row["last_seq"] or 0),
             "created": row["created"], "updated": row["updated"],
             "connectors": [str(c) for c in _loads(row["connectors"], [])], "notify": bool(row["notify"]),
             "seen_seq": int(row["seen_seq"] or 0), "prev_perm": row["prev_perm"] or "",
@@ -429,22 +605,29 @@ def browser_folder_name(raw) -> str:
 
 
 def create_session(owner: str, folder: str, title: str = "", model: str = "", perm_mode: str = "",
-                   notify: bool | None = None, kind: str = "local") -> dict:
+                   notify: bool | None = None, kind: str = "local", effort: str = "") -> dict:
     """세션 생성. local 의 folder 는 호출부가 허용 폴더 검사를 마친 경로(여기서는 realpath 정규화만), browser 의 folder 는 폴더
     이름(browser_folder_name 으로 검증만, realpath 하지 않는다). model · perm_mode 가 비면 설정 기본값, notify 가 None 이면
-    설정의 notify_default, 제목이 비면 폴더 이름. 모르는 kind 는 ValueError.
+    설정의 notify_default, 제목이 비면 폴더 이름. 모르는 kind 는 ValueError. effort(4차)가 비면 auto, 모르는 값 · 그 모델이 받지
+    않는 값은 ValueError.
     Create a session. A local folder has already been checked against the allowed folders by the caller (only realpath
     here); a browser folder is the folder name (validated, never realpathed). An empty model or perm_mode takes the
-    settings default, notify None takes notify_default, an empty title the folder name; an unknown kind is a ValueError."""
+    settings default, notify None takes notify_default, an empty title the folder name; an unknown kind is a ValueError.
+    effort (phase 4) defaults to auto; an unknown value or one the model does not take is a ValueError."""
     if kind not in KINDS:
         raise ValueError("kind 는 local 또는 browser")
     settings = get_settings()
     model = model or settings["default_model"]
     perm_mode = perm_mode or settings["default_perm"]
+    effort = effort or "auto"
     if model not in MODEL_IDS:
         raise ValueError(f"모델은 {', '.join(MODEL_IDS)} 중 하나입니다")
     if perm_mode not in PERM_MODES:
         raise ValueError("권한 모드는 auto · ask · plan 중 하나입니다")
+    if effort not in EFFORTS:
+        raise ValueError(EFFORT_UNKNOWN)
+    if not effort_ok(model, effort):
+        raise ValueError(EFFORT_UNSUPPORTED)
     if kind == "browser":
         real = base = browser_folder_name(folder)
     else:
@@ -457,8 +640,8 @@ def create_session(owner: str, folder: str, title: str = "", model: str = "", pe
     with db._conn() as conn:
         conn.execute("INSERT INTO agentic_sessions(id, owner, title, folder, extra_folders, model, effort, perm_mode, status,"
                      " context_pct, rules, steps, last_seq, created, updated, notify, kind) "
-                     "VALUES(?,?,?,?,'[]',?,'auto',?,'idle',0,'[]',0,0,?,?,?,?)",
-                     (sid, owner or "", name, real, model, perm_mode, now, now, 1 if on else 0, kind))
+                     "VALUES(?,?,?,?,'[]',?,?,?,'idle',0,'[]',0,0,?,?,?,?)",
+                     (sid, owner or "", name, real, model, effort, perm_mode, now, now, 1 if on else 0, kind))
     return get_session(sid)
 
 
@@ -500,11 +683,12 @@ def get_session(session_id: str, owner: str | None = None) -> dict | None:
 
 
 def list_sessions(owner: str) -> list[dict]:
-    """소유자의 세션(전체 모양), updated 내림차순 / the owner's sessions, newest activity first"""
+    """소유자의 세션(전체 모양), updated 내림차순. rules 는 저장 모양 그대로(id · label 없음, 목록은 light 만 쓴다, 4차)
+    The owner's sessions, newest activity first; rules stay in the stored shape (no id or label; lists only use light, phase 4)"""
     with db._conn() as conn:
         rows = conn.execute("SELECT * FROM agentic_sessions WHERE owner=? ORDER BY updated DESC, rowid DESC",
                             (owner or "",)).fetchall()
-    return [_session(r) for r in rows]
+    return [_session(r, view_rules=False) for r in rows]
 
 
 def _set_fields(conn: sqlite3.Connection, session_id: str, fields: dict, touch: bool) -> None:
@@ -512,6 +696,8 @@ def _set_fields(conn: sqlite3.Connection, session_id: str, fields: dict, touch: 
     for k, v in fields.items():
         if k not in _SESSION_FIELDS:
             raise ValueError(f"바꿀 수 없는 세션 필드입니다: {k}")
+        if k == "rules":   # 보기용 id · label 은 저장하지 않는다(4차) / view-only id and label are never stored (phase 4)
+            v = _rules_store(v)
         sets.append(f"{k}=?")
         vals.append(json.dumps(v, ensure_ascii=False) if k in _JSON_FIELDS else v)
     if touch:

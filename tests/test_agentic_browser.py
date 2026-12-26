@@ -110,7 +110,8 @@ class FakeBrowser:
             ev = await self.q.get()
             if ev is runner.CLOSE:
                 return
-            if not ev.get("transient"):
+            # 4차: transient 에는 답 조각(delta)도 있다. 실행기 요청(tool_request)만 받는다 / phase 4: deltas are transient too
+            if not ev.get("transient") or ev.get("kind") != "tool_request":
                 continue
             p = ev["payload"]
             if p.get("done"):
@@ -255,6 +256,18 @@ class FakeBrowser:
         return {"matches": matches, "count": len(matches), "files": files, "truncated": truncated}
 
 
+def stream_via_calls(messages, system=None, tier="main", models=None, thinking=None, tools=None, calls=None,
+                     first_limit_sec=None):
+    """llm.stream 대역(4차): 지금 걸린 가짜 generate_calls 의 답을 스트림 모양으로(호출은 calls 에, 글은 7자 조각). 내 컴퓨터 폴더 세션도
+    같은 스트림 경로를 탄다 / a stand-in for llm.stream (phase 4); browser-folder sessions take the same stream path"""
+    from app import llm
+    res = llm.generate_calls(messages, system=system, tools=tools, tier=tier, models=models)
+    if calls is not None:
+        calls.extend(res.get("calls") or [])
+    text = str(res.get("text") or "")
+    return iter([text[i:i + 7] for i in range(0, len(text), 7)])
+
+
 class FakeModel:
     """호출 순서대로 대본을 돌려주는 가짜 llm.generate_calls(칸 = {"calls": [(이름, 인자)], "text": 글}) / a scripted fake"""
 
@@ -328,6 +341,7 @@ class BrowserCase(unittest.IsolatedAsyncioTestCase):
         self.stack.enter_context(patch("app.llm.generate", side_effect=AssertionError("unexpected LLM")))
         self.stack.enter_context(patch("app.llm.generate_grounded_meta", side_effect=AssertionError("unexpected web")))
         self.stack.enter_context(patch("app.notify.send_mail", side_effect=AssertionError("unexpected mail")))
+        self.stack.enter_context(patch("app.llm.stream", stream_via_calls))   # 맨 위 루프의 스트림(4차) / the top-level stream
         self.sid = agentic_store.create_session("", NAME, kind="browser")["id"]
         runner.REGISTRY.clear()
         runner.SUBS.clear()
@@ -1037,6 +1051,44 @@ class RunnerTests(BrowserCase):
         self.assertEqual(self.of("status")[-1]["state"], "stopped")
         stopped = [p for p in self.of("tool_result") if p["tool"] == "read_file"]
         self.assertEqual((stopped[-1]["ok"], stopped[-1]["detail"]), (False, runner.STOPPED))
+
+    async def test_an_ask_mode_edit_shows_a_preview_read_through_the_browser(self):
+        # 4차(F): 내 컴퓨터 폴더도 승인 미리보기를 브라우저 읽기로 계산하고, 5초(여기서는 짧게) 안에 답이 없으면 미리보기 없이 묻는다
+        # Phase 4 (F): browser folders compute the preview through a browser read; without an answer in time the approval has none
+        agentic_store.update_session(self.sid, perm_mode="ask")
+        self.stack.enter_context(patch.object(agentic_tools, "PREVIEW_BROWSER_SEC", 0.3))
+        b = self.browser(**{"AGENTS.md": "규칙\n", "README.md": "# 데모\nteh\n"})
+        release, entered = threading.Event(), threading.Event()
+
+        def held():
+            entered.set()
+            release.wait(10)
+            return {"calls": [("edit_file", {"path": "README.md", "old_string": "teh", "new_string": "the"})]}
+        self.model({"calls": [("edit_file", {"path": "README.md", "old_string": "teh", "new_string": "the"})]}, {"text": "끝"},
+                   held, {"text": "끝"})
+
+        def pending():
+            latest = {}
+            for p in self.of("approval"):
+                latest[p["approval_id"]] = p
+            return [p for p in latest.values() if p["decision"] == "pending"]
+        runner.start_turn(self.sid, "고쳐")
+        await self.until(lambda: bool(pending()))
+        ap = pending()[0]
+        pv = ap["preview"]
+        self.assertEqual((pv["added"], pv["removed"], pv["new_file"], pv["truncated"]), (1, 1, False, False))
+        self.assertIn("-teh\n+the\n", pv["diff"])
+        self.assertEqual(b.files["README.md"], "# 데모\nteh\n".encode("utf-8"))      # 쓰지 않았다 / nothing written
+        runner.decide(self.sid, ap["approval_id"], "deny")
+        await self.finish()
+        runner.start_turn(self.sid, "또 고쳐")
+        await self.until(entered.is_set)
+        b.hold = True                                                                 # 미리보기 읽기에 답하지 않는다 / no answer
+        release.set()
+        await self.until(lambda: bool(pending()))
+        self.assertNotIn("preview", pending()[0])                                     # 시간 안에 못 받으면 없이 / none in time
+        runner.decide(self.sid, pending()[0]["approval_id"], "deny")
+        await self.finish()
 
     async def test_slash_commands_have_no_git_or_hooks_and_clear_keeps_the_browser_folder(self):
         blocked = self.no_server_side()

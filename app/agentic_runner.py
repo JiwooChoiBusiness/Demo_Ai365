@@ -28,6 +28,17 @@
 - 규칙 파일은 턴 시작 때 실행기의 read_rules 를 스레드에서 읽어 _Loop.rules 로 넘긴다(시스템 프롬프트 조립은 루프 스레드에서
   돌아 브라우저 요청을 낼 수 없다). 훅 · 체크포인트 · git 은 없다(/checkpoint · /undo · /commit 은 거절 답), /clear 는 같은 이름의
   브라우저 세션을 만들고, 명령 · 스킬 · /help · /skills 의 폴더 인자는 None 이다. 중단 · 턴 정리는 대기 요청을 취소한다.
+4차(2026-12-22, 속도와 맥락 + 안전):
+- 답 스트리밍(A2): 맨 위 루프의 LLM 호출은 llm.stream(…, tools, calls, first_limit_sec)을 데몬 스레드에서 흘려 받고(_StreamAttempt), 글은
+  80ms 또는 40자마다 묶어 transient delta {rid, text} 로 보낸다(DB 에 안 쓴다, LOOP 의 call_soon_threadsafe). 라운드가 끝나면 종전처럼
+  assistant 이벤트를 쓰고 payload 에 rid 를 싣는다. 스트림 도중 503 · 504 · 전송 오류는 그 라운드를 처음부터 다시(최대 2회, 그때마다
+  delta {rid, reset}). 흉내 글 · 글 없는 라운드도 reset. 서브에이전트와 AGENTIC_STREAM=0 은 종전 generate_calls. 늦게 붙은 화면은
+  live_delta 로 지금까지의 글을 받는다(SSE 가 snapshot 으로).
+- 첫 응답 제한(B) = AGENTIC_FIRST_RESPONSE_SEC × 생각 깊이 계수, 생각 깊이(E) = 세션 effort(auto 는 설정 없음, 400 이면 설정 없이 한 번 더).
+- 다시 시도(C): 답 없이 끝난 끝맺음(error · 중단 · 재시작)에 retryable, start_retry 가 그 턴의 요청으로 새 턴(user {retry_of}),
+  히스토리는 retry_of 가 가리키는 턴을 뺀다.
+- 이전 턴 도구 맥락(D): 최근 6턴은 도구 라운드(호출 · 결과 이벤트)를 그대로 히스토리에 싣는다(합계 12만 자, 넘치면 글 한 쌍).
+- 승인 미리보기(F): write_file · edit_file 승인 payload 에 preview(diff). 동시 실행 상한(H5): 사용자당 · 서버 전체.
 """
 # Agentic mode run loop (2026-10-19): one asyncio task per session plus DB events (the transcript's single source).
 # - REGISTRY: session_id → Runner (task, queued messages, steering, pending approvals, calls in flight, executors).
@@ -67,23 +78,50 @@
 #   system prompt is assembled on the loop thread, which must never issue a browser request). No hooks, checkpoints or
 #   git (/checkpoint, /undo and /commit answer with a refusal); /clear makes a browser session of the same name; commands,
 #   skills, /help and /skills get None as the folder. A stop and the turn cleanup cancel pending requests.
+# Phase 4 (2026-12-22, speed and context plus safety):
+# - Answer streaming (A2): the top-level LLM call streams through llm.stream(…, tools, calls, first_limit_sec) on a daemon
+#   thread (_StreamAttempt); text is batched every 80 ms or 40 chars into transient delta {rid, text} events (never in the
+#   DB, handed over with LOOP.call_soon_threadsafe). At the end of a round the assistant event is written as before, with rid
+#   in its payload. A 503, 504 or transport error mid-stream restarts the round from scratch (twice at most, each time with
+#   delta {rid, reset}); imitation texts and rounds without text reset too. Subagents and AGENTIC_STREAM=0 keep
+#   generate_calls. A screen that attaches late gets the text so far from live_delta (the SSE sends it as a snapshot).
+# - First-response limit (B) = AGENTIC_FIRST_RESPONSE_SEC times the effort factor; effort (E) = the session's effort (auto sends
+#   no config; a 400 retries once without it).
+# - Retry (C): endings without an answer (error, stop, restart) carry retryable; start_retry opens a new turn with that
+#   turn's request (user {retry_of}) and the history leaves out the turn retry_of points at.
+# - Earlier tool context (D): the last six turns carry their tool rounds (call and result events) into the history (120,000
+#   chars in all; past that, a text pair).
+# - Approval preview (F): write_file and edit_file approvals carry preview (a diff). Concurrency caps (H5): per user and total.
 
 import asyncio
+import contextvars
 import json
 import logging
 import os
 import re
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
 
 from app import agentic_browser, agentic_exec, agentic_store, agentic_tools, kst, llm
+from app import settings as app_settings
 
 logger = logging.getLogger("ai365.agentic")
 
 MAX_CALLS_PER_ROUND = 8
 HISTORY_TURNS = 30
-HISTORY_CHARS = 2000
+HISTORY_CHARS = 6000           # 4차: 2,000 → 6,000(요청 · 최종 답 하나) / phase 4: per request and final answer
+HISTORY_TOOL_TURNS = 6         # 도구 라운드를 그대로 싣는 최근 턴 수(D) / recent turns that carry their tool rounds
+HISTORY_TOOL_CHARS = 120_000   # 그 도구 라운드 합계 상한(최근 턴부터) / the cap of those rounds, filled from the newest turn
+RESULT_CUT_NOTE = "(이하 생략: 필요하면 다시 읽으세요)"   # 이벤트에서 잘린 결과 끝 / the tail of a result cut in its event
+NO_RESULT = "결과가 기록되지 않았습니다"
+NO_ANSWER = "(이 요청은 답 없이 끝났습니다)"
+# 답 스트리밍(4차 A2) / answer streaming (phase 4 A2)
+DELTA_SEC = 0.08               # delta 묶음 시간 / delta batching window
+DELTA_CHARS = 40               # delta 묶음 글자 수 / delta batching size
+STREAM_RESTARTS = 2            # 스트림 도중 오류 때 라운드를 처음부터 다시 받는 횟수 / restarts after a mid-stream error
+EFFORT_FACTOR = {"auto": 1, "low": 1, "medium": 2, "high": 3}   # 첫 응답 제한 계수(B) / first-response factor
 RULES_CHARS = 20000
 RULE_FILES = ("AGENTS.md", "AI365.md")
 CONTEXT_TOKENS = 1_000_000     # 모델 창(토큰) / model window (tokens)
@@ -113,6 +151,7 @@ HOOK_BLOCKED = "훅이 차단"
 HOOK_TEXT_MAX = 2000           # 모델에 붙이는 훅 출력 · 컨텍스트 상한 / hook output or context handed to the model
 HOOK_EVENT_OUTPUT_MAX = 4000
 HOOK_KEYS = ("event", "source", "matcher", "command", "exit_code", "output", "duration_ms", "decision", "reason", "timed_out")
+HOOK_HIDDEN = "슈퍼 관리자만 볼 수 있습니다"   # 4차 H3: 슈퍼가 아니면 전역 훅 명령을 가린다 / global hook commands hidden from non-super owners
 SUMMARY_CAP = 6000
 SUMMARY_INPUT_MAX = 300_000    # 요약에 넣는 기록 상한(앞 5만 + 뒤) / record fed to the summarizer (head 50k + tail)
 SUMMARY_RENDER_MAX = 1500      # 요약 입력에서 도구 결과 하나의 상한 / one tool result inside the summarizer input
@@ -141,8 +180,11 @@ SUMMARY_SYSTEM = (
     "못 한 일 · [결정] 정한 것과 주의점. 기록에 없는 내용은 지어내지 않는다. {cap}자를 넘기지 않는다.")
 
 PERM_TEXT = {
-    "auto": "Auto: 읽기 · 검색 · 편집과 안전한 명령(git status · npm test · python -m unittest 같은 조회 · 테스트)은 바로 실행된다. "
-            "그 밖의 명령, 지우기, 허용 폴더 밖 경로, 실행형 연결 도구는 사용자 승인을 받는다.",
+    # 4차(2026-12-22, H1): 스크립트 · 테스트 실행은 승인을 받는다(종전 문구는 'npm test · python -m unittest 는 바로'였다)
+    # Phase 4 (H1): script and test runs ask now (the old wording said npm test and python -m unittest ran at once)
+    "auto": "Auto: 읽기 · 검색 · 편집과 조회 명령(git status · git diff · dir 같은)은 바로 실행된다. 코드를 실행하는 명령(python · "
+            "node 스크립트, npm test · npm run · npx, 테스트 실행)과 그 밖의 명령, 지우기, 허용 폴더 밖 경로, 실행형 연결 도구는 사용자 "
+            "승인을 받는다(이 세션에서 항상 허용한 프로그램은 묻지 않는다).",
     "ask": "묻기: 읽기 · 검색 · 웹 검색은 바로 실행되고, 파일 쓰기 · 편집, 명령, 웹 페이지 읽기(fetch_page), 연결 도구는 모두 "
            "사용자 승인을 받는다.",
     "plan": "플랜: 파일을 읽고 조사만 한다. 고치지 않는다. 마지막 답은 '계획' 제목 아래 단계별 목록(각 단계에 고칠 파일 · "
@@ -222,7 +264,12 @@ PERM_TEXT_BROWSER = {
 
 
 class TooManySessions(Exception):
-    """동시 실행 상한(args[0] = 상한) / the concurrency cap is reached (args[0] = the cap)"""
+    """동시 실행 상한(args[0] = 상한, args[1] = "user"(사용자당) | "total"(서버 전체), 4차 H5)
+    The concurrency cap is reached (args[0] = the cap, args[1] = "user" per owner or "total" for the server, phase 4 H5)"""
+
+
+class NothingToRetry(Exception):
+    """다시 시도할 턴이 없다(마지막 턴이 답을 냈거나 retryable 끝맺음이 아니다, 4차 C) / no turn to retry (phase 4 C)"""
 
 
 class NotPending(Exception):
@@ -286,6 +333,11 @@ class Runner:
     turn_sent: int = 0                                   # 이번 턴에 보낸 글자(서브에이전트 포함) / chars sent this turn, subagents included
     refused_streak: int = 0                              # 이번 턴의 연속 거절 수(L4) / consecutive refusals in this turn
     refusal_stop: bool = False                           # 서브에이전트가 거절 상한에 닿았다 / a subagent hit the refusal cap
+    # 4차(2026-12-22) / phase 4
+    owner: str = ""                                      # 세션 소유자(사용자당 동시 실행 상한, H5) / the session owner (per-user cap)
+    live: dict | None = None                             # 지금 흘리는 글 {rid, text}(보낸 delta 만, A2) / the text streamed so far
+    turn_user: int | None = None                         # 이번 턴의 user 이벤트 seq(아직 없으면 None, C) / this turn's user seq
+    answered: bool = False                               # 이번 턴의 최종 답을 썼나(C) / was this turn's final answer written
 
     @property
     def alive(self) -> bool:
@@ -307,6 +359,11 @@ class _Loop:
     steps: int = 0                    # 실행한 도구 수 / tools run
     last_sent: int = 0
     nudged: bool = False
+    rid: str | None = None            # 지금 라운드의 id(맨 위 루프만, 4차) / this round's id (top level only, phase 4)
+    final_rid: str | None = None      # 최종 답을 낸 라운드의 id / the id of the round that gave the final answer
+    hist_seq: int = 0                 # 히스토리를 다시 만들 때의 before_seq(이 턴의 user seq) / before_seq for rebuilding the history
+    hist_compact: int = 0             # 그때의 compact_seq / the compact_seq for it
+    folded: bool = False              # 이 턴에서 히스토리를 글 한 쌍으로 접었나(4차 D 방어) / folded to text pairs this turn
 
 
 REGISTRY: dict[str, Runner] = {}
@@ -375,15 +432,17 @@ def _fan_out(session_id: str, ev: dict) -> None:
         q.put_nowait(ev)
 
 
-def push_transient(session_id: str, payload: dict) -> None:
+def push_transient(session_id: str, payload: dict, kind: str = "tool_request") -> None:
     """브라우저 실행기 요청(계약 D · E1): {"seq": None, "transient": True, "kind": "tool_request", "payload": payload} 를 DB 에
     쓰지 않고 구독 큐에 넣는다. 루프 스레드면 바로, 다른 스레드(agentic_browser.request 의 워커)면 LOOP.call_soon_threadsafe 로
     (asyncio.Queue 는 스레드 안전하지 않다). 알고 있는 루프가 없으면 바로 넣는다. agentic_browser.EMIT 이 이 함수다.
+    kind(4차): SSE 는 transient 이벤트를 자기 kind 를 event 이름으로 보낸다(기본 tool_request, 답 조각은 _push_delta).
     A browser-executor request (contract D, E1): {"seq": None, "transient": True, "kind": "tool_request", "payload":
     payload} goes to the subscriber queues without touching the DB, directly on a loop thread, through
     LOOP.call_soon_threadsafe from another thread (the worker of agentic_browser.request; asyncio.Queue is not thread
-    safe), directly again when no loop is known. agentic_browser.EMIT is this function."""
-    ev = {"seq": None, "transient": True, "kind": "tool_request", "payload": dict(payload or {})}
+    safe), directly again when no loop is known. agentic_browser.EMIT is this function. kind (phase 4): the SSE sends a
+    transient event under its own kind as the event name (tool_request by default; answer pieces use _push_delta)."""
+    ev = {"seq": None, "transient": True, "kind": str(kind or "tool_request"), "payload": dict(payload or {})}
     try:
         asyncio.get_running_loop()
         on_loop = True
@@ -400,6 +459,48 @@ def push_transient(session_id: str, payload: dict) -> None:
 
 
 agentic_browser.EMIT = push_transient   # 순환 임포트 없이 실행기 요청을 이 러너로 / executor requests reach this runner, no cycle
+
+# 답 조각(transient delta, 4차 A2): 루프 스레드에서만 쓴다. n = 일련번호(SSE 가 다시 붙을 때 snapshot 에 이미 든 조각을 거른다)
+# Answer pieces (transient delta, phase 4 A2), loop thread only. n = a serial so a reattaching SSE can skip pieces its snapshot holds
+_DELTA_N = 0
+
+
+def _push_delta(session_id: str, payload: dict) -> None:
+    """transient delta 하나를 구독 큐에 넣는다(DB 에 쓰지 않는다, 루프 스레드에서) / one transient delta to the subscriber queues"""
+    global _DELTA_N
+    _DELTA_N += 1
+    _fan_out(session_id, {"seq": None, "transient": True, "kind": "delta", "payload": dict(payload), "n": _DELTA_N})
+
+
+def delta_mark() -> int:
+    """지금까지 낸 delta 의 마지막 일련번호(SSE 가 snapshot 직전에 읽는다) / the last delta serial so far (read before a snapshot)"""
+    return _DELTA_N
+
+
+def live_delta(session_id: str) -> dict | None:
+    """지금 흘리는 라운드 {rid, text}(보낸 delta 만; 흘리는 라운드가 도는 중이면 글이 아직 없어도 text ""), 없으면 None. 늦게 붙은
+    화면의 snapshot(계약 A3; 빈 snapshot = 그 rid 의 임시 글 비우기, 4차 보강)
+    The stream round in progress {rid, text} (sent deltas only; text "" while the round runs without text yet), else None: a late
+    screen's snapshot (A3; an empty snapshot clears that rid's temporary text, phase 4 follow-up)"""
+    run = REGISTRY.get(session_id)
+    if run is None or not run.alive or run.stopping:
+        return None
+    live = run.live
+    if not live or not live.get("rid"):
+        return None
+    return {"rid": str(live["rid"]), "text": str(live.get("text") or "")}
+
+
+def _end_live(run: Runner, rid: str | None, replaced: bool = False) -> None:
+    """라운드 rid 의 임시 글을 끝낸다: 같은 rid 의 assistant 이벤트가 대신하면(replaced) 조용히, 아니면 delta {rid, reset}
+    End round rid's temporary text: quietly when an assistant event with that rid replaces it, else with delta {rid, reset}"""
+    live = run.live
+    if not rid or not live or live.get("rid") != rid:
+        return
+    run.live = None
+    # 보낸 글이 있을 때만 reset(중단 뒤에는 delta 를 보내지 않는다) / reset only when text was sent, never once a stop began
+    if not replaced and live.get("text") and not run.stopping:
+        _push_delta(run.session_id, {"rid": rid, "reset": True})
 
 
 def _status_payload(state: str, note: str = "", step: int | None = None) -> dict:
@@ -437,9 +538,11 @@ def busy(session_id: str) -> bool:
     return is_running(session_id) or session_id in _BUSY
 
 
-def active_count(exclude: str = "") -> int:
-    """지금 도는(승인 대기 포함) 세션 수 / sessions running now, waiting ones included"""
-    return sum(1 for sid, r in REGISTRY.items() if sid != exclude and r.alive and not r.stopping)
+def active_count(exclude: str = "", owner: str | None = None) -> int:
+    """지금 도는(승인 대기 포함) 세션 수. owner 를 주면 그 소유자의 것만(4차 H5 사용자당 상한)
+    Sessions running now, waiting ones included; with owner, only that owner's (phase 4 H5, the per-user cap)"""
+    return sum(1 for sid, r in REGISTRY.items()
+               if sid != exclude and r.alive and not r.stopping and (owner is None or r.owner == owner))
 
 
 def start_turn(session_id: str, text: str, mode: str = "auto", *, extra: dict | None = None,
@@ -471,10 +574,18 @@ def start_turn(session_id: str, text: str, mode: str = "auto", *, extra: dict | 
         return {"queued": False, "steered": True}
     session = _get(session_id)
     settings = agentic_store.get_settings()
-    cap = int(settings["budgets"]["max_sessions"])
-    if active_count(exclude=session_id) >= cap:
-        raise TooManySessions(cap)
-    run = Runner(session_id, spent_sec=run.spent_sec if run is not None else 0.0)   # 일한 시간은 이어 간다 / work time carries over
+    # 동시 실행 상한(4차 H5): max_sessions = 사용자(소유자)당, max_sessions_total = 서버 전체
+    # Concurrency caps (phase 4 H5): max_sessions per user (owner), max_sessions_total for the whole server
+    owner = str(session.get("owner") or "")
+    budgets = settings["budgets"]
+    cap = int(budgets["max_sessions"])
+    if active_count(exclude=session_id, owner=owner) >= cap:
+        raise TooManySessions(cap, "user")
+    total = int(budgets.get("max_sessions_total") or agentic_store.DEFAULT_BUDGETS["max_sessions_total"])
+    if active_count(exclude=session_id) >= total:
+        raise TooManySessions(total, "total")
+    # 일한 시간은 이어 간다 / work time carries over
+    run = Runner(session_id, owner=owner, spent_sec=run.spent_sec if run is not None else 0.0)
     REGISTRY[session_id] = run
     begun = _open_turn(session, settings, item)
     run.task = asyncio.get_running_loop().create_task(_drive(run, item, begun), name=f"ai365-agentic-{session_id}")
@@ -496,6 +607,11 @@ def decide(session_id: str, approval_id: str, decision: str) -> None:
         raise NotPending(approval_id)
     ap["decision"] = decision
     emit(session_id, "approval", {**ap["payload"], "decision": decision, "decided_at": kst.now_iso()})
+    if decision == "always" and ap.get("rule_call"):
+        # 결정 응답의 세션에 새 규칙이 바로 실리게 여기서 더한다(4차 H4, 도구 호출의 승인만). 러너의 _add_rule 은 같은 규칙이라 그대로
+        # Added here so the decision answer's session already lists the new rule (phase 4 H4, tool-call approvals only); the
+        # runner's own _add_rule then finds it in place
+        _add_rule(session_id, *ap["rule_call"])
     ap["event"].set()
 
 
@@ -512,6 +628,7 @@ async def stop(session_id: str) -> bool:
     run.stopping = True
     run.queue.clear()
     run.steer.clear()
+    run.live = None     # 흘리던 글은 버린다(늦게 온 조각도 내보내지 않는다, A2) / the streamed text is dropped, late pieces too
     run.task.cancel()   # 이 뒤로 태스크는 이벤트를 더 쓰지 않는다 / the task writes no further events after this
     agentic_browser.cancel(session_id, STOPPED)   # 대기 중인 브라우저 요청을 바로 실패로 / pending browser requests fail now
     try:
@@ -543,6 +660,42 @@ async def join(session_id: str, timeout: float | None = None) -> bool:
         return True
     done, _ = await asyncio.wait({run.task}, timeout=timeout)
     return bool(done)
+
+
+def retry_target(session_id: str) -> dict | None:
+    """다시 시도할 턴의 user 이벤트(4차 C): 마지막 턴이 답 없이 끝났고 그 끝맺음(error 이벤트 · status 이벤트)에 retryable 이 있을 때만.
+    아니면 None. 화면의 [다시 시도] 버튼과 같은 근거(retryable)를 본다.
+    The user event of the turn to retry (phase 4 C): only when the last turn ended without an answer and its ending (an error
+    or status event) carries retryable; None otherwise. The same mark the screen's retry button reads."""
+    evs = agentic_store.list_events(session_id, 0, 1_000_000)
+    user = agentic_store.unanswered_turn(evs)
+    if user is None:
+        return None
+    for ev in evs:
+        if ev["seq"] > user["seq"] and ev["kind"] in ("error", "status") and (ev.get("payload") or {}).get("retryable") is True:
+            return user
+    return None
+
+
+def start_retry(session_id: str) -> dict:
+    """마지막 턴 다시 시도(4차 C): 그 턴의 요청으로 새 턴을 연다. 새 user 이벤트 = {text: 원래 글, retry_of: 원래 user seq}(+ 명령 ·
+    스킬 확장이었으면 command · skill · expanded 도 그대로), 모델에는 expanded(없으면 글). 실행 · 명령 처리 중이면 Busy, 다시 시도할
+    턴이 없으면 NothingToRetry, 동시 실행 상한이면 TooManySessions. 히스토리는 retry_of 가 가리키는 턴을 뺀다.
+    Retry the last turn (phase 4 C): a new turn with that turn's request. The new user event is {text: the original text,
+    retry_of: the original user seq} (plus command, skill and expanded for an expansion); the model gets expanded (else the
+    text). Busy while running or processing, NothingToRetry without such a turn, TooManySessions at a cap. The history leaves
+    out the turn retry_of points at."""
+    if busy(session_id):
+        raise Busy(session_id)
+    target = retry_target(session_id)
+    if target is None:
+        raise NothingToRetry(session_id)
+    p = target.get("payload") or {}
+    extra = {"retry_of": int(target["seq"])}
+    for k in ("command", "skill", "expanded"):
+        if p.get(k):
+            extra[k] = p[k]
+    return start_turn(session_id, str(p.get("text") or ""), "auto", extra=extra, prompt=p.get("expanded") or None)
 
 
 # ────────────────────────────────────────────────────────
@@ -667,42 +820,178 @@ def _is_builtin_user(p: dict) -> bool:
     return bool(p.get("command")) and not p.get("expanded")
 
 
-def _history(session_id: str, before_seq: int, compact_seq: int = 0) -> list[dict]:
-    """이전 턴들의 user 글과 assistant 마지막 글(각 2,000자, 최근 30턴). 히스토리 압축이 있으면 그 요약으로 시작하고 그 뒤
-    이벤트만 쓴다. 스티어링은 그 턴의 요청 뒤에 붙이고, 명령 · 스킬 확장은 모델이 받은 글(expanded)로, 내장 명령 · 서브에이전트
-    글은 뺀다.
-    Earlier turns' user text and last assistant text (2,000 chars each, last 30 turns). A history compaction starts the
-    list with its summary and only later events follow. Steers join their turn's request, command and skill expansions
-    use the text the model got (expanded), builtin commands and subagent texts are left out."""
-    out: list[dict] = []
-    start = 0
-    if compact_seq:
-        cev = agentic_store.list_events(session_id, compact_seq - 1, 1)
-        if cev and cev[0]["kind"] == "compact":
-            out.append({"role": "user", "content": "(이전 대화 요약)\n" + str(cev[0]["payload"].get("text") or "")})
-            out.append({"role": "assistant", "content": "알겠습니다. 이어서 진행하겠습니다."})
-            start = compact_seq
-    turns: list[list[str]] = []
-    for ev in agentic_store.list_events(session_id, start, limit=1_000_000, kinds=("user", "assistant")):
+def _turns(session_id: str, start: int, before_seq: int) -> list[dict]:
+    """start 뒤 · before_seq 앞의 턴들 → [{seq, request, steers, events, last}](오래된 것부터). request = 모델이 받은 글(명령 · 스킬
+    확장은 expanded), steers = 그 턴의 스티어링 글, events = 맨 위 루프의 assistant · tool_call · tool_result 이벤트(서브에이전트 안쪽 ·
+    명령 답 빼고), last = 마지막 맨 위 답 글. 전달되지 않은 글 · 내장 명령은 턴이 아니고, 다시 시도(user {retry_of})가 가리키는 턴은
+    뺀다(같은 요청이 두 번 들어가지 않게, 4차 C).
+    The turns after start and before before_seq → [{seq, request, steers, events, last}], oldest first. request = the text the
+    model got (expanded for command and skill expansions), steers = that turn's steering texts, events = the top-level
+    assistant, tool_call and tool_result events (no subagent internals or command replies), last = the last top-level answer.
+    Dropped messages and builtin commands are no turns, and a turn a retry (user {retry_of}) points at is left out, so the
+    same request is never there twice (phase 4 C)."""
+    turns: list[dict] = []
+    # 다시 시도가 가리키는 턴: before_seq 뒤의 것(지금 여는 다시 시도 자신)까지 본다 / turns replaced by a retry, including
+    # the retry being opened right now (at or after before_seq)
+    retried: set[int] = set()
+    for ev in agentic_store.list_events(session_id, start, limit=1_000_000, kinds=("user",)):
+        try:
+            retried.add(int((ev.get("payload") or {}).get("retry_of") or 0))
+        except (TypeError, ValueError):
+            continue
+    for ev in agentic_store.list_events(session_id, start, limit=1_000_000,
+                                        kinds=("user", "assistant", "tool_call", "tool_result")):
         if ev["seq"] >= before_seq:
             break
         p = ev.get("payload") or {}
-        text = str(p.get("text") or "")
-        if ev["kind"] == "user":
+        kind = ev["kind"]
+        if kind == "user":
             if p.get("dropped"):   # 전달되지 않은 글(M1) / never delivered
                 continue
             if p.get("steer"):
                 if turns:
-                    turns[-1][0] += "\n\n" + STEER_PREFIX + text
+                    turns[-1]["steers"].append(str(p.get("text") or ""))
                 continue
             if _is_builtin_user(p):
                 continue
-            turns.append([str(p.get("expanded") or text), ""])
-        elif turns and not p.get("task_id") and not p.get("command"):
-            turns[-1][1] = text
-    for u, a in turns[-HISTORY_TURNS:]:
-        out.append({"role": "user", "content": _cut(u, HISTORY_CHARS)})
-        out.append({"role": "assistant", "content": _cut(a, HISTORY_CHARS) if a else "(이 요청은 답 없이 끝났습니다)"})
+            turns.append({"seq": ev["seq"], "request": str(p.get("expanded") or p.get("text") or ""), "steers": [],
+                          "events": [], "last": ""})
+            continue
+        if not turns:
+            continue
+        if kind == "assistant":
+            if p.get("task_id") or p.get("command"):
+                continue
+            turns[-1]["last"] = str(p.get("text") or "")
+            turns[-1]["events"].append(ev)
+        elif kind == "tool_call":
+            if "task_id" not in p:   # 서브에이전트 안쪽 호출은 task_id 가 있다 / a subagent's calls carry task_id
+                turns[-1]["events"].append(ev)
+        else:
+            turns[-1]["events"].append(ev)   # 결과는 맨 위 호출의 call_id 로 고른다 / results are matched by top-level call_id
+    return [t for t in turns if t["seq"] not in retried]
+
+
+def _request_text(turn: dict) -> str:
+    """턴의 요청 + 스티어링('(사용자 추가 지시) …' 를 뒤에 붙인다) / the request with its steers appended"""
+    return "\n\n".join([turn["request"], *(STEER_PREFIX + s for s in turn["steers"])])
+
+
+def _history_response(p: dict | None) -> dict:
+    """저장된 tool_result → 히스토리의 함수 응답(ok · summary · detail(이벤트의 4,000자) · exit_code). 이벤트에서 잘린 detail 은 끝에
+    RESULT_CUT_NOTE, 결과 이벤트가 없으면(서버가 멈춤 등) '결과 없음' 응답(호출 수 = 응답 수, Gemini 규칙)
+    A stored tool_result → the history's function response (ok, summary, detail as stored, 4,000 chars, exit_code); a detail cut
+    in its event ends with RESULT_CUT_NOTE, a missing result gives a 'no result' response (one response per call, a Gemini rule)"""
+    if not p:
+        return {"ok": False, "summary": NO_RESULT, "detail": NO_RESULT}
+    detail = str(p.get("detail") or "")
+    tail = "\n…(생략)"   # _cut 이 남기는 꼬리 / the tail _cut leaves
+    if detail.endswith(tail) and len(detail) >= agentic_tools.EVENT_DETAIL_MAX - 2:
+        detail = detail[:-len(tail)] + "\n" + RESULT_CUT_NOTE
+    out = {"ok": bool(p.get("ok")), "summary": str(p.get("summary") or ""), "detail": detail}
+    if p.get("exit_code") is not None:
+        out["exit_code"] = p["exit_code"]
+    return out
+
+
+def _tool_rounds(turn: dict) -> tuple[list[dict], str]:
+    """턴의 이벤트 → (도구 라운드 메시지들, 최종 답 글). 라운드 = 같은 rid 의 tool_call 들(rid 가 없는 옛 이벤트는 호출 하나씩)과 그
+    앞의 같은 rid 글(옛 이벤트는 바로 앞 글). 라운드마다 {"role": "assistant", "content", "calls"} + {"role": "tool", "results"}
+    (호출 순서대로, 서명 없음). 라운드에 붙지 않은 마지막 글이 최종 답이다.
+    A turn's events → (tool-round messages, final answer). A round = the tool_call events sharing a rid (one call each for old
+    events without one) plus the text of the same rid before them (for old events, the text right before). Each round is
+    {"role": "assistant", "content", "calls"} + {"role": "tool", "results"} in call order, without signatures. The last text no
+    round took is the final answer."""
+    rounds: list[dict] = []
+    index: dict = {}
+    results: dict = {}
+    pending: tuple[str, str | None] | None = None   # 아직 붙지 않은 글 (글, rid) / text not yet attached (text, rid)
+    for ev in turn["events"]:
+        p = ev.get("payload") or {}
+        if ev["kind"] == "assistant":
+            pending = (str(p.get("text") or ""), p.get("rid"))
+        elif ev["kind"] == "tool_call":
+            rid = p.get("rid")
+            key = rid or ("call", p.get("call_id"))
+            rnd = index.get(key)
+            if rnd is None:
+                text = ""
+                if pending is not None and (pending[1] is None or pending[1] == rid):
+                    text, pending = pending[0], None
+                rnd = index[key] = {"text": text, "calls": []}
+                rounds.append(rnd)
+            rnd["calls"].append(p)
+        elif ev["kind"] == "tool_result" and p.get("call_id"):
+            results[p["call_id"]] = p
+    msgs: list[dict] = []
+    for rnd in rounds:
+        msgs.append({"role": "assistant", "content": rnd["text"],
+                     "calls": [{"name": str(c.get("tool")), "args": dict(c.get("args") or {})} for c in rnd["calls"]]})
+        msgs.append({"role": "tool", "results": [{"name": str(c.get("tool")), "response": _history_response(results.get(c.get("call_id")))}
+                                                 for c in rnd["calls"]]})
+    return msgs, (pending[0] if pending is not None else "")
+
+
+def _rich_turns(turns: list[dict]) -> dict[int, tuple[list[dict], str]]:
+    """도구 라운드를 그대로 실을 턴(4차 D): 최근 HISTORY_TOOL_TURNS 턴 중 도구를 쓴 턴을 최근 것부터 HISTORY_TOOL_CHARS 안에서 채운다.
+    한 턴이 넘치면 그 턴부터 오래된 쪽은 글 한 쌍. → {턴 인덱스: (라운드 메시지, 최종 답)}
+    The turns that carry their tool rounds (phase 4 D): among the last HISTORY_TOOL_TURNS turns, those that used tools, newest
+    first, within HISTORY_TOOL_CHARS; from the first turn that overflows, older ones are text pairs → {index: (rounds, final)}"""
+    rich: dict[int, tuple[list[dict], str]] = {}
+    budget = HISTORY_TOOL_CHARS
+    for i in range(len(turns) - 1, max(-1, len(turns) - 1 - HISTORY_TOOL_TURNS), -1):
+        msgs, final = _tool_rounds(turns[i])
+        if not msgs:
+            continue   # 도구를 쓰지 않은 턴은 글 한 쌍(예산을 쓰지 않는다) / no tools: a text pair, no budget spent
+        size = sum(_msg_chars(m) for m in msgs)
+        if size > budget:
+            break
+        budget -= size
+        rich[i] = (msgs, final)
+    return rich
+
+
+def _has_rounds(history: list[dict]) -> bool:
+    """히스토리에 지난 턴의 도구 라운드(함수 호출 · 응답)가 실렸나 / does the history carry past-turn tool rounds"""
+    return any(m.get("calls") or m.get("role") == "tool" for m in history or [])
+
+
+def _compact_start(session_id: str, compact_seq: int) -> tuple[str | None, int]:
+    """히스토리 압축이 있으면 (요약 글, 그 뒤부터 읽을 seq), 없으면 (None, 0) / the compaction summary and where to read from"""
+    if compact_seq:
+        cev = agentic_store.list_events(session_id, compact_seq - 1, 1)
+        if cev and cev[0]["kind"] == "compact":
+            return str(cev[0]["payload"].get("text") or ""), compact_seq
+    return None, 0
+
+
+def _history(session_id: str, before_seq: int, compact_seq: int = 0, rounds: bool = True) -> list[dict]:
+    """이전 턴들(최근 30턴): 요청(스티어링을 뒤에 붙인다) + 최종 답(각 6,000자). 최근 HISTORY_TOOL_TURNS 턴은 그 사이에 도구 라운드를
+    그대로 싣는다(4차 D: 호출 · 결과 이벤트로 함수 호출 · 응답 파트를 다시 만든다, 서명 없음, 합계 HISTORY_TOOL_CHARS, 넘치는 턴은 글
+    한 쌍). 히스토리 압축이 있으면 그 요약으로 시작하고 그 뒤 이벤트만 쓴다. 명령 · 스킬 확장은 모델이 받은 글(expanded)로, 내장 명령 ·
+    서브에이전트 안쪽은 빼고, 다시 시도로 대신한 턴도 뺀다.
+    Earlier turns (the last 30): the request (steers appended) and the final answer, 6,000 chars each. The last
+    HISTORY_TOOL_TURNS turns carry their tool rounds in between (phase 4 D: function-call and response parts rebuilt from the
+    call and result events, without signatures, HISTORY_TOOL_CHARS in all; an overflowing turn becomes a text pair). A history
+    compaction starts the list with its summary and only later events follow. Expansions use the text the model got
+    (expanded); builtin commands, subagent internals and turns replaced by a retry are left out."""
+    out: list[dict] = []
+    summary, start = _compact_start(session_id, compact_seq)
+    if summary is not None:
+        out.append({"role": "user", "content": "(이전 대화 요약)\n" + summary})
+        out.append({"role": "assistant", "content": "알겠습니다. 이어서 진행하겠습니다."})
+    turns = _turns(session_id, start, before_seq)[-HISTORY_TURNS:]
+    # rounds=False: 모든 턴을 글 한 쌍으로(지난 턴 호출을 모델이 400 으로 거절할 때 접는 모양, 4차 D 방어)
+    # rounds=False: every turn as a text pair (the folded shape used when a model refuses past-turn calls with a 400, phase 4 D)
+    rich = _rich_turns(turns) if rounds else {}
+    for i, t in enumerate(turns):
+        out.append({"role": "user", "content": _cut(_request_text(t), HISTORY_CHARS)})
+        if i in rich:
+            msgs, final = rich[i]
+            out.extend(msgs)
+        else:
+            final = t["last"]
+        out.append({"role": "assistant", "content": _cut(final, HISTORY_CHARS) if final else NO_ANSWER})
     return out
 
 
@@ -738,6 +1027,28 @@ def _tag(payload: dict, task_id: str | None) -> dict:
             payload["bg_task_id"] = payload["task_id"]
         payload["task_id"] = task_id
     return payload
+
+
+def _with_rid(payload: dict, lp: "_Loop") -> dict:
+    """맨 위 루프의 라운드 id(rid)를 싣는다(4차): assistant 이벤트(화면이 임시 글을 이 이벤트로 바꾼다)와 tool_call 이벤트(다음 턴의
+    히스토리가 라운드를 묶는다). 서브에이전트 · rid 없는 라운드는 그대로.
+    Add the top-level round id (rid, phase 4): assistant events (the screen swaps its temporary text for them) and tool_call
+    events (the next turn's history groups rounds by it); subagents and rounds without a rid stay as they are."""
+    if lp is not None and lp.task_id is None and lp.rid:
+        payload["rid"] = lp.rid
+    return payload
+
+
+async def _preview(session: dict, name: str, args: dict, settings: dict) -> dict | None:
+    """승인 카드 미리보기(4차 F)를 워커 스레드에서(내 컴퓨터 폴더는 브라우저 읽기). 실패하면 None(승인은 그대로)
+    The approval card preview (phase 4 F) in a worker thread (a browser read for browser folders); None on any failure"""
+    try:
+        return await asyncio.to_thread(agentic_tools.preview, session, name, args, settings)
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001
+        logger.warning("Agentic 승인 미리보기 실패 session=%s", session.get("id"), exc_info=True)
+        return None
 
 
 def _fmt_dur(ms: int) -> str:
@@ -815,26 +1126,29 @@ def _render(m: dict) -> str:
 
 
 def _history_texts(session_id: str, session: dict) -> list[str]:
-    """히스토리 압축 입력: 이전 요약 + compact_seq 뒤의 요청 · 답 글 / the history-compaction input"""
+    """히스토리 압축 입력: 이전 요약 + compact_seq 뒤의 턴마다 요청 · 스티어링 · 답 글. 4차(D): 히스토리에 도구 라운드를 싣는 턴은
+    그 라운드도 넣는다(_render: [에이전트] 글 · [호출] · [도구 결과]), 다시 시도로 대신한 턴은 뺀다.
+    The history-compaction input: the previous summary, then per turn after compact_seq the request, steers and answers.
+    Phase 4 (D): turns whose tool rounds ride in the history put those rounds in too (_render), and turns replaced by a retry
+    are left out."""
     texts: list[str] = []
-    cs = int(session.get("compact_seq") or 0)
-    if cs:
-        cev = agentic_store.list_events(session_id, cs - 1, 1)
-        if cev and cev[0]["kind"] == "compact":
-            texts.append("[이전 요약]\n" + str(cev[0]["payload"].get("text") or ""))
-    found = False
-    for ev in agentic_store.list_events(session_id, cs, 1_000_000, kinds=("user", "assistant")):
-        p = ev.get("payload") or {}
-        if ev["kind"] == "user":
-            if _is_builtin_user(p) or p.get("dropped"):
-                continue
-            text = str(p.get("expanded") or p.get("text") or "")
-            texts.append(("[사용자 추가 지시] " if p.get("steer") else "[사용자] ") + text)
-            found = True
-        elif not p.get("command") and not p.get("task_id"):
-            texts.append("[에이전트] " + str(p.get("text") or ""))
-            found = True
-    return texts if found else []
+    summary, start = _compact_start(session_id, int(session.get("compact_seq") or 0))
+    if summary is not None:
+        texts.append("[이전 요약]\n" + summary)
+    turns = _turns(session_id, start, 1 << 62)
+    rich = _rich_turns(turns)
+    for i, t in enumerate(turns):
+        texts.append("[사용자] " + t["request"])
+        texts.extend("[사용자 추가 지시] " + s for s in t["steers"])
+        if i in rich:
+            msgs, final = rich[i]
+            texts.extend(_render(m) for m in msgs)
+            if final:
+                texts.append("[에이전트] " + final)
+        else:
+            texts.extend("[에이전트] " + str((ev.get("payload") or {}).get("text") or "")
+                         for ev in t["events"] if ev["kind"] == "assistant")
+    return texts if turns else []
 
 
 async def _compact_history(session_id: str) -> dict | None:
@@ -910,7 +1224,8 @@ def _needs_compact(session: dict, settings: dict) -> bool:
     if not history:
         return False
     system = system_prompt(session, settings, agentic_tools.specs_for(session, settings))
-    size = len(system) + sum(len(str(m.get("content") or "")) for m in history)
+    # 4차(D): 히스토리의 도구 라운드(호출 인자 · 응답)도 센다 / phase 4 (D): the history's tool rounds count too
+    size = len(system) + sum(_msg_chars(m) for m in history)
     return size > CONTEXT_TOKENS * CHARS_PER_TOKEN * int(settings["budgets"].get("compact_pct") or 80) / 100
 
 
@@ -958,9 +1273,11 @@ async def _finish_open(run: Runner, item: dict, begun: dict) -> int:
             logger.warning("Agentic 히스토리 압축 실패 session=%s", sid, exc_info=True)
     seq = begun.get("user_seq")
     if not begun.get("git"):
-        return seq if seq is not None else _begin_turn(sid, item)
+        run.turn_user = seq if seq is not None else _begin_turn(sid, item)   # 다시 시도의 근거(4차 C) / for retries
+        return run.turn_user
     if seq is None:
         seq = emit_many(sid, [("user", _user_payload(item))], status="running")[0]["seq"]
+    run.turn_user = seq   # 체크포인트를 기다리는 동안 중단돼도 이 턴의 요청이 있다 / the request exists even if stopped meanwhile
     await make_checkpoint(sid, CHECKPOINT_TURN_LABEL + item["text"][:40], seq=seq, quiet=True)
     _status(sid, "running", "요청을 살펴보는 중", 0)
     return seq
@@ -1094,7 +1411,11 @@ def _close_out(run: Runner) -> None:
         items.append(("tool_result", _tag(_result(inf["call_id"], inf["tool"], False, STOPPED, STOPPED, {}),
                                           inf.get("task_id"))))
     run.inflight.clear()
-    items.append(("status", _status_payload("stopped", "사용자가 중단했습니다")))
+    status = _status_payload("stopped", "사용자가 중단했습니다")
+    if _retryable(run):   # 답 없이 중단된 턴 = [다시 시도](4차 C) / a turn stopped without an answer can be retried
+        status["retryable"] = True
+    items.append(("status", status))
+    run.live = None
     try:
         emit_many(run.session_id, items, status="stopped")
     finally:
@@ -1119,10 +1440,27 @@ def _drop_pending(run: Runner) -> None:
         emit_many(run.session_id, items)
 
 
+def _retryable(run: Runner) -> bool:
+    """이번 턴이 다시 시도할 수 있게 끝나는가: 요청(user 이벤트)은 썼고 최종 답은 아직이다(4차 C)
+    Can this turn's ending be retried: its request (user event) exists and no final answer was written (phase 4 C)"""
+    return run.turn_user is not None and not run.answered
+
+
+def _error_payload(message: str, run: Runner) -> dict:
+    """error 이벤트 payload(다시 시도할 수 있으면 retryable: true) / an error event payload, retryable when it can be retried"""
+    payload = {"message": message}
+    if _retryable(run):
+        payload["retryable"] = True
+    return payload
+
+
 async def _drive(run: Runner, item: dict, begun: dict) -> None:
     sid = run.session_id
     try:
         while True:
+            run.turn_user = begun.get("user_seq")   # 턴마다 새로(4차 C) / fresh for each turn (phase 4 C)
+            run.answered = False
+            run.live = None
             user_seq = await _finish_open(run, item, begun)
             outcome = await _turn(run, item, user_seq)
             if outcome != "done":
@@ -1142,7 +1480,9 @@ async def _drive(run: Runner, item: dict, begun: dict) -> None:
     except Exception as e:  # noqa: BLE001 (예기치 못한 오류도 이벤트로 / unexpected failures surface as events)
         logger.exception("Agentic 루프 오류 session=%s", sid)
         try:
-            emit_many(sid, [("error", {"message": _error_text(e)}), ("status", _status_payload("error"))], status="error")
+            _end_live(run, (run.live or {}).get("rid"))
+            emit_many(sid, [("error", _error_payload(_error_text(e), run)), ("status", _status_payload("error"))],
+                      status="error")
             _drop_pending(run)
         except Exception:  # noqa: BLE001
             pass
@@ -1162,9 +1502,13 @@ def _pending(run: Runner) -> bool:
 
 
 async def _ask(run: Runner, call_id: str, tool: str, args: dict, lbl: str, reason: str, step: int,
-               task_id: str | None = None) -> str:
+               task_id: str | None = None, preview: dict | None = None, rule_call: bool = False) -> str:
     """approval pending + status waiting → 결정을 기다린다 → 결정 값. 다른 승인이 아직 대기 중이면 running 으로 돌리지 않는다.
-    Ask and wait for the decision; status goes back to running only when no other approval is still pending."""
+    preview(4차 F): write_file · edit_file 의 diff 미리보기(있을 때만 payload 에 싣는다). rule_call(4차 H4): 도구 호출의 승인이라
+    '항상 허용'이면 decide() 가 규칙을 바로 더한다.
+    Ask and wait for the decision; status goes back to running only when no other approval is still pending. preview (phase
+    4 F): the diff preview of write_file or edit_file, carried in the payload when present. rule_call (phase 4 H4): a tool
+    call's approval, so decide() adds the rule at once on 'always'."""
     sid = run.session_id
     aid = "a" + uuid.uuid4().hex[:8]
     payload = {"approval_id": aid, "call_id": call_id, "tool": tool, "args": _event_args(args), "label": lbl,
@@ -1173,9 +1517,12 @@ async def _ask(run: Runner, call_id: str, tool: str, args: dict, lbl: str, reaso
         payload["rule"] = agentic_tools.rule_for(tool, args)
     if task_id:
         payload["task_id"] = task_id
+    if preview:
+        payload["preview"] = preview
     emit_many(sid, [("approval", payload), ("status", _status_payload("waiting", lbl, step))], status="waiting")
     event = asyncio.Event()
-    run.approvals[aid] = {"id": aid, "payload": payload, "event": event, "decision": None}
+    run.approvals[aid] = {"id": aid, "payload": payload, "event": event, "decision": None,
+                          "rule_call": (tool, dict(args or {})) if rule_call else None}
     if run.waiting == 0:
         run.wait_from = _clock()
     run.waiting += 1
@@ -1202,7 +1549,8 @@ def _add_rule(session_id: str, tool: str, args: dict) -> None:
         return
     if tool == "mcp_tool" and not str(rule.get("connector") or "").strip():
         return
-    rules = [r for r in (s.get("rules") or []) if isinstance(r, dict)]
+    # 세션의 rules 에는 보기용 id · label 이 붙어 있다(4차 H4): 저장 모양으로 견준다 / compare in the stored shape
+    rules = [agentic_store.rule_canon(r) for r in (s.get("rules") or []) if isinstance(r, dict)]
     if rule not in rules:
         agentic_store.update_session(session_id, rules=[*rules, rule])
 
@@ -1314,10 +1662,13 @@ async def _run_hooks(run: Runner, lp: _Loop, event: str, payload: dict, tool: st
         logger.warning("Agentic 훅 실행 실패 event=%s", event, exc_info=True)
         res = {"results": [], "block": False, "reason": "", "add_context": "", "error": str(e)}
     items = []
+    hide = not agentic_tools.is_super(session.get("owner"))   # 4차 H3: 전역 훅 명령은 슈퍼만 / global hook commands, super only
     for r in (res or {}).get("results") or []:
         p = {k: r.get(k) for k in HOOK_KEYS}
         p["output"] = _cut(p.get("output") or "", HOOK_EVENT_OUTPUT_MAX)
         p["timed_out"] = bool(p.get("timed_out"))
+        if hide and p.get("source") != "folder":   # 폴더 훅은 그 폴더의 파일이라 그대로 / folder hooks are the folder's own file
+            p.pop("command", None)
         if call_id:
             p["call_id"] = call_id
         items.append(("hook", _tag(p, lp.task_id)))
@@ -1362,12 +1713,21 @@ async def _browser_rules(run: Runner, session: dict, settings: dict) -> tuple:
 
 
 def _is_first_turn(session_id: str, user_seq: int) -> bool:
-    """이 턴 앞에 턴을 연 user 이벤트가 없는가(스티어링 · 내장 명령은 빼고) / no earlier turn-opening user event"""
-    for ev in agentic_store.list_events(session_id, 0, 1_000_000, kinds=("user",)):
+    """이 턴 앞에 턴을 연 user 이벤트가 없는가(스티어링 · 내장 명령은 빼고, 다시 시도로 대신한 턴도 빼서 첫 턴의 다시 시도도 첫 턴이다)
+    No earlier turn-opening user event (steers and builtins aside; a turn replaced by a retry does not count either, so a retry
+    of the first turn is the first turn again)"""
+    users = agentic_store.list_events(session_id, 0, 1_000_000, kinds=("user",))
+    retried = set()
+    for ev in users:
+        try:
+            retried.add(int((ev.get("payload") or {}).get("retry_of") or 0))
+        except (TypeError, ValueError):
+            continue
+    for ev in users:
         if ev["seq"] >= user_seq:
             break
         p = ev.get("payload") or {}
-        if p.get("steer") or p.get("dropped") or _is_builtin_user(p):
+        if p.get("steer") or p.get("dropped") or _is_builtin_user(p) or ev["seq"] in retried:
             continue
         return False
     return True
@@ -1384,8 +1744,8 @@ async def _call(run: Runner, lp: _Loop, session: dict, settings: dict, name: str
     tid = lp.task_id
     call_id = "c" + uuid.uuid4().hex[:8]
     lbl = agentic_tools.label(name, args)
-    emit(sid, "tool_call", _tag({"call_id": call_id, "tool": name, "args": _event_args(args), "label": lbl,
-                                 "group": agentic_tools.GROUPS.get(name, "run")}, tid))
+    emit(sid, "tool_call", _tag(_with_rid({"call_id": call_id, "tool": name, "args": _event_args(args), "label": lbl,
+                                           "group": agentic_tools.GROUPS.get(name, "run")}, lp), tid))
     run.inflight[call_id] = {"call_id": call_id, "tool": name, "task_id": tid}
     ex = None
 
@@ -1403,8 +1763,13 @@ async def _call(run: Runner, lp: _Loop, session: dict, settings: dict, name: str
             return refuse("플랜 모드", agentic_tools.PLAN_REFUSAL)
         approved = False
         if reason:
+            # 쓰기 · 편집 승인에는 diff 미리보기(4차 F, 실패하면 없이) / write and edit approvals carry a diff preview when it computes
+            preview = await _preview(session, name, args, settings) if name in agentic_tools.PREVIEW_TOOLS else None
+            if preview and reason == "outside":
+                # 허용 폴더 밖 파일의 내용은 이벤트(DB)에 남기지 않는다: 줄 수만(4차 F 보강) / no outside content in the DB, counts only
+                preview = {**preview, "diff": "", "truncated": False}
             decision = await _ask(run, call_id, name, args, ("[서브에이전트] " + lbl) if tid else lbl, reason, lp.steps,
-                                  task_id=tid)
+                                  task_id=tid, preview=preview, rule_call=True)
             if decision == "deny":
                 return refuse(DENIED, DENIED)
             if decision == "always":
@@ -1504,7 +1869,7 @@ async def _call_task(run: Runner, lp: _Loop, settings: dict, call: dict, sem: as
         session = _get(sid)
         call_id = "c" + uuid.uuid4().hex[:8]
         lbl = agentic_tools.label("task", args)
-        base = {"call_id": call_id, "tool": "task", "args": _event_args(args), "label": lbl, "group": "agent"}
+        base = _with_rid({"call_id": call_id, "tool": "task", "args": _event_args(args), "label": lbl, "group": "agent"}, lp)
         if preset not in agentic_tools.PRESETS or not prompt:
             why = ("preset 은 explorer · worker · reviewer 중 하나입니다" if preset not in agentic_tools.PRESETS
                    else "prompt(서브에이전트에게 줄 지시)가 비어 있습니다")
@@ -1652,6 +2017,232 @@ def _worked(run: Runner) -> float:
     return run.spent_sec + max(0.0, _clock() - run.window_start - run.wait_sec)
 
 
+# ── LLM 한 라운드(4차: 스트리밍 · 첫 응답 제한 · 생각 깊이) / one LLM round (phase 4: streaming, first-response limit, effort) ──
+
+def _streaming() -> bool:
+    """맨 위 루프를 흘려 받는가(settings.AGENTIC_STREAM, 부를 때 읽는다) / does the top-level loop stream (read at call time)"""
+    return bool(getattr(app_settings, "AGENTIC_STREAM", True))
+
+
+def _effort_of(session: dict) -> str:
+    """세션의 생각 깊이(모르는 값은 auto) / the session's effort (auto for unknown values)"""
+    eff = str(session.get("effort") or "auto")
+    return eff if eff in agentic_store.EFFORTS else "auto"
+
+
+def _first_limit(effort: str) -> float:
+    """스트림 경로의 첫 응답 제한(초, 계약 B) = AGENTIC_FIRST_RESPONSE_SEC × 생각 깊이 계수(auto · low 1, medium 2, high 3). 0 = 끔
+    The stream path's first-response limit (contract B) = AGENTIC_FIRST_RESPONSE_SEC times the effort factor; 0 turns it off"""
+    try:
+        base = max(0.0, float(getattr(app_settings, "AGENTIC_FIRST_RESPONSE_SEC", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        base = 0.0
+    return base * EFFORT_FACTOR.get(effort, 1)
+
+
+def _parse_round(res) -> tuple[list[dict], str]:
+    res = res if isinstance(res, dict) else {}
+    calls = [c for c in (res.get("calls") or []) if isinstance(c, dict) and c.get("name")]
+    return calls, str(res.get("text") or "").strip()
+
+
+def _generate_calls(msgs: list, system: str, tools: list, models: list, thinking: str | None):
+    """비스트림 한 라운드(종전 llm.generate_calls). 생각 설정이 없으면 종전과 똑같이 부른다 / one non-stream round, the old call
+    exactly when there is no thinking level"""
+    kw = {"thinking": thinking} if thinking else {}
+    return llm.generate_calls(msgs, system=system, tools=tools, tier="main", models=models, **kw)
+
+
+async def _model_round(run: Runner, lp: _Loop, msgs: list, system: str, tools: list, models: list,
+                       effort: str) -> tuple[list[dict], str]:
+    """LLM 한 번 → (호출들, 글). 맨 위 루프이고 AGENTIC_STREAM 이면 흘려 받는다(_stream_round), 아니면 종전 generate_calls(서브에이전트 ·
+    AGENTIC_STREAM=0, 첫 응답 제한 없음). 생각 깊이(effort ≠ auto)가 400 으로 거절되면 생각 설정 없이 한 번 더 부른다(E).
+    One LLM call → (calls, text). The top-level loop streams when AGENTIC_STREAM is on (_stream_round); otherwise the old
+    generate_calls (subagents, AGENTIC_STREAM=0, no first-response limit). A thinking level (effort ≠ auto) refused with 400 is
+    retried once without a thinking config (E)."""
+    thinking = None if effort == "auto" else effort
+    if lp.task_id is None and _streaming():
+        return await _stream_round(run, lp, msgs, system, tools, models, thinking, _first_limit(effort))
+    try:
+        res = await asyncio.to_thread(_generate_calls, msgs, system, tools, models, thinking)
+    except Exception as e:
+        if not (thinking and llm.thinking_rejected(e)):
+            raise
+        logger.warning("Agentic 생각 깊이 %s 가 거절됨(%s), 생각 설정 없이 다시 session=%s", thinking, getattr(e, "code", ""),
+                       run.session_id)
+        res = await asyncio.to_thread(_generate_calls, msgs, system, tools, models, None)
+    return _parse_round(res)
+
+
+async def _stream_round(run: Runner, lp: _Loop, msgs: list, system: str, tools: list, models: list, thinking: str | None,
+                        first: float) -> tuple[list[dict], str]:
+    """맨 위 루프의 한 라운드를 흘려 받는다(계약 A2) → (호출들, 글). 스트림 도중 503 · 504 · 전송 오류는 그 라운드를 처음부터 다시(최대
+    STREAM_RESTARTS 회, 그때마다 delta {rid, reset}), 그래도 실패면 ModelBusyError / ModelUnreachableError. 열 때의 오류(전 키 · 모델
+    실패 등)는 그대로 올린다. 생각 깊이 400 은 생각 설정 없이 한 번 더. 중단(취소)되면 스레드를 멈추게 하고 늦은 조각은 버린다.
+    Stream one top-level round (contract A2) → (calls, text). A 503, 504 or transport error mid-stream restarts the round from
+    scratch (STREAM_RESTARTS at most, each with delta {rid, reset}); past that, ModelBusyError or ModelUnreachableError. Errors
+    while opening (every key and model failed and so on) go up as they are. A thinking level refused with 400 retries once
+    without it. A stop (cancellation) tells the thread to quit and late pieces are dropped."""
+    rid = lp.rid or ("r" + uuid.uuid4().hex[:7])
+    restarts = 0
+    think = thinking
+    while True:
+        if not run.stopping:
+            # 흘리는 라운드가 도는 동안은 글이 아직 없어도 live 를 둔다: 다시 붙은 화면이 빈 snapshot 으로 그 rid 를 비운다(4차 A3 보강)
+            # While a stream round runs, live exists even before any text, so a reattaching screen gets an empty snapshot for the rid
+            run.live = {"rid": rid, "text": ""}
+        att = _StreamAttempt(run, rid)
+        try:
+            return await att.start(msgs, system, tools, models, think, first)
+        except asyncio.CancelledError:
+            att.cancel()
+            raise
+        except Exception as e:
+            att.cancel()
+            if think and llm.thinking_rejected(e):
+                logger.warning("Agentic 생각 깊이 %s 가 거절됨, 생각 설정 없이 다시 session=%s", think, run.session_id)
+                think = None
+                _end_live(run, rid)
+                continue
+            if llm.stream_retryable(e):
+                if restarts < STREAM_RESTARTS:
+                    restarts += 1
+                    logger.warning("Agentic 스트림 중단(%s), 라운드를 처음부터 다시 %d/%d session=%s", type(e).__name__, restarts,
+                                   STREAM_RESTARTS, run.session_id)
+                    if not run.stopping:   # 중단 뒤에는 delta 를 보내지 않는다 / no deltas once a stop began
+                        run.live = {"rid": rid, "text": ""}   # 다시 받는 중: 빈 snapshot 이 나간다 / restarting, an empty snapshot
+                        _push_delta(run.session_id, {"rid": rid, "reset": True})   # 계약: 다시 받을 때마다 / each restart
+                    continue
+                _end_live(run, rid)
+                raise llm.stream_failure(e, f"다시 받기 {restarts}회 실패") from e
+            _end_live(run, rid)
+            raise
+
+
+class _StreamAttempt:
+    """맨 위 루프의 LLM 호출 한 번(라운드 한 시도)을 데몬 스레드에서 흘려 받는다(4차 A2).
+    - 스레드: llm.stream(…, tools, calls, first_limit_sec) 을 돌며 글 조각을 LOOP 로 넘긴다(call_soon_threadsafe, asyncio 큐는 스레드
+      안전하지 않다). 루프가 닫혔으면(서버 종료) 멈춘다. 끝나면 (호출들, 글)로, 실패면 그 예외로 future 를 푼다.
+    - 루프 스레드: 조각을 모아 DELTA_SEC 또는 DELTA_CHARS 마다 transient delta {rid, text} 로 보내고 run.live 에 쌓는다(보낸 것만).
+      첫 글자 앞 공백은 보내지 않는다. 끝나면 남은 조각을 먼저 보내고 future 를 푼다(이어 붙인 delta = 이벤트 글).
+    - cancel(): 중단 · 실패 · 세션 삭제 뒤에는 늦게 온 조각을 내보내지 않고, 스레드는 다음 조각에서 반복자를 닫고 끝난다(데몬이라 서버
+      종료를 붙잡지 않는다).
+    One top-level LLM call (one attempt of a round) streamed on a daemon thread (phase 4 A2).
+    - Thread: runs llm.stream(…, tools, calls, first_limit_sec) and hands pieces to the loop (call_soon_threadsafe; asyncio
+      queues are not thread safe), quitting when the loop is closed (shutdown); resolves the future with (calls, text) or the
+      exception.
+    - Loop thread: batches pieces every DELTA_SEC or DELTA_CHARS into transient delta {rid, text} events and appends them to
+      run.live (sent text only); leading whitespace is never sent; at the end the rest goes out before the future resolves, so
+      the joined deltas equal the event text.
+    - cancel(): after a stop, a failure or a session deletion late pieces are dropped, and the thread closes the iterator at
+      its next piece and ends (a daemon, so it never holds a shutdown)."""
+
+    def __init__(self, run: Runner, rid: str):
+        self.run = run
+        self.rid = rid
+        self.loop = asyncio.get_running_loop()
+        self.fut: asyncio.Future = self.loop.create_future()
+        self.halt = threading.Event()   # 스레드도 본다 / read by the thread too
+        self.pending = ""
+        self.timer: asyncio.TimerHandle | None = None
+        self.started = False
+
+    async def start(self, msgs: list, system: str, tools: list, models: list, thinking: str | None,
+                    first: float) -> tuple[list[dict], str]:
+        ctx = contextvars.copy_context()
+        threading.Thread(target=ctx.run, args=(self._work, msgs, system, tools, models, thinking, first),
+                         name=f"ai365-agentic-stream-{self.run.session_id}", daemon=True).start()
+        calls, text = await self.fut
+        return [c for c in calls if isinstance(c, dict) and c.get("name")], str(text or "").strip()
+
+    # ── 스레드 / the thread ──
+    def _work(self, msgs, system, tools, models, thinking, first) -> None:
+        calls: list = []
+        parts: list[str] = []
+        it = None
+        try:
+            it = llm.stream(msgs, system=system, tier="main", models=models, thinking=thinking, tools=tools, calls=calls,
+                            first_limit_sec=first)
+            for piece in it:
+                if self.halt.is_set():
+                    return
+                if piece:
+                    parts.append(piece)
+                    self._post(self._feed, piece)
+        except BaseException as e:  # noqa: BLE001 (루프에서 다시 올린다, 기다리는 쪽이 늘 풀리게 / re-raised on the loop; the waiter always wakes)
+            if not self.halt.is_set():
+                self._post(self._fail, e if isinstance(e, Exception) else RuntimeError(f"스트림이 멈췄습니다: {type(e).__name__}"))
+            return
+        finally:
+            close = getattr(it, "close", None)
+            if callable(close):
+                try:
+                    close()   # HTTP 스트림을 돌려준다(중단 · 끝) / frees the HTTP stream (stop or end)
+                except Exception:  # noqa: BLE001
+                    logger.debug("Agentic 스트림 닫기 실패", exc_info=True)
+        if not self.halt.is_set():
+            self._post(self._done, list(calls), "".join(parts))
+
+    def _post(self, fn, *args) -> None:
+        try:
+            self.loop.call_soon_threadsafe(fn, *args)
+        except RuntimeError:   # 루프가 닫혔다(서버 종료) / the loop is closed (shutdown)
+            self.halt.set()
+
+    # ── 루프 스레드 / the loop thread ──
+    def _ok(self) -> bool:
+        run = self.run
+        return not self.halt.is_set() and not run.stopping and REGISTRY.get(run.session_id) is run
+
+    def _feed(self, piece: str) -> None:
+        if not self._ok():
+            return
+        if not self.started:
+            piece = piece.lstrip()
+            if not piece:
+                return
+            self.started = True
+        self.pending += piece
+        if len(self.pending) >= DELTA_CHARS:
+            self._flush()
+        elif self.timer is None:
+            self.timer = self.loop.call_later(DELTA_SEC, self._flush)
+
+    def _flush(self) -> None:
+        if self.timer is not None:
+            self.timer.cancel()
+            self.timer = None
+        text, self.pending = self.pending, ""
+        if not text or not self._ok():
+            return
+        live = self.run.live
+        if live is None or live.get("rid") != self.rid:
+            live = self.run.live = {"rid": self.rid, "text": ""}
+        live["text"] += text
+        _push_delta(self.run.session_id, {"rid": self.rid, "text": text})
+
+    def _done(self, calls: list, text: str) -> None:
+        self._flush()
+        if not self.fut.done():
+            self.fut.set_result((calls, text))
+
+    def _fail(self, e: BaseException) -> None:
+        self._drop_timer()
+        if not self.fut.done():
+            self.fut.set_exception(e)
+
+    def _drop_timer(self) -> None:
+        if self.timer is not None:
+            self.timer.cancel()
+            self.timer = None
+        self.pending = ""
+
+    def cancel(self) -> None:
+        """늦은 조각을 내보내지 않게 하고 스레드를 멈춘다(루프 스레드에서) / drop late pieces and stop the thread (loop thread)"""
+        self.halt.set()
+        self._drop_timer()
+
+
 async def _rounds(run: Runner, lp: _Loop) -> str:
     """LLM ↔ 도구 라운드를 글만 오는 답(최종 글)이 나올 때까지 돈다 → 최종 글. 서브에이전트는 라운드 상한에서 한 번 더 불러
     도구 없이 정리하게 한다. 맨 위 루프만 스티어링을 받는다.
@@ -1676,12 +2267,33 @@ async def _rounds(run: Runner, lp: _Loop) -> str:
         msgs = lp.history + lp.convo
         lp.last_sent = len(system) + sum(_msg_chars(m) for m in msgs)
         run.turn_sent += lp.last_sent
-        res = await asyncio.to_thread(llm.generate_calls, msgs, system=system, tools=tools, tier="main", models=models)
+        top = lp.task_id is None
+        lp.rid = ("r" + uuid.uuid4().hex[:7]) if top else None   # 라운드 id(4차) / the round id (phase 4)
+        effort = _effort_of(session) if top else "auto"           # 서브에이전트는 생각 설정 없음(E) / subagents: no thinking config
+        try:
+            calls, said = await _model_round(run, lp, msgs, system, tools, models, effort)
+        except Exception as e:
+            # 4차 D 방어: 지난 턴 도구 라운드가 실린 히스토리에서 넘길 수 없는 400 이면 그 턴의 히스토리를 글 한 쌍으로 접어 한 번 더
+            # (턴마다 한 번, 접은 히스토리는 그 턴 끝까지). 순서: 생각 깊이 400 재시도는 _model_round 안(서명 오류면 건너뜀) → 그래도
+            # 400 이면 접기 → 접은 뒤 _model_round 가 다시 생각 깊이 재시도. 한 라운드 최대 4번, 무한 반복 없음.
+            # Phase 4 D defence: a non-retryable 400 with past-turn tool rounds in the history folds that history into text pairs
+            # and calls once more (once per turn; the folded history stays for the rest of the turn). Order: the effort retry runs
+            # inside _model_round (skipped for signature errors), then the fold, then _model_round may retry effort again; at most
+            # four calls per round, never a loop.
+            if not (top and not lp.folded and llm.invalid_argument(e) and _has_rounds(lp.history)):
+                raise
+            lp.folded = True
+            lp.history = _history(sid, lp.hist_seq, lp.hist_compact, rounds=False)
+            logger.warning("Agentic 지난 턴 도구 라운드를 글 한 쌍으로 접고 다시 부름(400 %s) session=%s",
+                           "서명" if llm.signature_rejected(e) else "INVALID_ARGUMENT", sid)
+            msgs = lp.history + lp.convo
+            lp.last_sent = len(system) + sum(_msg_chars(m) for m in msgs)
+            run.turn_sent += lp.last_sent
+            calls, said = await _model_round(run, lp, msgs, system, tools, models, effort)
         rounds += 1
-        res = res if isinstance(res, dict) else {}
-        calls = [c for c in (res.get("calls") or []) if isinstance(c, dict) and c.get("name")]
-        said = str(res.get("text") or "").strip()
         if wrapping:
+            lp.final_rid = lp.rid
+            _end_live(run, lp.rid, replaced=True)   # 최종 답 이벤트가 같은 rid 로 대신한다 / the final event takes its place
             return said or _fallback(lp.steps)
         if not calls:
             if said and not lp.nudged and IMITATION.search(said):
@@ -1689,12 +2301,20 @@ async def _rounds(run: Runner, lp: _Loop) -> str:
                 # The model wrote a call as text: ask once for a real function call (a second text ends the turn)
                 lp.nudged = True
                 logger.warning("Agentic 모델이 도구 호출을 글로 흉내 냄, 한 번 다시 묻기 session=%s", sid)
+                _end_live(run, lp.rid)   # 흉내 글은 화면에서 지운다(reset) / the imitation leaves the screen (reset)
                 lp.convo.append({"role": "assistant", "content": said[:TEXT_MAX]})
                 lp.convo.append({"role": "user", "content": NUDGE})
                 continue
+            # 최종 답: 호출부(_turn_body)가 같은 rid 로 곧바로(기다림 없이) assistant 이벤트를 쓴다
+            # The final answer: the caller (_turn_body) writes the assistant event with this rid right away, with no await between
+            lp.final_rid = lp.rid
+            _end_live(run, lp.rid, replaced=True)
             return said or _fallback(lp.steps)
         if said:   # 도구와 함께 온 중간 설명 / an interim explanation that came with tool calls
-            emit(sid, "assistant", _tag({"text": said[:TEXT_MAX]}, lp.task_id))
+            emit(sid, "assistant", _tag(_with_rid({"text": said[:TEXT_MAX]}, lp), lp.task_id))
+            _end_live(run, lp.rid, replaced=True)
+        else:
+            _end_live(run, lp.rid)   # 글 없는 라운드에 흘린 것(공백 등)은 지운다 / a round without text resets what it streamed
         results = await _run_calls(run, lp, calls)
         # 모델의 호출 파트(서명 포함)와 함수 응답을 그대로 쌓는다 / the model's call parts (signatures kept) and the responses
         lp.convo.append({"role": "assistant", "content": said, "calls": calls})
@@ -1760,7 +2380,8 @@ async def _turn_body(run: Runner, item: dict, user_seq: int) -> str:
     started = _clock()
     session = _get(sid)
     settings = agentic_store.get_settings()
-    lp = _Loop(task_id=None, convo=[], history=_history(sid, user_seq, int(session.get("compact_seq") or 0)))
+    cs = int(session.get("compact_seq") or 0)
+    lp = _Loop(task_id=None, convo=[], history=_history(sid, user_seq, cs), hist_seq=user_seq, hist_compact=cs)
     prompt = item.get("prompt") or item["text"]
     try:
         if agentic_browser.is_browser(session):
@@ -1783,6 +2404,7 @@ async def _turn_body(run: Runner, item: dict, user_seq: int) -> str:
                 final = f"훅이 요청을 막았습니다: {res.get('reason') or '(사유 없음)'}"
                 dur = int((_clock() - started) * 1000)
                 summary = {"text": f"도구 0회 · {_fmt_dur(dur)}", "steps": 0, "duration_ms": dur, "tokens_est": 0}
+                run.answered = True   # 답이 났다(다시 시도 대상 아님, 4차 C) / answered, not retryable
                 await _close_turn(run, [("assistant", {"text": final}), ("summary", summary)],
                                   _status_payload("idle", step=0), "done", final, summary["text"])
                 return "done"
@@ -1793,28 +2415,38 @@ async def _turn_body(run: Runner, item: dict, user_seq: int) -> str:
         final = await _rounds(run, lp)
     except (asyncio.CancelledError, agentic_store.SessionGone):
         raise
-    except _BudgetStop:
+    except _BudgetStop:   # 사용자가 [계속]을 거부했다: 다시 시도 대상이 아니다 / the user refused to continue, no retry
+        _end_live(run, lp.rid)
         await _close_turn(run, [], _status_payload("stopped", BUDGET_STOP_NOTE, lp.steps), "stopped", BUDGET_STOP_NOTE,
                           BUDGET_STOP_NOTE)
         return "stopped"
     except _RefusalStop:   # 연속 거절 상한(L4) / the consecutive-refusal cap
-        await _close_turn(run, [("error", {"message": REFUSAL_STOP})], _status_payload("error", REFUSAL_STOP, lp.steps),
+        _end_live(run, lp.rid)
+        await _close_turn(run, [("error", _error_payload(REFUSAL_STOP, run))], _status_payload("error", REFUSAL_STOP, lp.steps),
                           "error", REFUSAL_STOP, "오류")
         return "error"
     except (llm.ModelBusyError, llm.ModelUnreachableError) as e:
-        await _close_turn(run, [("error", {"message": str(e)})],
+        _end_live(run, lp.rid)
+        await _close_turn(run, [("error", _error_payload(str(e), run))],
                           _status_payload("error", "모델이 응답하지 못했습니다", lp.steps), "error", str(e), "오류")
         return "error"
     except Exception as e:  # noqa: BLE001
         logger.exception("Agentic 턴 오류 session=%s", sid)
         msg = _error_text(e)
-        await _close_turn(run, [("error", {"message": msg})], _status_payload("error", step=lp.steps), "error", msg, "오류")
+        _end_live(run, lp.rid)
+        await _close_turn(run, [("error", _error_payload(msg, run))], _status_payload("error", step=lp.steps), "error", msg,
+                          "오류")
         return "error"
+    # 여기서 assistant 이벤트까지 기다림이 없다: 흘리던 글(같은 rid)을 이 이벤트가 바로 대신한다(4차 A3)
+    # No await from here to the assistant event: it replaces the streamed text of the same rid at once (phase 4 A3)
     session = _get(sid)
     answer = {"text": final[:TEXT_MAX]}
+    if lp.final_rid:
+        answer["rid"] = lp.final_rid
     if session.get("perm_mode") == "plan":
         answer["plan"] = True
     pre: list = [("assistant", answer)]
+    run.answered = True   # 최종 답(다시 시도 대상 아님, 4차 C) / the final answer, so no retry (phase 4 C)
     if _hooks_selected(lp, "stop"):
         emit_many(sid, pre)   # 답을 먼저 보이고 stop 훅을 기다린다 / show the answer first, then wait for the stop hooks
         _res, pre = await _run_hooks(run, lp, "stop", {"text": final[:TEXT_MAX], "steps": lp.steps})
@@ -1983,12 +2615,17 @@ async def _builtin_reply(session: dict, name: str, args: str, user_seq: int) -> 
             return f"지금 모델: {session['model']}\n쓸 수 있는 모델:\n{names}", None
         if pick is None:
             return f"모르는 모델입니다: {args.strip()}\n쓸 수 있는 모델:\n{names}", None
-        agentic_store.update_session(sid, model=pick)
+        fields = {"model": pick}
+        if not agentic_store.effort_ok(pick, str(session.get("effort") or "auto")):   # 새 모델이 받지 않으면 auto(4차 E)
+            fields["effort"] = "auto"
+        agentic_store.update_session(sid, **fields)
         return f"모델을 {pick} 로 바꿨습니다.", None
+    effort = str(session.get("effort") or "auto")   # 같은 생각 깊이(받지 않으면 auto, 4차 E) / the same effort, else auto
+    effort = effort if agentic_store.effort_ok(session["model"], effort) else "auto"
     if name == "clear" and browser:
         # 같은 이름 · 같은 설정의 브라우저 세션(허용 폴더 검사 없음, 추가 폴더 없음) / a browser session of the same name and settings
         new = agentic_store.create_session(session["owner"], session["folder"], "", session["model"], session["perm_mode"],
-                                           notify=bool(session.get("notify")), kind="browser")
+                                           notify=bool(session.get("notify")), kind="browser", effort=effort)
         new = agentic_store.update_session(new["id"], connectors=conns, prev_perm=session.get("prev_perm") or "")
         return f"새 세션 '{new['title']}'을(를) 만들었습니다. 이전 대화는 이 세션에 남아 있습니다.", new
     if name == "clear":
@@ -1996,7 +2633,7 @@ async def _builtin_reply(session: dict, name: str, args: str, user_seq: int) -> 
         if not agentic_exec.inside(session["folder"], allowed):
             return "이 폴더가 허용 폴더에서 빠져 새 세션을 만들 수 없습니다. 관리 센터 › Agentic 설정을 확인하세요.", None
         new = agentic_store.create_session(session["owner"], session["folder"], "", session["model"], session["perm_mode"],
-                                           notify=bool(session.get("notify")))
+                                           notify=bool(session.get("notify")), effort=effort)
         new = agentic_store.update_session(new["id"], extra_folders=list(session.get("extra_folders") or []),
                                            connectors=conns, prev_perm=session.get("prev_perm") or "")
         return f"새 세션 '{new['title']}'을(를) 만들었습니다. 이전 대화는 이 세션에 남아 있습니다.", new
@@ -2074,7 +2711,12 @@ async def _builtin_reply(session: dict, name: str, args: str, user_seq: int) -> 
 async def _hooks_text(session: dict, settings: dict) -> str:
     lines = ["[전역 훅]"]
     glob = settings.get("hooks") or []
-    lines += [f"- {h.get('event')} · {h.get('matcher') or '전부'} · {h.get('command')}" for h in glob] or ["- 없음"]
+    if glob and not agentic_tools.is_super(session.get("owner")):
+        # 전역 훅의 명령은 슈퍼 관리자만(설정 GET 의 가림과 같은 판정, 4차 H3) / global hook commands are super-only (phase 4 H3)
+        events = " · ".join(sorted({str(h.get("event") or "") for h in glob if h.get("event")}))
+        lines.append(f"- {len(glob)}개({events}). {HOOK_HIDDEN}")
+    else:
+        lines += [f"- {h.get('event')} · {h.get('matcher') or '전부'} · {h.get('command')}" for h in glob] or ["- 없음"]
     ah = _hooks_mod()
     info = {}
     if ah is not None:

@@ -10767,13 +10767,17 @@ renderAll();
      명령 · 스킬 탭은 전역 commands · skills 목록과 편집 카드(cmdEdit, 확인 전에는 AGS.data 를 건드리지 않는다), 훅 탭은 전역 hooks 표.
      Phase 2 (2026-10-19): tabs [Settings | Commands and skills | Hooks]. Settings gains three budgets and notify_default; the commands tab
      lists the global commands and skills with an edit card (cmdEdit, AGS.data stays untouched until OK); the hooks tab is the global hooks table. */
-  var AGS = { data:null, host:'', models:[], loading:false, error:'', dirty:false, saving:false, tab:'settings', cmdEdit:null,
+  // 4차(2026-12-22, 계약 4 H3): redacted = 서버가 이 사용자에게 가린 칸(GET 응답 최상위 redacted, 예: hooks · deny_commands)
+  // Phase 4 (2026-12-22, contract 4 H3): redacted = the fields the server hid from this user (the GET answer's top-level redacted, e.g. hooks, deny_commands)
+  var AGS = { data:null, host:'', models:[], loading:false, error:'', dirty:false, saving:false, tab:'settings', cmdEdit:null, redacted:[],
     // 폴더 고르기(2026-10-19): picker = 서버가 folder_picker 를 알림 · picking = 폴더 선택 창 대기 중 · browse = 입력칸 아래 탐색기 상태(null = 닫힘)
     // Folder picking: picker = the server advertises folder_picker; picking = a folder window in progress; browse = the explorer under the field (null = closed)
     picker:false, picking:false, browse:null, bTok:0 };
   // 예산 = [키, 라벨, 최소, 최대]: 범위는 서버 agentic_store.BUDGET_RANGES 와 같다(훅 시간 제한은 agentic_hooks 의 1~600)
   // Budgets = [key, label, min, max]: the ranges match the server's agentic_store.BUDGET_RANGES (the hook timeout is agentic_hooks' 1..600)
-  var AG_BUDGETS = [['max_steps','세션당 최대 스텝',1,10000],['max_minutes','세션당 최대 시간(분)',1,1440],['max_sessions','동시 실행 세션',1,20],['bash_timeout_sec','명령 시간 제한(초)',1,600],['max_output_chars','명령 출력 상한(글자)',1000,200000],
+  // 4차 H5: max_sessions_total(서버 전체, 1~100)은 서버가 값을 줄 때만 보이고, 그때 max_sessions 라벨은 '사용자당 동시 실행 세션'(agRender)
+  // Phase 4 H5: max_sessions_total (server-wide, 1..100) shows only when the server sends its value, and then max_sessions reads 'per user' (agRender)
+  var AG_BUDGETS = [['max_steps','세션당 최대 스텝',1,10000],['max_minutes','세션당 최대 시간(분)',1,1440],['max_sessions','동시 실행 세션',1,20],['max_sessions_total','서버 전체 동시 실행 세션',1,100],['bash_timeout_sec','명령 시간 제한(초)',1,600],['max_output_chars','명령 출력 상한(글자)',1000,200000],
     ['compact_pct','컨텍스트 압축 임계(%)',30,95],['max_subagents','동시 서브에이전트',1,8],['subagent_max_steps','서브에이전트 최대 스텝',5,500]];
   var AG_HOOK_TIMEOUT = [1, 600];
   var AG_PERMS = [['auto','자동(Auto)'],['ask','묻기'],['plan','플랜(Plan)']];   // 기본 권한 모드(서버 PERM_MODES) / the default permission modes (the server's PERM_MODES)
@@ -10801,6 +10805,10 @@ renderAll();
     return null;
   }
   function agBudgetRange(k){ for(var i=0;i<AG_BUDGETS.length;i++){ if(AG_BUDGETS[i][0]===k) return [AG_BUDGETS[i][2], AG_BUDGETS[i][3]]; } return [1, Infinity]; }
+  // 4차 H3: 가린 칸은 목록 대신 한 줄(그 값은 서버가 빈 목록으로 준다) / phase 4 H3: a redacted field shows one line instead of the list (the server sends it empty)
+  function agRedacted(j){ return (j && Array.isArray(j.redacted)) ? j.redacted.map(String) : []; }
+  function agHidden(k){ return AGS.redacted.indexOf(k)>=0; }
+  function agHiddenHtml(k){ return '<div class="ag-set-hint ag-redacted" data-agredacted="'+k+'">슈퍼 관리자만 볼 수 있습니다</div>'; }
   // 응답에 없는 키는 기본값으로 채운다(목록 = [], notify_default = false) / keys missing from the response get defaults (lists = [], notify_default = false)
   function agNorm(d){
     d=d||{};
@@ -10816,7 +10824,7 @@ renderAll();
       fetch('/api/agentic/settings'+q).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }),
       fetch('/api/agentic/models').then(function(r){ return r.ok ? r.json() : {models:[]}; }).catch(function(){ return {models:[]}; })
     ]).then(function(res){
-      AGS.data=agNorm(res[0].settings); AGS.host=res[0].host||''; AGS.models=(res[1]&&res[1].models)||[]; AGS.picker=!!res[0].folder_picker;
+      AGS.data=agNorm(res[0].settings); AGS.host=res[0].host||''; AGS.models=(res[1]&&res[1].models)||[]; AGS.picker=!!res[0].folder_picker; AGS.redacted=agRedacted(res[0]);
       AGS.loading=false; AGS.dirty=false; agRenderAll();
     }).catch(function(e){ AGS.loading=false; AGS.error=(e&&e.message)||'불러오지 못했습니다'; agRenderAll(); });
   }
@@ -10825,7 +10833,8 @@ renderAll();
   function agFoot(){
     var el=document.getElementById('agFoot'); if(!el) return;
     el.hidden = !AGS.data || AGS.loading || !!AGS.error;   // 발치는 세 탭 공통, 불러오는 중 · 오류에는 숨긴다 / shared by the three tabs, hidden while loading or on error
-    var sup=agActing()==='';
+    // 4차 H3: 가린 칸이 있는 설정은 저장하지 않는다(빈 목록으로 서버 값을 덮지 않게) / phase 4 H3: settings with a redacted field are never saved (empty lists must not overwrite the server's values)
+    var sup=agActing()==='' && !AGS.redacted.length;
     var st=el.querySelector('.ag-set-st'), btn=el.querySelector('[data-agsave]');
     if(!st || !btn){ el.innerHTML='<span class="ag-set-st"></span><button type="button" class="ag-btn pri" data-agsave>저장</button>'; st=el.querySelector('.ag-set-st'); btn=el.querySelector('[data-agsave]'); agI18n(btn); }
     // 글이 바뀔 때만 쓴다: 칸을 벗어날 때마다 다시 쓰면 EN 에서 어댑터 관찰자의 40ms 지연 번역이 곧이은 KO 전환을 덮어쓴다
@@ -10853,7 +10862,7 @@ renderAll();
     }).join('') || '<div class="ag-set-hint">허용 폴더가 없으면 세션을 만들 수 없습니다.</div>';
     var models=AGS.models.slice();
     if(d.default_model && !models.some(function(m){ return m.id===d.default_model; })) models.push({id:d.default_model, label:d.default_model});
-    var b=d.budgets||{}, perm=AG_PERMS.some(function(o){ return o[0]===d.default_perm; }) ? d.default_perm : 'auto';
+    var b=d.budgets||{}, perm=AG_PERMS.some(function(o){ return o[0]===d.default_perm; }) ? d.default_perm : 'auto', tot=b.max_sessions_total!=null;
     el.innerHTML=
       '<div class="bl-card ag-set-card"><div class="ag-set-tt">허용 폴더</div>'
         +(AGS.host?'<div class="ag-set-hint"><span>실행 컴퓨터</span>: <span data-i18n-skip>'+agEsc(AGS.host)+'</span></div>':'')
@@ -10870,10 +10879,11 @@ renderAll();
         +'<div class="ag-set-row"><label class="ag-set-lb">기본 모델</label><select class="ag-set-input" data-agf="default_model" data-i18n-skip'+ro+'>'+models.map(function(m){ return '<option value="'+agEsc(m.id)+'"'+(m.id===d.default_model?' selected':'')+'>'+agEsc(m.label||m.id)+'</option>'; }).join('')+'</select></div>'
         +'<div class="ag-set-row"><label class="ag-set-lb" for="agNotifyDef">새 세션 완료 알림 기본값</label><input type="checkbox" class="ag-set-cb" id="agNotifyDef" data-agf="notify_default"'+(d.notify_default?' checked':'')+ro+'></div></div>'
       +'<div class="bl-card ag-set-card"><div class="ag-set-tt">차단 명령(한 줄에 정규식 하나)</div>'
-        +'<textarea class="ag-set-input ag-set-ta" data-agf="deny_commands" rows="6" data-i18n-skip'+ro+'>'+agEsc((d.deny_commands||[]).join('\n'))+'</textarea>'
-        +'<div class="ag-set-hint">여기에 걸리는 명령은 Auto 모드에서도 실행 전에 승인을 묻습니다.</div></div>'
+        +(agHidden('deny_commands') ? agHiddenHtml('deny_commands')
+          : '<textarea class="ag-set-input ag-set-ta" data-agf="deny_commands" rows="6" data-i18n-skip'+ro+'>'+agEsc((d.deny_commands||[]).join('\n'))+'</textarea>'
+            +'<div class="ag-set-hint">여기에 걸리는 명령은 Auto 모드에서도 실행 전에 승인을 묻습니다.</div>')+'</div>'
       +'<div class="bl-card ag-set-card"><div class="ag-set-tt">예산</div>'
-        +AG_BUDGETS.map(function(x){ return '<div class="ag-set-row"><label class="ag-set-lb">'+x[1]+'</label><input type="number" min="'+x[2]+'" max="'+x[3]+'" step="1" class="ag-set-input num" data-agb="'+x[0]+'" value="'+agEsc(b[x[0]]==null?'':b[x[0]])+'"'+ro+'><span class="ag-numtip" data-agnumtip hidden></span></div>'; }).join('')
+        +AG_BUDGETS.filter(function(x){ return x[0]!=='max_sessions_total' || tot; }).map(function(x){ return '<div class="ag-set-row"><label class="ag-set-lb">'+((x[0]==='max_sessions' && tot) ? '사용자당 동시 실행 세션' : x[1])+'</label><input type="number" min="'+x[2]+'" max="'+x[3]+'" step="1" class="ag-set-input num" data-agb="'+x[0]+'" value="'+agEsc(b[x[0]]==null?'':b[x[0]])+'"'+ro+'><span class="ag-numtip" data-agnumtip hidden></span></div>'; }).join('')
         +'<div class="ag-set-hint">스텝이나 시간을 넘기면 세션이 멈추고 계속할지 묻습니다.</div></div>';
     agFoot();
     agI18n(el);
@@ -10963,9 +10973,11 @@ renderAll();
     if(agPaneMsg(el)) return;
     var hooks=(AGS.data||{}).hooks||[], ro=agActing()===''?'':' disabled';
     el.innerHTML='<div class="bl-card ag-set-card"><div class="ag-set-tt">전역 훅</div>'
-      +(hooks.length?'<div class="ag-hook-grid ag-hook-head"><span>이벤트</span><span>도구 이름(정규식)</span><span>명령</span><span>시간 제한(초)</span><span></span></div>':'')
-      +'<div data-aghooks>'+(hooks.map(function(h, i){ return agHookRow(h||{}, i, ro); }).join('') || '<div class="ag-set-hint">등록한 훅이 없습니다.</div>')+'</div>'
-      +'<div class="ag-cmd-add"><button type="button" class="ag-btn" data-aghadd'+ro+'>훅 추가</button></div>'
+      // 4차 H3: 가린 훅 목록은 표 · [훅 추가] 대신 한 줄 / phase 4 H3: a redacted hook list is one line instead of the table and [Add hook]
+      +(agHidden('hooks') ? agHiddenHtml('hooks')
+        : (hooks.length?'<div class="ag-hook-grid ag-hook-head"><span>이벤트</span><span>도구 이름(정규식)</span><span>명령</span><span>시간 제한(초)</span><span></span></div>':'')
+          +'<div data-aghooks>'+(hooks.map(function(h, i){ return agHookRow(h||{}, i, ro); }).join('') || '<div class="ag-set-hint">등록한 훅이 없습니다.</div>')+'</div>'
+          +'<div class="ag-cmd-add"><button type="button" class="ag-btn" data-aghadd'+ro+'>훅 추가</button></div>')
       +'<div class="ag-set-hint">도구 이름(정규식)은 도구 실행 전 · 뒤 훅에만 씁니다.</div>'
       +'<div class="ag-set-hint">폴더의 .ai365/hooks.json 훅은 세션 첫 실행 때 승인을 묻습니다. 종료 코드 2 = 차단, 표준 출력 마지막 줄이 JSON 이면 {decision, reason, add_context} 로 읽습니다. 훅은 작업 폴더에서 실행됩니다.</div></div>';
     agI18n(el);
@@ -10979,7 +10991,7 @@ renderAll();
   // 새로 그린 조각은 바로 번역한다(어댑터의 지연 관찰자를 기다리지 않는다) / translate a freshly drawn piece at once instead of waiting for the adapter's debounced observer
   function agI18n(el){ if(el && typeof window.ai365TranslateRoot==='function' && typeof window.ai365CurrentLang==='function'){ try{ window.ai365TranslateRoot(el, window.ai365CurrentLang()); }catch(e){} } }
   function agSave(){
-    if(agActing()!=='' || AGS.saving || !AGS.data) return;
+    if(agActing()!=='' || AGS.redacted.length || AGS.saving || !AGS.data) return;   // 4차 H3: 가린 칸이 있으면 저장하지 않는다 / phase 4 H3: no saving with a redacted field
     // 열린 편집 카드: 입력이 있었으면 [확인]과 같은 검사로 넣고(틀리면 저장하지 않고 명령 탭에서 그 카드의 오류를 보인다), 손대지 않았으면 닫기만 한다
     // An open edit card: if typed into, run the OK checks and take it in (on failure nothing is saved and the commands tab shows the card's error); if untouched, just close it
     var ed=AGS.cmdEdit;
@@ -10993,7 +11005,7 @@ renderAll();
     AGS.saving=true; agFoot();
     fetch('/api/agentic/settings', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({acting_user_id:'', settings:AGS.data})})
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok) throw new Error((j&&j.detail)||('HTTP '+r.status)); return j; }); })
-      .then(function(j){ AGS.saving=false; AGS.dirty=false; AGS.data=agNorm(j.settings||AGS.data); AGS.host=j.host||AGS.host; agRenderAll(); if(typeof toast==='function') toast('저장했습니다.'); })
+      .then(function(j){ AGS.saving=false; AGS.dirty=false; AGS.data=agNorm(j.settings||AGS.data); AGS.host=j.host||AGS.host; AGS.redacted=agRedacted(j); agRenderAll(); if(typeof toast==='function') toast('저장했습니다.'); })
       .catch(function(e){ AGS.saving=false; agFoot(); if(typeof toast==='function') toast((e&&e.message)||'저장하지 못했습니다'); });
   }
   /* ── 폴더 고르기(2026-10-19): [찾아보기] = POST /api/agentic/pick-folder(서버 PC 의 폴더 선택 창, 고른 경로는 #agFolderIn 에),

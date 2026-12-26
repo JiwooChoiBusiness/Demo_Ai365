@@ -381,7 +381,8 @@ class NotARepoTests(GitCase):
         self.assertEqual(self.git("for-each-ref", "refs/ai365", cwd=parent), "")
         # git 이 없으면 / without git
         self.assertTrue(ag.is_repo(parent))
-        with patch.object(ag.shutil, "which", return_value=None):
+        # 4차(H1 보강): git 은 shutil.which 대신 agentic_exec.find_program 으로 찾는다 / git is found with find_program now
+        with patch("app.agentic_exec.find_program", return_value=None):
             self.assertFalse(ag.is_repo(parent))
             with self.assertRaises(ag.GitError) as cm:
                 ag.snapshot(parent, "ag_x")

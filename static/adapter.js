@@ -601,6 +601,9 @@ const AI365_KO2EN = {
   '차단 명령(한 줄에 정규식 하나)': 'Denied commands (one regular expression per line)', '여기에 걸리는 명령은 Auto 모드에서도 실행 전에 승인을 묻습니다.': 'Commands matching these ask for approval even in Auto mode.',
   '예산': 'Budgets', '세션당 최대 스텝': 'Max steps per session', '세션당 최대 시간(분)': 'Max minutes per session', '동시 실행 세션': 'Concurrent sessions', '명령 시간 제한(초)': 'Command timeout (seconds)', '명령 출력 상한(글자)': 'Command output cap (characters)',
   '스텝이나 시간을 넘기면 세션이 멈추고 계속할지 묻습니다.': 'Past the step or time budget the session pauses and asks whether to continue.', '슈퍼 관리자만 저장할 수 있습니다.': 'Only the super admin can save.', '저장 중…': 'Saving…',
+  // Agentic 카드 4차(2026-12-22): 사용자당 · 서버 전체 동시 실행 상한, 서버가 가린 칸. EN 값은 역방향 사전과 겹치지 않는다
+  // Agentic card phase 4 (2026-12-22): the per-user and server-wide concurrency caps and redacted fields. The EN values avoid reverse-map collisions
+  '사용자당 동시 실행 세션': 'Concurrent sessions per user', '서버 전체 동시 실행 세션': 'Concurrent sessions on the whole server', '슈퍼 관리자만 볼 수 있습니다': 'Only the super admin can view this',
   // Agentic 카드 2차 탭(2026-10-19): 설정 | 명령 · 스킬 | 훅. '설정' · '수정' · '삭제' · '이름' · '설명' · '본문' · '확인' · '취소' · '스킬 추가' 는 사전의 다른 곳에 이미 있다.
   // EN 값은 역방향 사전과 겹치지 않게 골랐다('시간 제한(초)' = Time limit (seconds), 'Timeout (초)' 와 다르게).
   // Agentic card phase 2 tabs (2026-10-19): settings, commands and skills, hooks. The shared words (settings, edit, delete, name, description,

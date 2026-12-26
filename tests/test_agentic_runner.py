@@ -65,6 +65,24 @@ def gate(release: threading.Event, entered: threading.Event, then):
     return step
 
 
+def stream_via_calls(messages, system=None, tier="main", models=None, thinking=None, tools=None, calls=None,
+                     first_limit_sec=None):
+    """llm.stream 대역(4차, 2026-12-22): 맨 위 루프는 이제 흘려 받으므로, 지금 걸린 가짜 generate_calls 의 답을 스트림 모양으로 준다
+    (호출은 calls 목록에, 글은 7자 조각). 진짜 stream 처럼 여는 순간 부른다(열 때의 오류는 바로 난다).
+    A stand-in for llm.stream (phase 4): the top-level loop streams now, so the patched fake generate_calls is replayed in the
+    stream shape (calls into the calls list, text in 7-char pieces), called at open time like the real stream."""
+    res = llm.generate_calls(messages, system=system, tools=tools, tier=tier, models=models)
+    if calls is not None:
+        calls.extend(res.get("calls") or [])
+    text = str(res.get("text") or "")
+    return iter([text[i:i + 7] for i in range(0, len(text), 7)])
+
+
+def canon(rules) -> list[dict]:
+    """세션 rules 의 저장 모양(보기용 id · label 을 뺀다, 4차 H4) / the stored shape of the session rules (view keys removed)"""
+    return [{k: v for k, v in r.items() if k not in ("id", "label")} for r in rules or []]
+
+
 class RunnerCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.stack = ExitStack()
@@ -82,6 +100,7 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
         runner.SUBS.clear()
         self.gates: list[threading.Event] = []
         self.stack.enter_context(patch("app.llm.generate_grounded_meta", side_effect=AssertionError("unexpected web")))
+        self.stack.enter_context(patch("app.llm.stream", stream_via_calls))   # 맨 위 루프의 스트림(4차) / the top-level stream
 
     async def asyncTearDown(self):
         for g in self.gates:
@@ -153,7 +172,11 @@ class TurnTests(RunnerCase):
         self.assertIn("-This is teh demo.\n+This is the demo.\n", edit_res["diff"]["unified"])
         with open(os.path.join(self.folder, "README.md"), encoding="utf-8") as f:
             self.assertEqual(f.read(), "# 데모\nThis is the demo.\n")
-        self.assertEqual(evs[6]["payload"], {"text": "README 의 오타를 고쳤습니다."})
+        # 4차: 최종 답에도 라운드 id(rid)가 실린다(화면이 흘린 글을 이 이벤트로 바꾼다) / phase 4: the final answer carries its rid
+        self.assertEqual(set(evs[6]["payload"]), {"text", "rid"})
+        self.assertEqual(evs[6]["payload"]["text"], "README 의 오타를 고쳤습니다.")
+        self.assertRegex(evs[6]["payload"]["rid"], r"^r[0-9a-f]{7}$")
+        self.assertEqual(len({read_call["rid"], edit_call["rid"], evs[6]["payload"]["rid"]}), 3)   # 라운드마다 다르다 / per round
         summary = evs[7]["payload"]
         self.assertEqual((summary["steps"], summary["text"].startswith("도구 2회")), (2, True))
         self.assertGreater(summary["tokens_est"], 0)
@@ -177,14 +200,25 @@ class TurnTests(RunnerCase):
         self.assertIn("     2\tThis is teh demo.", result["response"]["detail"])
         self.assertNotIn("[도구", json.dumps(fake.seen[2]["messages"], ensure_ascii=False))
         self.assertIn("반드시 함수 호출", first["system"])
-        # 다음 턴은 지난 턴의 요청 · 마지막 답을 기록으로 받는다 / the next turn gets the last request and answer as history
+        # 다음 턴은 지난 턴의 요청 · 도구 라운드(4차 D: 호출 · 결과를 그대로, 서명 없음) · 마지막 답을 기록으로 받는다
+        # The next turn gets the last request, its tool rounds (phase 4 D: calls and results as they were, no signatures)
+        # and the last answer as history
         fake2 = FakeModel({"text": "네, 고쳤습니다."})
         with patch("app.llm.generate_calls", side_effect=fake2):
             runner.start_turn(self.sid, "다 고쳤어?")
             await self.finish()
-        self.assertEqual(fake2.seen[0]["messages"], [{"role": "user", "content": "README 오타 고쳐줘"},
-                                                     {"role": "assistant", "content": "README 의 오타를 고쳤습니다."},
-                                                     {"role": "user", "content": "다 고쳤어?"}])
+        hist = fake2.seen[0]["messages"]
+        self.assertEqual([m["role"] for m in hist], ["user", "assistant", "tool", "assistant", "tool", "assistant", "user"])
+        self.assertEqual((hist[0]["content"], hist[5]["content"], hist[6]["content"]),
+                         ("README 오타 고쳐줘", "README 의 오타를 고쳤습니다.", "다 고쳤어?"))
+        self.assertEqual(hist[1], {"role": "assistant", "content": "", "calls": [{"name": "read_file", "args": {"path": "README.md"}}]})
+        self.assertEqual(hist[3]["calls"], [{"name": "edit_file", "args": {"path": "README.md", "old_string": "teh",
+                                                                            "new_string": "the"}}])
+        read_back = hist[2]["results"][0]
+        self.assertEqual((read_back["name"], read_back["response"]["ok"], read_back["response"]["summary"]),
+                         ("read_file", True, "2줄 읽음"))
+        self.assertIn("     2\tThis is teh demo.", read_back["response"]["detail"])
+        self.assertNotIn("thought_signature", json.dumps(hist[1], default=str))
 
     async def test_text_that_comes_with_calls_is_an_interim_assistant_event(self):
         self.model({"calls": [("list_dir", {})], "text": "먼저 폴더를 봅니다."}, {"text": "README.md 와 AGENTS.md 가 있습니다."})
@@ -302,7 +336,7 @@ class ApprovalTests(RunnerCase):
                          {"ok": False, "summary": "사용자가 거부했습니다", "detail": "사용자가 거부했습니다"})
         self.assertTrue(outcomes["always"][0][7]["payload"]["ok"], outcomes["always"][0][7]["payload"])
         # python 규칙은 프로그램만(2026-10-19) / a python rule keeps the program alone (2026-10-19)
-        self.assertEqual(agentic_store.get_session(self.sid)["rules"], [{"tool": "bash", "prefix": sys.executable}])
+        self.assertEqual(canon(agentic_store.get_session(self.sid)["rules"]), [{"tool": "bash", "prefix": sys.executable}])
         # 항상 허용 규칙도 차단 명령은 다시 묻는다(규칙은 ask_mode 만 건너뛴다) / rules never skip deny_cmd
         self.model({"calls": [("bash", {"command": cmd})]}, {"text": "끝"})
         runner.start_turn(self.sid, "한 번 더")
@@ -326,7 +360,7 @@ class ApprovalTests(RunnerCase):
         self.assertEqual([r["tool"] for r in results], ["read_file"])                 # 읽기는 묻지 않았다 / the read did not ask
         runner.decide(self.sid, ap["approval_id"], "always")
         await self.finish()
-        self.assertEqual(agentic_store.get_session(self.sid)["rules"], [{"tool": "edit_file"}])
+        self.assertEqual(canon(agentic_store.get_session(self.sid)["rules"]), [{"tool": "edit_file"}])
         before = self.last_seq()
         runner.start_turn(self.sid, "demo 를 sample 로")
         await self.finish()
@@ -361,7 +395,7 @@ class ApprovalTests(RunnerCase):
         runner.decide(self.sid, ap["approval_id"], "always")
         await self.finish()
         # python 규칙은 프로그램만(2026-10-19) / a python rule keeps the program alone (2026-10-19)
-        self.assertEqual(agentic_store.get_session(self.sid)["rules"], [{"tool": "bash", "prefix": sys.executable}])
+        self.assertEqual(canon(agentic_store.get_session(self.sid)["rules"]), [{"tool": "bash", "prefix": sys.executable}])
         before = self.last_seq()
         runner.start_turn(self.sid, "한 번 더")                                       # 같은 프로그램이라 묻지 않는다 / same program: no ask
         await self.finish()
@@ -473,10 +507,14 @@ class QueueStopTests(RunnerCase):
             runner.decide(self.sid, aid, "allow")
 
     async def test_stop_kills_a_running_command(self):
-        # 상대 경로 스크립트는 안전 명령이라 승인 없이 바로 돈다 / a relative script is a safe command, so it runs at once
+        # 4차(H1): 스크립트 실행은 Auto 에서도 승인(auto_cmd), 이 세션에서 항상 허용한 프로그램이면 바로 돈다
+        # Phase 4 (H1): a script run asks even in Auto (auto_cmd); a program always allowed in this session runs at once
         with open(os.path.join(self.folder, "slow.py"), "w", encoding="utf-8") as f:
             f.write("import time\ntime.sleep(30)\n")
         cmd = f'"{sys.executable}" slow.py' if os.name == "nt" else f"{shlex.quote(sys.executable)} slow.py"
+        self.assertEqual(agentic_tools.classify(agentic_store.get_session(self.sid), "bash", {"command": cmd},
+                                                agentic_store.get_settings()), "auto_cmd")
+        agentic_store.update_session(self.sid, rules=[agentic_tools.rule_for("bash", {"command": cmd})])
         self.assertIsNone(agentic_tools.classify(agentic_store.get_session(self.sid), "bash", {"command": cmd},
                                                  agentic_store.get_settings()))
         self.model({"calls": [("bash", {"command": cmd})]})
@@ -607,7 +645,7 @@ class RuleScopeTests(RunnerCase):
         self.assertEqual([(r["ok"], r["exit_code"]) for r in res], [(True, 0)] * 3)
         self.assertIn("Python", res[0]["output"])
         self.assertIn("again", res[2]["output"])
-        self.assertEqual(agentic_store.get_session(self.sid)["rules"], [{"tool": "bash", "prefix": sys.executable}])
+        self.assertEqual(canon(agentic_store.get_session(self.sid)["rules"]), [{"tool": "bash", "prefix": sys.executable}])
 
     async def test_the_rule_rides_on_ask_mode_approvals_but_not_on_denied_or_outside_ones(self):
         agentic_store.update_session(self.sid, perm_mode="ask")

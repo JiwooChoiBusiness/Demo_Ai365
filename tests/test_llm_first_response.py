@@ -395,6 +395,56 @@ class StreamLimitTests(FirstResponseCase):
         self.assertIsNone(main_stream.gi_frame)
 
 
+class AgenticFirstLimitTests(FirstResponseCase):
+    """Agentic 스트림의 첫 응답 제한(2026-12-22, 계약 A1 · B): stream(first_limit_sec=초)는 명시 models 에도 다음 모델이 남은 단계에
+    그 값을 건다(마지막 모델 · 0 은 끔). None(기본)이면 종전 그대로(명시 체인은 제한 없음).
+    The Agentic stream's first-response limit (2026-12-22, contract A1 and B): stream(first_limit_sec=seconds) applies it to every
+    stage with a next model even for explicit models (not the last model, 0 turns it off); None (the default) changes nothing."""
+
+    def test_an_explicit_chain_takes_the_given_limit_and_moves_to_the_next_model(self):
+        self.script(MAIN, {"first": SLOW, "chunks": ["late"]})
+        self.script(SECOND, {"chunks": ["다음 ", "모델"]})
+        client = make_client(self.box)
+        it, opened = self.timed(client.stream, "q", models=[MAIN, SECOND, LAST], first_limit_sec=LIMIT)
+        self.assertEqual("".join(it), "다음 모델")
+        self.assertLess(opened, QUICK)                                    # 느린 첫 모델을 끝까지 기다리지 않았다 / no wait for MAIN
+        self.assertEqual(self.box.calls, [(MAIN, 1), (SECOND, 1)])
+        self.assertTrue(all(client._cooling("gen", MAIN, p) for p in range(3)))   # 504 처럼 모든 키에서 쉰다 / rests everywhere
+
+    def test_none_keeps_explicit_chains_unlimited_and_the_last_model_or_zero_is_never_cut(self):
+        self.script(MAIN, {"first": 0.5, "chunks": ["no-limit"]}, {"first": 0.5, "chunks": ["last-model"]},
+                    {"first": 0.5, "chunks": ["zero-off"]})
+        client = make_client(self.box)
+        self.assertEqual("".join(client.stream("q", models=[MAIN, SECOND])), "no-limit")                 # None = 종전 / unchanged
+        self.assertEqual("".join(client.stream("q", models=[MAIN], first_limit_sec=LIMIT)), "last-model")  # 마지막 모델 / last model
+        self.assertEqual("".join(client.stream("q", models=[MAIN, SECOND], first_limit_sec=0)), "zero-off")
+        self.assertEqual([m for m, _k in self.box.calls], [MAIN, MAIN, MAIN])
+        self.assertEqual(client._cooldown, {})
+
+    def test_the_module_wrapper_passes_first_limit_sec_through(self):
+        seen = {}
+
+        class Fake:
+            def stream(self, messages, **kw):
+                seen.update(kw)
+                return iter(["ok"])
+        with patch.object(llm, "get_client", return_value=Fake()):
+            self.assertEqual("".join(llm.stream("q", models=[MAIN], first_limit_sec=3.5)), "ok")
+        self.assertEqual((seen["models"], seen["first_limit_sec"]), ([MAIN], 3.5))
+
+    def test_helpers_classify_stream_failures_and_thinking_refusals(self):
+        bad = errors.APIError(400, {"error": {"code": 400, "message": "bad thinking level", "status": "INVALID_ARGUMENT"}}, None)
+        self.assertEqual([llm.stream_retryable(e) for e in (server_error(), server_error(504, "DEADLINE_EXCEEDED"),
+                                                             httpx.ReadTimeout("t"), bad, llm.ModelBusyError())],
+                         [True, True, True, False, False])
+        self.assertTrue(llm.thinking_rejected(bad))
+        self.assertFalse(llm.thinking_rejected(server_error()))
+        self.assertIsInstance(llm.stream_failure(httpx.RemoteProtocolError("x"), "n"), llm.ModelUnreachableError)
+        busy = llm.stream_failure(server_error(), "다시 받기 2회 실패")
+        self.assertIsInstance(busy, llm.ModelBusyError)
+        self.assertIn("503", str(busy))
+
+
 class NonStreamLimitTests(FirstResponseCase):
     """함수 호출 · 그라운딩은 비스트림 그대로, 감시는 호출 전체 / function calling and grounding stay non-streaming and time the whole call"""
 

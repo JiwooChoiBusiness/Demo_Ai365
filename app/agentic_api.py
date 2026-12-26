@@ -19,6 +19,9 @@
 검사 없음), 브라우저 실행기의 답 POST …/tool-results · 대기 요청 GET …/tool-requests, 문서 본문 뽑기 POST /extract(multipart),
 스트림의 transient 이벤트(event: tool_request). 서버 폴더가 필요한 기능(files · 내려받기 · git · 체크포인트)은 브라우저 세션에 409.
 설정 응답의 browser_folders=true 가 이 기능의 표시다.
+4차(2026-12-22, 속도와 맥락 + 안전): 설정 GET 의 features(stream · retry · effort · preview · rules)와 슈퍼가 아니면 hooks · deny_commands
+를 비운 redacted, 스트림의 event: delta(답 조각 · reset · snapshot), POST …/retry(마지막 턴 다시 시도), DELETE …/rules/{id}('항상 허용'
+취소), 세션 effort(만들기 · PATCH, 그 모델이 받는 값만), 동시 실행 상한 409 두 문구(사용자당 · 서버 전체). 계약: 4차 계약서 A~J.
 """
 # Agentic mode API (2026-10-19, prefix /api/agentic). Every request carries acting_user_id (view-as identity, '' = super).
 # Permission (_guard, rules of this router only, from adversarial review C1). The remote-client policy (2026-10-20, the
@@ -45,6 +48,10 @@
 # requests GET …/tool-requests, document text extraction POST /extract (multipart) and the stream's transient events
 # (event: tool_request). Features that need a server folder (files, downloads, git, checkpoints) answer 409 for browser
 # sessions. browser_folders = true in the settings answer advertises the feature.
+# Phase 4 (2026-12-22, speed and context plus safety): features in the settings GET (stream, retry, effort, preview,
+# rules) and, for non-super users, hooks and deny_commands emptied and listed in redacted; event: delta on the stream
+# (answer pieces, reset, snapshot); POST …/retry (retry the last turn); DELETE …/rules/{id} (cancel an always-allow rule);
+# session effort (create and PATCH, values the model takes); two 409 wordings for the concurrency caps (per user, total).
 
 import asyncio
 import ipaddress
@@ -104,6 +111,25 @@ REMOTE_CREATE_ONLY = "원격에서는 내 컴퓨터 폴더 세션만 만들 수 
 REMOTE_SESSION_ONLY = "원격에서는 내 컴퓨터 폴더 세션만 쓸 수 있습니다"
 REMOTE_NO_PICK = "원격에서는 서버 폴더를 고를 수 없습니다"
 REMOTE_NO_SETTINGS = "설정은 서버 PC(로컬)에서만 바꿀 수 있습니다"
+# 4차(2026-12-22) / phase 4
+NOTHING_TO_RETRY = "다시 시도할 요청이 없습니다"
+RULE_NOT_FOUND = "허용 규칙을 찾을 수 없습니다"
+REDACTED_KEYS = ("hooks", "deny_commands")   # 슈퍼가 아니면 비워 주는 설정(H3) / settings emptied for non-super users
+
+
+def _cap_detail(e: Exception) -> str:
+    """동시 실행 상한 409 문구(4차 H5): 사용자당 · 서버 전체 / the 409 wording of the concurrency caps (per user, server-wide)"""
+    cap = e.args[0] if e.args else 0
+    if len(e.args) > 1 and e.args[1] == "total":
+        return f"서버가 동시에 돌릴 수 있는 세션 수({cap}개)에 닿았습니다. 잠시 뒤 다시 보내 주세요"
+    return f"동시 실행 상한({cap}개)에 닿았습니다. 다른 세션이 끝난 뒤 다시 보내 주세요"
+
+
+def _features() -> dict:
+    """기능 깃발(계약 I): 화면은 이 값이 있을 때만 새 요소를 보인다. stream 은 AGENTIC_STREAM 을 따른다
+    Feature flags (contract I): the screen shows new elements only when flagged; stream follows AGENTIC_STREAM"""
+    return {"stream": bool(getattr(settings, "AGENTIC_STREAM", True)), "retry": True, "effort": True, "preview": True,
+            "rules": True}
 
 
 class SessionIn(BaseModel):
@@ -113,6 +139,7 @@ class SessionIn(BaseModel):
     model: str = ""
     perm_mode: str = ""
     kind: str = "local"                     # local(서버 폴더) | browser(내 컴퓨터 폴더, folder = 이름) / folder = the name
+    effort: str = ""                        # 4차: auto | low | medium | high(비면 auto) / phase 4, empty = auto
 
 
 class SessionPatch(BaseModel):
@@ -123,6 +150,7 @@ class SessionPatch(BaseModel):
     extra_folders: list[str] | None = None
     connectors: list[str] | None = None     # 2차: 이 세션이 쓰는 MCP 도구 커넥터 id / MCP tool connector ids
     notify: bool | None = None              # 2차: 완료 알림 / completion mail
+    effort: str | None = None               # 4차: 생각 깊이(그 모델이 받는 값만) / phase 4: the thinking level the model takes
 
 
 class MessageIn(BaseModel):
@@ -316,15 +344,24 @@ def list_models(request: Request, acting_user_id: str = "") -> dict:
 
 @router.get("/settings")
 def get_settings(request: Request, acting_user_id: str = "") -> dict:
-    _guard(request, acting_user_id)
+    owner = _guard(request, acting_user_id)
     remote = _is_remote(request)
     # folder_picker: 폴더 고르기(pick-folder · browse)가 있다는 표시. 프런트는 이 값이 있을 때만 [찾아보기] 등을 보인다. 원격이면
     # false(서버 폴더 고르기는 원격에서 403). browser_folders(2026-10-20): 내 컴퓨터 폴더 세션(kind=browser)을 받는다는 표시.
     # remote(2026-10-20): 이 요청이 원격 정책을 받는가(서버 폴더 UI 를 숨긴다)
+    # features(4차 I): 새 화면 요소의 깃발. 슈퍼가 아니면 hooks · deny_commands 를 비우고 redacted 에 적는다(4차 H3)
     # folder_picker advertises folder picking (pick-folder, browse) and is false for remote requests (403 there);
     # browser_folders advertises browser-folder sessions; remote tells whether the remote policy applies (hide server-folder UI)
-    return {"settings": agentic_store.get_settings(), "host": socket.gethostname(), "folder_picker": not remote,
-            "browser_folders": True, "remote": remote}
+    # features (phase 4 I) flags the new screen elements; non-super users get hooks and deny_commands emptied and listed in
+    # redacted (phase 4 H3)
+    st = agentic_store.get_settings()
+    out = {"settings": st, "host": socket.gethostname(), "folder_picker": not remote, "browser_folders": True,
+           "remote": remote, "features": _features()}
+    if not _is_super(owner):
+        for k in REDACTED_KEYS:
+            st[k] = []
+        out["redacted"] = list(REDACTED_KEYS)
+    return out
 
 
 @router.put("/settings")
@@ -336,7 +373,7 @@ def put_settings(request: Request, body: SettingsIn) -> dict:
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     return {"settings": saved, "host": socket.gethostname(), "folder_picker": True, "browser_folders": True,
-            "remote": False}
+            "remote": False, "features": _features()}
 
 
 @router.get("/connectors")
@@ -357,8 +394,9 @@ def list_connectors(request: Request, acting_user_id: str = "") -> dict:
 # ────────────────────────────────────────────────────────
 
 def _is_super(owner: str) -> bool:
-    """_guard 를 지난 소유자 키가 슈퍼(빈 값)인가 / is the owner key (after _guard) the super admin"""
-    return not owner and _eff(owner) is None
+    """_guard 를 지난 소유자 키가 슈퍼(빈 값)인가. 러너의 /hooks · hook 이벤트 가림과 같은 함수(agentic_tools.is_super, 4차 H3)
+    Is the owner key (after _guard) the super admin; the same function the runner's /hooks and hook-event redaction use"""
+    return agentic_tools.is_super(owner)
 
 
 def _picker_python() -> str:
@@ -600,7 +638,8 @@ def create_session(request: Request, body: SessionIn) -> dict:
     else:
         folder = _check_folder(body.folder, agentic_store.get_settings()["allowed_folders"])
     try:
-        session = agentic_store.create_session(owner, folder, body.title, body.model, body.perm_mode, kind=kind)
+        session = agentic_store.create_session(owner, folder, body.title, body.model, body.perm_mode, kind=kind,
+                                               effort=(body.effort or "").strip().lower())
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     return {"session": session}
@@ -627,6 +666,19 @@ def patch_session(request: Request, sid: str, body: SessionPatch) -> dict:
         if body.model not in agentic_store.MODEL_IDS:
             raise HTTPException(status_code=422, detail=f"모델은 {', '.join(agentic_store.MODEL_IDS)} 중 하나입니다")
         fields["model"] = body.model
+    # 생각 깊이(4차 E): 모르는 값 · 그 모델이 받지 않는 값은 422. 모델만 바꿨는데 지금 값을 새 모델이 받지 않으면 auto 로
+    # Effort (phase 4 E): unknown values and values the model does not take are 422; a model change alone resets an
+    # unsupported current effort to auto
+    model = fields.get("model", session["model"])
+    if body.effort is not None:
+        effort = body.effort.strip().lower()
+        if effort not in agentic_store.EFFORTS:
+            raise HTTPException(status_code=422, detail=agentic_store.EFFORT_UNKNOWN)
+        if not agentic_store.effort_ok(model, effort):
+            raise HTTPException(status_code=422, detail=agentic_store.EFFORT_UNSUPPORTED)
+        fields["effort"] = effort
+    elif "model" in fields and not agentic_store.effort_ok(model, str(session.get("effort") or "auto")):
+        fields["effort"] = "auto"
     if body.perm_mode is not None and body.perm_mode not in agentic_store.PERM_MODES:
         raise HTTPException(status_code=422, detail="권한 모드는 auto · ask · plan 중 하나입니다")
     if body.extra_folders is not None and agentic_browser.is_browser(session):
@@ -725,7 +777,7 @@ async def post_message(request: Request, sid: str, body: MessageIn) -> dict:
                     "session": out.get("session") or agentic_store.get_session(sid)}
         out = agentic_runner.start_turn(sid, text, mode)
     except agentic_runner.TooManySessions as e:
-        raise HTTPException(status_code=409, detail=f"동시 실행 상한({e.args[0]}개)에 닿았습니다. 다른 세션이 끝난 뒤 다시 보내 주세요") from e
+        raise HTTPException(status_code=409, detail=_cap_detail(e)) from e
     except agentic_runner.Busy as e:
         raise HTTPException(status_code=409, detail=BUSY_PROCESSING if not agentic_runner.is_running(sid) else BUSY_COMMAND) from e
     except agentic_store.SessionGone as e:
@@ -733,6 +785,44 @@ async def post_message(request: Request, sid: str, body: MessageIn) -> dict:
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     return {"queued": bool(out.get("queued")), "steered": bool(out.get("steered")), "session": agentic_store.get_session(sid)}
+
+
+@router.post("/sessions/{sid}/retry")
+async def retry_turn(request: Request, sid: str, body: ActIn) -> dict:
+    """마지막 턴 다시 시도(4차 C) → {"session"}. 실행 · 명령 처리 중이면 409, 다시 시도할 요청이 없으면(마지막 턴이 답을 냈거나
+    retryable 끝맺음이 아님) 422 '다시 시도할 요청이 없습니다', 동시 실행 상한이면 409. 새 user 이벤트 = {text, retry_of}.
+    Retry the last turn (phase 4 C) → {"session"}; 409 while running or processing, 422 without a retryable last turn, 409 at a
+    concurrency cap. The new user event is {text, retry_of}."""
+    _session_of(request, sid, body.acting_user_id)
+    if agentic_runner.busy(sid):
+        raise HTTPException(status_code=409, detail=BUSY_RUN)
+    try:
+        agentic_runner.start_retry(sid)
+    except agentic_runner.NothingToRetry as e:
+        raise HTTPException(status_code=422, detail=NOTHING_TO_RETRY) from e
+    except agentic_runner.TooManySessions as e:
+        raise HTTPException(status_code=409, detail=_cap_detail(e)) from e
+    except agentic_runner.Busy as e:
+        raise HTTPException(status_code=409, detail=BUSY_RUN) from e
+    except agentic_store.SessionGone as e:
+        raise HTTPException(status_code=404, detail="세션을 찾을 수 없습니다") from e
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    return {"session": agentic_store.get_session(sid)}
+
+
+@router.delete("/sessions/{sid}/rules/{rule_id}")
+def delete_rule(request: Request, sid: str, rule_id: str, acting_user_id: str = "") -> dict:
+    """'이 세션에서 항상 허용' 규칙 취소(4차 H4) → {"session"}. 없는 id 는 404. 실행 중에도 된다(다음 판정부터 적용)
+    Cancel an always-allow rule (phase 4 H4) → {"session"}; an unknown id is 404; fine while running (applies from the next check)"""
+    _session_of(request, sid, acting_user_id)
+    try:
+        session = agentic_store.delete_rule(sid, rule_id)
+    except agentic_store.SessionGone as e:
+        raise HTTPException(status_code=404, detail="세션을 찾을 수 없습니다") from e
+    if session is None:
+        raise HTTPException(status_code=404, detail=RULE_NOT_FOUND)
+    return {"session": session}
 
 
 @router.post("/sessions/{sid}/stop")
@@ -774,8 +864,15 @@ async def stream(request: Request, sid: str, acting_user_id: str = "", after: in
     When the browser's EventSource reconnects by itself, a Last-Event-ID beyond `after` wins.
     내 컴퓨터 폴더(2026-10-20): 라이브 구간의 transient 이벤트는 seq 검사 없이 event: tool_request(data = payload JSON, id 없음)로
     보낸다. DB 에 없으니 재생 구간에는 없다(다시 붙은 화면은 GET …/tool-requests 로 받는다).
+    4차(2026-12-22, 계약 A3): transient 이벤트는 자기 kind 를 SSE event 이름으로 보낸다(tool_request · delta, id 없음). 재생 뒤 흘리는
+    라운드가 돌고 있으면 event: delta {rid, text: 지금까지 전체, snapshot: true} 를 한 번 보내고(글이 아직 없으면 text "" = 그 rid 의 임시
+    글 비우기, 보강), 그 snapshot 에 이미 든 대기 조각(재생 중에 쌓인 delta)은 건너뛴다.
     Browser folders (2026-10-20): live transient events go out as event: tool_request (data = the payload JSON, no id)
-    without the seq check; they are not in the DB, so a replay never has them (a reconnecting screen uses GET …/tool-requests)."""
+    without the seq check; they are not in the DB, so a replay never has them (a reconnecting screen uses GET …/tool-requests).
+    Phase 4 (2026-12-22, contract A3): a transient event goes out under its own kind as the SSE event name (tool_request,
+    delta; no id). After the replay, while a stream round runs, one event: delta {rid, text: everything so far, snapshot: true}
+    goes out (text "" before the first piece, which clears that rid's temporary text; follow-up), and queued pieces that
+    snapshot already holds (deltas gathered during the replay) are skipped."""
     _session_of(request, sid, acting_user_id)
     resume = int(last_event_id) if (last_event_id or "").strip().isdigit() else 0
     start = max(0, int(after or 0), resume)
@@ -791,12 +888,21 @@ async def stream(request: Request, sid: str, acting_user_id: str = "", after: in
                     yield {"id": str(ev["seq"]), "data": json.dumps(ev, ensure_ascii=False)}
                 if len(page) < REPLAY_PAGE:
                     break
+            # 늦게 붙은 화면: 지금 흘리는 글 한 번(4차 A3). mark 까지의 delta 는 snapshot 에 들어 있다(둘 다 루프 스레드에서 같은 순간)
+            # A late screen gets the text streamed so far once (phase 4 A3); deltas up to mark are inside it (same loop-thread moment)
+            mark = agentic_runner.delta_mark()
+            snap = agentic_runner.live_delta(sid)
+            if snap:
+                yield {"event": "delta", "data": json.dumps({**snap, "snapshot": True}, ensure_ascii=False)}
             while True:
                 ev = await q.get()
                 if ev is agentic_runner.CLOSE:
                     return
-                if ev.get("transient"):   # 브라우저 실행기 요청(DB 밖, seq 없음) / a browser-executor request (no seq)
-                    yield {"event": "tool_request", "data": json.dumps(ev.get("payload") or {}, ensure_ascii=False)}
+                if ev.get("transient"):   # DB 밖 이벤트(seq 없음): 브라우저 실행기 요청 · 답 조각 / outside the DB (no seq)
+                    kind = str(ev.get("kind") or "tool_request")
+                    if kind == "delta" and int(ev.get("n") or 0) <= mark:
+                        continue   # 재생 중에 쌓였고 snapshot 에 이미 들었다 / gathered during the replay, already in the snapshot
+                    yield {"event": kind, "data": json.dumps(ev.get("payload") or {}, ensure_ascii=False)}
                     continue
                 if ev["seq"] <= last:
                     continue

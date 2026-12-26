@@ -121,7 +121,10 @@ def _ex():
 # ────────────────────────────────────────────────────────
 
 def _git_exe() -> str:
-    git = shutil.which("git")
+    # shutil.which 는 Windows 에서 현재 폴더(서버 폴더)를 먼저 본다: 에이전트가 그곳에 git.bat 을 심으면 체크포인트 때 돈다.
+    # PATH 만 보는 find_program 으로 찾는다(2026-12-22 4차 H1 보강) / shutil.which looks in the server's current folder first on
+    # Windows, where a planted git.bat would run at the next checkpoint; find_program walks PATH only (phase 4 H1 follow-up)
+    git = _ex().find_program("git")
     if not git:
         raise GitError("git 을 찾을 수 없습니다(설치되어 있지 않거나 PATH 에 없습니다)")
     return git

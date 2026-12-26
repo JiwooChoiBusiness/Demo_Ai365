@@ -15,6 +15,8 @@
 - 내 컴퓨터 폴더(2026-10-20, kind = browser): 실행기 = agentic_browser.BrowserExecutor(도구 함수는 그대로), bash · task_output 은
   선언하지 않고(그래도 부르면 실행기가 거절, 승인은 묻지 않는다), 허용 폴더 밖(outside) 판정은 건너뛴다(폴더 밖은 브라우저가
   거절한다). 스킬 · 명령의 폴더 인자는 None(전역만), 허용 폴더(allowed_roots)는 [].
+- 4차(2026-12-22): 코드를 실행하는 명령(python · node · npx, npm test · run …)은 Auto 안전 목록에서 빠져 auto_cmd 승인(H1), fetch_page 는
+  검사한 IP 로만 접속(Host · SNI 유지, H2), preview() = 승인 카드의 diff 미리보기(쓰지 않고 계산만, F).
 """
 # Agentic mode tools (2026-10-19): Gemini function declarations, permission classification, execution and human labels.
 # - TOOL_SPECS: the ten phase-1 tools (same JSON schema shape as report_agent.TOOL_SPECS, upper-case types). MCP tools
@@ -37,13 +39,18 @@
 #   functions stay), bash and task_output are not declared (a call anyway is refused by the executor, never asked), and
 #   the outside check is skipped (the browser refuses paths leaving the folder). Skills and commands get None as the
 #   folder (global ones only) and allowed_roots is [].
+# - Phase 4 (2026-12-22): commands that run code (python, node, npx, npm test, run …) left the Auto safe list and ask with
+#   auto_cmd (H1); fetch_page connects to the vetted IP only (Host and SNI kept, H2); preview() is the approval card's diff
+#   preview, computed without writing (F).
 
 import html
+import ipaddress
 import json
 import logging
 import os
 import re
 import shlex
+import socket
 import time
 from urllib.parse import urlsplit
 
@@ -80,6 +87,12 @@ FETCH_MAX_CHARS = 30000
 FETCH_MAX_BYTES = 2_000_000
 FETCH_UA = "Mozilla/5.0 (compatible; Ai365-Agentic/1.0)"
 TRANSPORT = None   # 테스트 이음새(httpx 전송) / test seam (an httpx transport)
+RESOLVE = None     # 테스트 이음새(이름 풀기, 기본 socket.getaddrinfo, 4차 H2) / test seam (name resolution, phase 4 H2)
+# 승인 카드 미리보기(4차 F, 2026-12-22) / the approval card preview (phase 4 F)
+PREVIEW_DIFF_MAX = 20000           # 싣는 diff 상한(글자) / the diff cap carried in the payload
+PREVIEW_INPUT_MAX = 1_000_000      # 이보다 큰 본문은 계산하지 않는다(difflib 가 느리다) / larger bodies are skipped (difflib is slow)
+PREVIEW_BROWSER_SEC = 5.0          # 내 컴퓨터 폴더의 읽기 대기 / the browser read wait for browser-folder sessions
+PREVIEW_TOOLS = ("write_file", "edit_file")
 
 WEB_SYSTEM = "웹 검색 결과를 바탕으로 검색어에 대한 핵심 사실을 한국어로 간결하게 정리하라. 확인되지 않은 내용은 쓰지 않는다."
 
@@ -280,13 +293,18 @@ def make_executor(session: dict, settings: dict) -> agentic_exec.Executor:
 
 # ── 안전 명령 판정(적대 검토 H1, 2026-10-19): Auto 에서 bash 는 "차단 아니면 허용" 이 아니라 "안전 목록 아니면 승인" ──
 # ── Safe-command check (adversarial review H1): in Auto, bash is "approve unless on the safe list", not "allow unless denied" ──
+# 4차(2026-12-22, 계약 H1): 코드를 실행하는 명령은 안전 목록에서 뺐다. python · py · node 의 스크립트 · 테스트 실행(python -m
+# unittest|pytest · node --test), npm test · run · start · exec, npx 는 모두 auto_cmd 승인을 받는다(에이전트가 직접 쓴 파일을 승인 없이
+# 돌리던 길). '이 세션에서 항상 허용' 규칙(프로그램 단위, rule_for)이 있으면 묻지 않는다.
+# Phase 4 (2026-12-22, contract H1): commands that run code left the safe list. Script and test runs of python, py and node
+# (python -m unittest|pytest, node --test), npm test, run, start and exec, and npx all ask for an auto_cmd approval (the path that
+# ran files the agent had just written without approval). A session's always-allow rule (per program, rule_for) skips it.
 SAFE_COMMANDS = frozenset({"dir", "ls", "tree", "pwd", "cd", "where", "which", "echo", "type", "cat", "head", "tail", "more",
-                           "find", "findstr", "grep", "wc", "sort", "mkdir", "md", "git", "npm", "node", "npx", "python", "py", "pip"})
+                           "find", "findstr", "grep", "wc", "sort", "mkdir", "md", "git", "npm", "pip"})
 GIT_SAFE = frozenset({"status", "log", "diff", "show", "branch", "rev-parse", "remote", "ls-files", "blame", "describe", "stash"})
 GIT_BRANCH_READ = frozenset({"-a", "-r", "-v", "-vv", "-l", "--all", "--remotes", "--list", "--show-current", "--verbose",
                              "--color", "--no-color"})                       # 읽기만 하는 branch 플래그 / read-only branch flags
-NPM_SAFE = frozenset({"test", "run", "ls", "list", "view", "outdated", "-v", "--version"})
-NPX_SAFE = frozenset({"vitest", "jest", "mocha", "tsc", "eslint", "prettier", "--version"})
+NPM_SAFE = frozenset({"ls", "list", "view", "outdated", "-v", "--version"})   # 4차: test · run 은 승인 / phase 4: test and run ask
 PIP_SAFE = frozenset({"list", "show", "freeze", "check", "--version"})
 FIND_ACTIONS = frozenset({"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"})
 # 셸 연산자 · 변수: > >> < | & && || ; ` ^ 줄바꿈 $( $변수 %변수% / shell operators and variables
@@ -336,30 +354,23 @@ def _git_safe(args: list[str]) -> bool:
     return True
 
 
-def _script_safe(prog: str, args: list[str]) -> bool:
-    """node · python · py: 다른 플래그 없이 상대 경로 스크립트, 또는 테스트 실행(python -m unittest|pytest, node --test)
-    node, python, py: a relative script with no flags before it, or a test run"""
-    if not args:
-        return False
-    first = args[0].lower()
-    if prog in ("python", "py") and first == "-m":
-        return len(args) >= 2 and args[1].lower() in ("unittest", "pytest") and not any(_abs_or_up(a) for a in args[2:])
-    if prog == "node" and first == "--test":
-        return not any(_abs_or_up(a) for a in args[1:])
-    return not first.startswith("-") and not _abs_or_up(args[0])   # -c · -e · -p · --eval · --print · -m 등 / any flag first
-
-
 def is_safe_command(command) -> bool:
     """Auto 에서 승인 없이 돌려도 되는 명령인가(순수 함수). 셸 연산자 · 변수가 있으면 불안전, 첫 낱말이 안전 목록이고 하위 조건
-    (git · npm · npx · pip 하위 명령, node · python 스크립트, 읽기 명령과 그 밖의 인자에 절대 경로 · .. 없음)을 지켜야 안전.
+    (git · npm · pip 하위 명령, 읽기 명령과 그 밖의 인자에 절대 경로 · .. 없음)을 지켜야 안전. 4차(2026-12-22): 코드를 실행하는 명령
+    (python · py · node · npx, npm test · run · start · exec)은 안전하지 않다.
     Whether Auto may run the command without an approval (pure). Shell operators or variables make it unsafe; the first
-    word must be on the safe list and meet its sub-conditions (git, npm, npx, pip subcommands; node and python scripts;
-    no absolute paths or .. in the arguments of the reading and plain commands)."""
+    word must be on the safe list and meet its sub-conditions (git, npm, pip subcommands; no absolute paths or .. in the
+    arguments of the reading and plain commands). Phase 4 (2026-12-22): commands that run code (python, py, node, npx, npm
+    test, run, start, exec) are never safe."""
     cmd = str(command or "").strip()
     if not cmd or _SHELL_OPS.search(cmd):
         return False
     words = _words(cmd)
     if not words:
+        return False
+    # 첫 낱말에 경로(/ \ 나 X:)가 있으면 안전하지 않다: 'sub\git status' 처럼 에이전트가 심은 파일을 부를 수 있다(4차 H1 보강)
+    # A first word carrying a path (/, \ or X:) is never safe: 'sub\git status' may call a file the agent planted (phase 4 H1)
+    if re.search(r"[\\/]", words[0]) or re.match(r"^[A-Za-z]:", words[0]):
         return False
     prog, args = _prog(words[0]), words[1:]
     if prog not in SAFE_COMMANDS:
@@ -368,17 +379,45 @@ def is_safe_command(command) -> bool:
         return _git_safe(args)
     if prog == "npm":
         return bool(args) and args[0].lower() in NPM_SAFE
-    if prog == "npx":
-        return bool(args) and args[0].lower() in NPX_SAFE
     if prog == "pip":
         return bool(args) and args[0].lower() in PIP_SAFE
-    if prog in ("node", "python", "py"):
-        return _script_safe(prog, args)
     if prog == "find" and any(a.lower() in FIND_ACTIONS for a in args):   # POSIX find 의 지우기 · 실행 / POSIX find actions
         return False
     if prog == "sort" and any(a.lower() in ("-o", "--output") or a.lower().startswith("--output=") for a in args):
         return False
     return not any(_abs_or_up(a) for a in args)
+
+
+def runs_from_safe_place(command, session: dict, settings: dict) -> bool:
+    """안전 목록 명령이 실제로 돌릴 파일이 에이전트가 쓸 수 없는 곳에 있는가(4차 H1 보강). 셸 내장 명령(agentic_exec.SHELL_BUILTINS,
+    확장자 없는 이름 그대로)은 True. 그 밖은 자식 환경의 PATH(+ PATHEXT)로 찾아(Windows 는 작업 폴더도 맨 앞에서 본다: 환경 변수가 막지만
+    한 겹 더) 허용 폴더(작업 · 추가 · 설정의 허용 폴더) 밖이면 True, 안이거나 찾지 못하면 False(→ auto_cmd 승인).
+    Does the file a safe-list command would run sit where the agent cannot write (phase 4 H1 follow-up)? Shell builtins
+    (agentic_exec.SHELL_BUILTINS, the bare name) are True. Others are looked up on the child environment's PATH (+ PATHEXT; on
+    Windows the work folder is checked first as well, an extra layer behind the environment variable): True outside the allowed
+    folders (work, extra and configured ones), False inside them or when nothing is found (→ an auto_cmd approval)."""
+    words = _words(str(command or "").strip()) or []
+    if not words:
+        return False
+    first = words[0]
+    if first.lower() in agentic_exec.SHELL_BUILTINS:
+        return True
+    found = agentic_exec.find_program(first, agentic_exec._child_env(), cwd=session.get("folder"), include_cwd=os.name == "nt")
+    return bool(found) and not agentic_exec.inside(found, allowed_roots(session, settings))
+
+
+def is_super(owner) -> bool:
+    """슈퍼 관리자인가(빈 신원이고 실효 권한이 None). 설정 GET 의 가림 · /hooks · hook 이벤트가 같은 함수를 쓴다(4차 H3)
+    Is this the super admin (an empty identity whose effective permission is None)? Shared by the settings GET redaction, /hooks
+    and hook events (phase 4 H3)."""
+    if str(owner or "").strip():
+        return False
+    try:
+        from app.resources_api import _eff   # 지연 임포트(순환 회피) / lazy import, no cycle
+        return _eff("") is None
+    except Exception:  # noqa: BLE001 (판단할 수 없으면 슈퍼가 아니다 / fail closed)
+        logger.warning("Agentic 슈퍼 판정 실패", exc_info=True)
+        return False
 
 
 def rule_for(tool: str, args: dict) -> dict:
@@ -507,7 +546,8 @@ def classify(session: dict, tool: str, args: dict, settings: dict) -> str | None
             return None
         if ask:
             return "ask_mode"
-        return None if is_safe_command(cmd) else "auto_cmd"
+        # 안전 목록 + 실제로 돌 파일이 에이전트가 쓸 수 없는 곳(4차 H1 보강) / safe list plus a program the agent cannot have planted
+        return None if is_safe_command(cmd) and runs_from_safe_place(cmd, session, settings) else "auto_cmd"
     if ask and tool in ASK_TOOLS and not rule_matches(rules, tool, a):
         return "ask_mode"
     return None
@@ -650,6 +690,88 @@ def feedback(name: str, detail: str, settings: dict) -> str:
         else:
             cap = MODEL_DETAIL_MAX
     return clip(detail, cap)
+
+
+# ────────────────────────────────────────────────────────
+# 승인 카드 미리보기(4차 F, 2026-12-22) / the approval card preview (phase 4 F)
+# ────────────────────────────────────────────────────────
+
+def _preview_old_local(session: dict, a: dict, settings: dict) -> tuple[str, str | None]:
+    """서버 폴더: (diff 이름, 지금 본문 또는 None = 아직 없는 파일). 비밀 파일 · .git 안 · 폴더 · 10MB 초과 · 이진 · 인코딩을 알 수 없는
+    파일은 ExecError(미리보기 없음). 쓰지 않는다 / a server folder: (diff label, current text or None for a new file); secrets, .git,
+    folders, files over 10 MB, binaries and undecodable files raise ExecError (no preview). Nothing is written."""
+    path = a.get("path")
+    if path is None or not str(path).strip():
+        raise ExecError("path 가 비어 있습니다")
+    real = agentic_exec.real_target(session["folder"], path)
+    agentic_exec._guard_protected(real)   # noqa: SLF001 (비밀 파일은 미리보기에도 싣지 않는다 / never shown, not even here)
+    if agentic_exec.in_git_dir(real) or os.path.isdir(real):
+        raise ExecError("미리보기 없음")
+    rel = make_executor(session, settings).rel(real)
+    if not os.path.exists(real):
+        return rel, None
+    if os.path.getsize(real) > min(agentic_exec.MAX_FILE_BYTES, PREVIEW_INPUT_MAX * 4):
+        raise ExecError("파일이 커서 미리보기 없음")
+    with open(real, "rb") as f:
+        data = f.read()
+    text, _enc, lossy = agentic_exec._decode_text(data)   # noqa: SLF001 (이진이면 ExecError / ExecError for binaries)
+    if lossy:
+        raise ExecError("인코딩을 알 수 없어 미리보기 없음")
+    return rel, text
+
+
+def _preview_old_browser(session: dict, a: dict) -> tuple[str, str | None]:
+    """내 컴퓨터 폴더: 브라우저에 read 하나를 맡기고 PREVIEW_BROWSER_SEC 까지만 기다린다(워커 스레드에서만). 없는 파일 = None
+    A browser folder: one read handed to the browser, waiting PREVIEW_BROWSER_SEC at most (worker threads only); missing = None"""
+    ex = agentic_browser.BrowserExecutor(session["folder"], session_id=session["id"])
+    rel = ex.resolve(a.get("path"))
+    if not rel or agentic_browser._git_part(rel):   # noqa: SLF001
+        raise ExecError("미리보기 없음")
+    try:
+        r = agentic_browser.request(session["id"], "read", {"path": rel, "max_bytes": agentic_exec.MAX_FILE_BYTES},
+                                    timeout=PREVIEW_BROWSER_SEC)
+    except agentic_browser.BrowserOpError as e:
+        if e.code == "notfound":
+            return rel, None
+        raise
+    text = r.get("text")
+    if r.get("binary") or r.get("extracted") or not isinstance(text, str) or "\ufffd" in text:
+        raise ExecError("미리보기 없음")
+    return rel, text
+
+
+def preview(session: dict, tool: str, args: dict, settings: dict) -> dict | None:
+    """승인 카드 미리보기(계약 F): write_file · edit_file 을 실제로 쓰지 않고 diff 만 계산 →
+    {"diff": unified diff(최대 20,000자), "added": n, "removed": m, "new_file": bool, "truncated": bool}. 계산 실패(파일 없음 · old
+    불일치 · 이진 · 비밀 파일 · 너무 큼 · 브라우저 응답 없음)는 None(승인은 그대로 뜬다). 동기 함수: 호출부가 워커 스레드에서 부른다.
+    The approval card preview (contract F): the diff of write_file or edit_file, computed without writing → {"diff": unified diff
+    (20,000 chars at most), "added", "removed", "new_file", "truncated"}. Any failure (missing file, old_string mismatch, binary,
+    secrets file, too large, no browser answer) gives None and the approval shows as before. Synchronous: call it in a worker thread."""
+    if tool not in PREVIEW_TOOLS:
+        return None
+    a = args if isinstance(args, dict) else {}
+    try:
+        if agentic_browser.is_browser(session):
+            rel, old = _preview_old_browser(session, a)
+        else:
+            rel, old = _preview_old_local(session, a, settings)
+        if tool == "write_file":
+            if "content" not in a:
+                return None
+            new = "" if a.get("content") is None else str(a.get("content"))
+        else:
+            if old is None:   # 고칠 파일이 없다(실행이 실패 메시지를 낸다) / nothing to edit; the run reports it
+                return None
+            new, _n = agentic_exec.compute_edit(old, a.get("old_string"), a.get("new_string"), _bool(a.get("replace_all")))
+        if len(old or "") + len(new) > PREVIEW_INPUT_MAX:
+            return None
+        diff, added, removed = agentic_exec.unified_diff(rel, old or "", new)
+    except Exception:  # noqa: BLE001 (미리보기는 승인을 막지 않는다 / the preview never blocks the approval)
+        logger.debug("Agentic 미리보기 없음 tool=%s", tool, exc_info=True)
+        return None
+    truncated = len(diff) > PREVIEW_DIFF_MAX
+    return {"diff": diff[:PREVIEW_DIFF_MAX] if truncated else diff, "added": int(added), "removed": int(removed),
+            "new_file": old is None, "truncated": truncated}
 
 
 # ────────────────────────────────────────────────────────
@@ -808,29 +930,67 @@ def _decode_page(data: bytes, charset: str | None) -> str:
 _TEXTUAL = ("text/", "application/json", "application/xml", "application/xhtml", "application/javascript", "+xml", "+json")
 
 
+def _vet_fetch(url: str) -> tuple[httpx.URL, list[str]]:
+    """fetch_page 주소 검사(4차 H2, 2026-12-22) → (httpx.URL, 접속할 IP 들). flow_api_call.check_url(경로 규칙 · 사설망) 뒤 이름을 한
+    번만 풀어 그 IP 들을 다시 검사한다(공용 주소만, 예외는 루프백의 데모 /mock/… 와 FLOW_API_ALLOW_PRIVATE). 접속은 이 IP 로만 한다:
+    이름을 다시 풀지 않아 검사와 접속 사이에 DNS 답이 바뀌는 틈이 없다(agent_connections._vet 과 같은 방식). 안 되면 ValueError.
+    Vet a fetch_page URL (phase 4 H2, 2026-12-22) → (httpx.URL, the IPs to connect to): after flow_api_call.check_url (path rules,
+    private networks) the name is resolved once and those IPs are checked again (public only, except the loopback demo /mock/… and
+    FLOW_API_ALLOW_PRIVATE). Only these IPs are used, so no DNS answer can change between the check and the connection (the
+    agent_connections._vet way). ValueError when refused."""
+    flow_api_call.check_url(url)
+    u = httpx.URL(url)
+    port = u.port if u.port is not None else (443 if u.scheme == "https" else 80)
+    host = u.raw_host.decode("ascii", "replace")
+    try:
+        infos = (RESOLVE or socket.getaddrinfo)(host, port, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, UnicodeError, OverflowError) as e:
+        raise ValueError(f"주소를 찾을 수 없습니다: {host}") from e
+    from app import browse   # 공용 주소 판정(IPv6 우회 꼴 포함) / the public-address rule, IPv6 tricks included
+    mock = u.raw_path.split(b"?", 1)[0].decode("ascii", "replace").startswith("/mock/")
+    ips = []
+    for info in infos or []:
+        ip = ipaddress.ip_address(str(info[4][0]).split("%", 1)[0])
+        if not (browse._public(ip) or (mock and ip.is_loopback) or flow_api_call._allow_private()):  # noqa: SLF001
+            raise ValueError("사내망·내부 주소로는 호출할 수 없습니다 (데모 가상 API /mock/… 는 허용)")
+        ips.append(str(ip))
+    if not ips:
+        raise ValueError(f"주소를 찾을 수 없습니다: {host}")
+    return u, list(dict.fromkeys(ips))
+
+
 def _t_fetch_page(a, ex, settings, approved):
     url = _req(a, "url").strip()
     try:
-        flow_api_call.check_url(url)   # 사설망 · 루프백 차단 / private-network and loopback guard
+        u, ips = _vet_fetch(url)   # 사설망 · 루프백 차단 + 검사한 IP 고정 / the private-network guard, pinned to the vetted IPs
     except ValueError as e:
         raise ExecError(f"이 주소는 읽을 수 없습니다: {e}") from e
+    # 접속은 검사한 IP 로, Host 머리말 · TLS SNI 는 원래 이름(인증서도 원래 이름으로 검사), 환경 변수 프록시는 쓰지 않는다
+    # Connect to the vetted IP with the original name in the Host header and TLS SNI (certificates checked against it), no proxies
+    headers = {"User-Agent": FETCH_UA, "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5", "Host": u.netloc.decode("ascii")}
+    ext = {"sni_hostname": u.raw_host.decode("ascii")} if u.scheme == "https" else {}
     try:
-        with httpx.Client(timeout=FETCH_TIMEOUT, follow_redirects=False, transport=TRANSPORT,
-                          headers={"User-Agent": FETCH_UA, "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5"}) as client:
-            with client.stream("GET", url) as r:
-                if 300 <= r.status_code < 400:
-                    loc = r.headers.get("location") or ""
-                    target = str(r.url.join(loc)) if loc else "(주소 없음)"
-                    raise ExecError(f"HTTP {r.status_code} 리다이렉트: {target}. 리다이렉트는 따라가지 않으니 그 주소로 다시 부르세요")
-                if r.status_code >= 400:
-                    raise ExecError(f"HTTP {r.status_code}")
-                ctype = (r.headers.get("content-type") or "").lower()
-                buf = bytearray()
-                for chunk in r.iter_bytes():
-                    buf += chunk
-                    if len(buf) >= FETCH_MAX_BYTES:
-                        break
-                charset = r.charset_encoding
+        with httpx.Client(timeout=FETCH_TIMEOUT, follow_redirects=False, trust_env=False, transport=TRANSPORT) as client:
+            for n, ip in enumerate(ips):
+                try:
+                    with client.stream("GET", u.copy_with(host=ip), headers=headers, extensions=ext) as r:
+                        if 300 <= r.status_code < 400:
+                            loc = r.headers.get("location") or ""
+                            target = str(u.join(loc)) if loc else "(주소 없음)"   # 원래 이름 기준 / against the original name
+                            raise ExecError(f"HTTP {r.status_code} 리다이렉트: {target}. 리다이렉트는 따라가지 않으니 그 주소로 다시 부르세요")
+                        if r.status_code >= 400:
+                            raise ExecError(f"HTTP {r.status_code}")
+                        ctype = (r.headers.get("content-type") or "").lower()
+                        buf = bytearray()
+                        for chunk in r.iter_bytes():
+                            buf += chunk
+                            if len(buf) >= FETCH_MAX_BYTES:
+                                break
+                        charset = r.charset_encoding
+                    break
+                except httpx.ConnectError:   # 다음 검사한 주소로(IPv6 를 먼저 주는데 서버가 IPv4 만 들을 때) / the next vetted address
+                    if n == len(ips) - 1:
+                        raise
     except httpx.TimeoutException as e:
         raise ExecError(f"시간 초과({FETCH_TIMEOUT}초)") from e
     except httpx.HTTPError as e:
