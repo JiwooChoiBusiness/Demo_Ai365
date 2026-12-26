@@ -359,15 +359,10 @@ def build_pv_tree() -> list[dict]:
         {"id": "m_admin", "label": "관리 센터", "kind": "menu"},
         # Agentic 모드(2026-10-19): 홈의 Chat | Agentic 알약과 Agentic 셸. 기본은 끔(슈퍼는 항상) / the home pill and the Agentic shell; off by default, super always
         {"id": "m_agentic", "label": "Agentic", "kind": "menu"},
-        # AI Agent 플랫폼(2026-12-04): 홈 [AI Agent] 아이콘과 /agent-platform. 메뉴 m_aplat 이 있으면 사용자(실행), 그 아래 잎 없는 축 p_aplat 의
-        # 열람 = 개발자 · 관리 = 관리자(access.platform_role). 정하지 않은 사람은 들어가지 못하고(기본 차단, 슈퍼관리자는 늘 플랫폼 운영자),
-        # p_aplat 은 항상 있어 부팅 정리에 지워지지 않는다.
-        # AI Agent platform (2026-12-04): the home [AI Agent] icon and /agent-platform. The m_aplat menu = user (run); under it the leafless
-        # p_aplat axis gives view = developer and manage = admin (access.platform_role). Nobody gets in unless set (blocked by default; the
-        # super admin is always the platform operator); p_aplat is always present, so the boot-time sanitize never drops it.
-        {"id": "m_aplat", "label": "AI Agent 플랫폼", "kind": "menu", "children": [
-            {"id": "p_aplat", "label": "AI Agent 플랫폼", "kind": "page"},
-        ]},
+        # AI Agent 플랫폼 메뉴 m_aplat · 축 p_aplat(2026-12-04)은 2026-12-26 사용자 지시로 지웠다. 그룹에 남은 m_aplat · p_aplat grant · 예외는
+        # 부팅 때 _sanitize_groups 가 걷어 내고, 그룹 menus 에 남은 m_aplat 은 여는 것이 없어 무시된다.
+        # The AI Agent platform menu m_aplat and axis p_aplat (2026-12-04) were removed on 2026-12-26 (user request). Leftover grants and
+        # exceptions on them are pruned at boot by _sanitize_groups; a leftover m_aplat in a group's menus opens nothing and is ignored.
     ]
 
 

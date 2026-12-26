@@ -941,11 +941,6 @@ const AI365_KO2EN = {
   '반려한 사람': 'Rejected by', '반려 시각': 'Rejected at', '반려 사유': 'Rejection reason', '반려 사유(선택)': 'Rejection reason (optional)',
   '반려하기': 'Confirm rejection', '마지막 호출': 'Last call', '자동 승인': 'Auto-approved', '사용 중': 'In service', '꺼짐': 'Switched off',
   '다시 연결 필요': 'Needs reconnecting', '인증 없음': 'No authentication',
-  // AI Agent 플랫폼 접근 수준(2026-12-04, 접근 권한 설정 카드 · 그룹 상세 탭 · 실효 권한 조회; 사용자 · 관리자 · 차단은 위 항목을 쓴다)
-  // the AI Agent platform access level (access card, group detail tab, effective-permission preview; 사용자, 관리자 and 차단 reuse the entries above)
-  'AI Agent 플랫폼': 'AI Agent platform', '개발자': 'Developer',
-  '정하지 않은 사람은 들어가지 못합니다. 사용자는 허용된 에이전트를 실행하고, 개발자는 에이전트를 만들고, 관리자는 API와 권한을 관리합니다.': 'People without a level cannot enter. Users run allowed agents, developers build agents and admins manage APIs and permissions.',
-  'AI Agent 플랫폼에 들어갈 수 있는 사용자가 없습니다.': 'No one can enter the AI Agent platform.', '(정하지 않은 사람은 들어가지 못합니다)': '(people without a level cannot enter)',
   '기본': 'Basic',
   '액션': 'Actions',
   '위젯': 'Widget',
@@ -1664,8 +1659,8 @@ const AI365_KO2EN = {
   '전체 게시판은 읽기 전용이라 새 글이 올라오지 않습니다.': 'The all-hands board is read-only, so no new posts arrive here.',
   '리포트 에이전트에서 [저장]을 누르면 여기에 담깁니다.': 'Press [Save] in the report agent to keep a dashboard here.',
   // 게시판 화면 개편(2026-10-06, 사용자 시안): 첫 화면 카드 · 목록 조회 줄 · 상세 동작 / board redesign: hub cards, list filter bar, detail actions
-  // AI Agent 플랫폼 데모(2026-12-03) / the AI Agent platform demo
-  '데모': 'Demo', '홈으로': 'Back to Home',
+  // AI Agent 빈 화면 머리줄의 뒤로 버튼(2026-12-03, 2026-12-26 화면을 비움) / the back button in the blank AI Agent view's header
+  '홈으로': 'Back to Home',
   // 내 보관소 '내 파일'(2026-12-01, docs/file-shell.md) / my files in the library
   '내가 저장한 리포트 · 대시보드와 만든 파일을 모아 봅니다.': 'Reports, dashboards and files you made, in one place.',
   '리포트 · 대시보드': 'Reports & dashboards', '내 파일': 'My files',
@@ -15112,18 +15107,15 @@ function ai365DangerConfirm(opts) {
    Chat | Agentic toggle (user request 2026-10-16: "one more tab, Agentic shows an empty screen"): a pill centred in the home
    sub-header (the model-button row). Agentic shows an empty view (#viewWork) only; its features come later. Chat returns home.
    Injected at runtime; the mockup's home and chat markup stay untouched. The labels stay English in both languages.
-   2026-12-01 사용자 지시 "Chat / Agentic 옆에 Build mode 하나 더, 창은 일단 비워둬": 세 번째 알약 Build → 빈 화면 #viewBuild(뷰 이름 'build').
-   m_agentic 권한이 없으면 알약 전체가 아니라 Agentic 버튼만 숨긴다(Build 는 아직 권한 축이 없다).
-   2026-12-01 user request "one more next to Chat / Agentic, Build mode, leave its window empty for now": a third pill Build opens the
-   empty view #viewBuild (view name 'build'). Without m_agentic only the Agentic button hides, not the whole pill (Build has no permission axis yet).
+   세 번째 알약 Build(2026-12-01, 빈 화면)는 2026-12-26 삭제. / The third pill Build (2026-12-01, an empty view) was removed on 2026-12-26.
 ===================================================================== */
 (function ai365ChatAgentic() {
-  const MODES = ['chat', 'agentic', 'build'];
-  const LABEL = { chat: 'Chat', agentic: 'Agentic', build: 'Build' };
-  const VIEW = { chat: 'home', agentic: 'work', build: 'build' };   // 모드 → 뷰 이름 / mode → view name
+  const MODES = ['chat', 'agentic'];
+  const LABEL = { chat: 'Chat', agentic: 'Agentic' };
+  const VIEW = { chat: 'home', agentic: 'work' };   // 모드 → 뷰 이름 / mode → view name
   let mode = 'chat';
   function segHtml() {
-    return '<div class="ai365-ca" data-i18n-skip role="tablist" aria-label="Chat / Agentic / Build">' + MODES.map(function (m) {
+    return '<div class="ai365-ca" data-i18n-skip role="tablist" aria-label="Chat / Agentic">' + MODES.map(function (m) {
       const on = mode === m;
       return '<button type="button" class="ai365-ca-btn' + (on ? ' on' : '') + '" data-ca="' + m + '" role="tab" aria-selected="' + on + '">' + LABEL[m] + '</button>';
     }).join('') + '</div>';
@@ -15139,19 +15131,12 @@ function ai365DangerConfirm(opts) {
       const chat = document.getElementById('viewChat'), main = document.querySelector('main.main');
       if (chat && chat.parentNode) chat.parentNode.insertBefore(work, chat); else if (main) main.appendChild(work);
     }
-    if (!document.getElementById('viewBuild')) {   // Build 빈 화면(2026-12-01): 머리줄(알약만) + 빈 본문 / the empty Build view: a sub-header with the pill only
-      const build = document.createElement('div');
-      build.className = 'view'; build.id = 'viewBuild';
-      build.innerHTML = '<div class="sub-header">' + segHtml() + '</div><div class="ai365-ca-blank"></div>';
-      const chat = document.getElementById('viewChat'), main = document.querySelector('main.main');
-      if (chat && chat.parentNode) chat.parentNode.insertBefore(build, chat); else if (main) main.appendChild(build);
-    }
   }
   // 메뉴 권한 m_agentic(2026-10-19): 없으면 알약을 숨기고 Agentic 화면으로 가지 않는다(슈퍼는 항상 됨) / without the m_agentic menu permission the pill is hidden and the view refused (super always may)
   function allowed() { return (typeof window.AI365_canMenu === 'function') ? window.AI365_canMenu('m_agentic') : true; }
   function gate() {
     const ok = allowed();
-    Array.prototype.slice.call(document.querySelectorAll('.ai365-ca [data-ca="agentic"]')).forEach(function (el) { el.style.display = ok ? '' : 'none'; });
+    Array.prototype.slice.call(document.querySelectorAll('.ai365-ca')).forEach(function (el) { el.style.display = ok ? '' : 'none'; });
     if (!ok && mode === 'agentic' && typeof window.showView === 'function') window.showView('home');
   }
   const prevEff = window.AI365_applyEffective;
@@ -15169,14 +15154,11 @@ function ai365DangerConfirm(opts) {
       ensure();
       const work = document.getElementById('viewWork');
       if (work) work.classList.toggle('active', name === 'work');
-      const build = document.getElementById('viewBuild');
-      if (build) build.classList.toggle('active', name === 'build');
-      const want = name === 'work' ? 'agentic' : name === 'build' ? 'build' : 'chat';
+      const want = name === 'work' ? 'agentic' : 'chat';
       if (mode !== want) {
-        const wasAgentic = mode === 'agentic';
         mode = want; paint();
         // Agentic 셸(static/agentic.js)이 이 신호로 마운트 · 해제한다(2026-10-19) / static/agentic.js mounts and unmounts the shell on this signal
-        if (wasAgentic || mode === 'agentic') document.dispatchEvent(new CustomEvent('ai365:agentic', { detail: { on: mode === 'agentic' } }));
+        document.dispatchEvent(new CustomEvent('ai365:agentic', { detail: { on: mode === 'agentic' } }));
       }
       return r;
     };
@@ -15194,7 +15176,7 @@ function ai365DangerConfirm(opts) {
     '.ai365-ca-btn:hover{background:var(--ds-bg-1-hover);border-color:var(--ds-stroke-1-hover);color:var(--ds-fg-2-hover);}',
     '.ai365-ca-btn.on,.ai365-ca-btn.on:hover{background:var(--ds-brand-bg-2);border-color:var(--ds-compound-brand);color:var(--ds-fg-brand-2);font-weight:600;box-shadow:none;}',
     '.ai365-ca-btn:focus-visible{outline:none;box-shadow:var(--ds-focus-ring);}',
-    '#viewWork .ai365-ca-blank,#viewBuild .ai365-ca-blank{flex:1;min-height:0;}',
+    '#viewWork .ai365-ca-blank{flex:1;min-height:0;}',
   ].join('\n');
   document.head.appendChild(st);
   function boot() { ensure(); gate(); }
@@ -16308,45 +16290,25 @@ body.ai365-gwset-on .hdr-fixed{display:none;}
 })();
 
 /* =====================================================================
-   AI Agent 플랫폼 데모(2026-12-03 사용자 지시 "기존 업무 자동화 옆에 아이콘을 하나 새로 파서 거기에 넣어줘, 일단 데모니깐"):
-   홈 빠른 실행 줄 맨 끝(업무 자동화 오른쪽)에 [AI Agent] 아이콘을 붙이고, 누르면 앱 안 화면 #viewAgentPlat 에 /agent-platform
-   (AI365 Agent Platform 을 우리 디자인으로 다시 그린 클릭형 목업)을 임베드한다.
-   - 빠른 실행 줄은 버튼 순서(인덱스)로 권한(목업 qaDoms)과 클릭(AI365_FLOW_DOMAINS)을 정하므로 맨 끝에 덧붙이고, 클릭은 여기서 따로 받는다.
-   - 권한: 처음에는 업무 자동화 아이콘과 같이 잠기고 풀렸다(p_auto). 2026-12-04 부터는 아래 접근 수준(m_aplat)을 따른다.
-   - 화면은 처음 열 때 src 를 넣는다(앱을 열 때마다 불러오지 않게).
-   AI Agent platform demo (user request 2026-12-03): an [AI Agent] icon at the end of the home quick-action row (right of Automation)
-   opens the in-app view #viewAgentPlat embedding /agent-platform (a clickable mock-up of the reference AI365 Agent Platform in our design).
-   The row decides permission and clicks by button index, so the button is appended and its click handled here. Its lock first followed
-   the Automation icon (p_auto); since 2026-12-04 it follows the access levels below (m_aplat). The iframe src is set on first open.
-   2026-12-04 사용자 결정: 앱 안에서는 /agent-platform?embed=1 로 연다(플랫폼이 자체 경로 줄 · [홈]을 숨김). 경로는 하나로 합친다:
-   플랫폼이 렌더마다 {type:'ai365-ap-crumbs', items:[{label, hash}]} 를 보내면(이 iframe · 같은 원점만 받음) 머리줄에 앱 Breadcrumb 모양
-   ‹(앱 홈) AI Agent(플랫폼 #home) › 플랫폼 경로 … 데모 로 그리고, 누르면 {type:'ai365-ap-go', hash} 를 iframe 에 보낸다('#' 주소만).
-   이 화면에 들어오면 사이드바(#sidebar)를 접고, 나갈 때는 들어오기 전에 펼쳐져 있었고 그사이 사용자가 펼치지 않았을 때만 다시 편다.
-   User decisions 2026-12-04: in the app the page opens as /agent-platform?embed=1 (the platform hides its own trail and [Home]). The
-   trail is unified: on every render the platform posts {type:'ai365-ap-crumbs', items:[{label, hash}]} (accepted from this iframe and the
-   same origin only), drawn in the header like the app Breadcrumb as ‹ (app home) AI Agent (platform #home) › platform crumbs … Demo;
-   a click posts {type:'ai365-ap-go', hash} to the iframe ('#' hashes only). Entering the view collapses #sidebar; leaving expands it
-   again only if it was expanded before entering and the user did not expand it meanwhile.
-   2026-12-04 접근 수준(사용자 결정): 잠금은 업무 자동화(p_auto)가 아니라 메뉴 권한 m_aplat(관리 센터 › 접근 권한 설정의 'AI Agent 플랫폼'
-   카드: 차단 / 사용자 / 개발자 / 관리자, 정하지 않은 사람은 못 들어감)을 따르고 슈퍼관리자는 늘 열 수 있다. iframe 주소에 보기 사용자 번호를
-   싣고(/agent-platform?embed=1&as=<번호>, 슈퍼관리자는 as 없음) 플랫폼이 /api/agent-platform/role 로 역할을 받는다. 보기 사용자를 바꾸면
-   (AI365_applyEffective) 다시 판정하고, 열려 있는 플랫폼은 새 번호로 다시 읽으며, 권한을 잃으면 홈으로 돌아가고 iframe 을 비운다.
-   Access levels (user decision 2026-12-04): the lock follows the m_aplat menu permission (the 'AI Agent platform' card in Admin Center ›
-   access settings: blocked / user / developer / admin; nobody gets in unless set) instead of p_auto, and the super admin always may. The
-   iframe URL carries the view-as user number (as=, none for the super admin) so the platform fetches its role from
-   /api/agent-platform/role. A view-as switch re-gates; an open platform reloads under the new number, and losing access goes home and
-   blanks the frame.
+   AI Agent 빈 화면(2026-12-26 사용자 지시 "Build칸은 아예 삭제, AI agent 칸은 비워줘", "메인채팅창에서 들어가는 칸은 냅둬도 되는데,
+   그 화면은 싹 비워줘"): 홈 빠른 실행 줄 맨 끝(업무 자동화 오른쪽)의 [AI Agent] 아이콘과 앱 안 화면 #viewAgentPlat 만 남긴다.
+   화면 = 머리줄(‹ 홈으로 · AI Agent)과 빈 본문이고, 접근 권한 없이 모두에게 열린다. 이 자리에 들어갈 기능은 아직 정하지 않았다.
+   - 빠른 실행 줄은 버튼 순서(인덱스)로 권한(목업 qaDoms)과 클릭(AI365_FLOW_DOMAINS)을 정하므로 맨 끝에 덧붙이고, 클릭은 여기서 따로 받는다
+     (목업 마스킹은 도메인이 없는 다섯째 버튼을 늘 풀어 둔다).
+   - 종전 AI Agent 플랫폼 데모(2026-12-03~12-05: iframe /agent-platform · /api/agent-platform/* · 접근 수준 m_aplat · p_aplat ·
+     들어올 때 사이드바 접기)는 2026-12-26 삭제.
+   The blank AI Agent view (user request 2026-12-26: delete Build, empty the AI Agent view and keep its entry): only the [AI Agent] icon
+   at the end of the home quick-action row (right of Automation) and the in-app view #viewAgentPlat remain. The view is a header
+   (‹ back home, AI Agent) and an empty body, open to everyone without an access level; what goes here is not decided yet. The row
+   decides permission and clicks by button index, so the button is appended and its click handled here (the mockup masking always
+   unlocks this fifth, domain-less button). The earlier AI Agent platform demo (2026-12-03 to 12-05: the /agent-platform iframe,
+   /api/agent-platform/*, the m_aplat and p_aplat access levels and the sidebar collapse on entry) was removed on 2026-12-26.
 ===================================================================== */
 (function ai365AgentPlatform() {
   const VIEW = 'agentplat';
   const ICON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4"/><circle cx="12" cy="3.2" r="1"/><circle cx="9" cy="12.5" r="1.1" fill="currentColor" stroke="none"/>' +
     '<circle cx="15" cy="12.5" r="1.1" fill="currentColor" stroke="none"/><path d="M9.5 16h5"/><path d="M2 12v3M22 12v3"/></svg>';
-  // 메뉴 권한 m_aplat(2026-12-04): 없으면 아이콘을 잠그고 화면으로 가지 않는다(슈퍼관리자는 늘 됨) / without the m_aplat menu permission the icon locks and the view is refused (the super admin always may)
-  function allowed() { return (typeof window.AI365_canMenu === 'function') ? window.AI365_canMenu('m_aplat') : true; }
-  // 보기 사용자 번호(숫자만, 슈퍼관리자 = '') → iframe 주소의 as / the view-as user number (digits only, '' for the super admin) → as= in the frame URL
-  function actingNo() { const u = window.AI365_ACTING_USER; const n = (u && u.no != null) ? String(u.no) : ''; return /^\d+$/.test(n) ? n : ''; }
-  function frameSrc() { const a = actingNo(); return '/agent-platform?embed=1' + (a ? '&as=' + encodeURIComponent(a) : ''); }
   function ensureButton() {
     const row = document.querySelector('#viewHome .quick-actions');
     if (!row || row.querySelector('[data-qa="agentplat"]')) return;
@@ -16356,166 +16318,61 @@ body.ai365-gwset-on .hdr-fixed{display:none;}
     row.appendChild(b);
   }
   const IC_BACK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>';
-  const IC_SEP = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>';
-  function frame() { return document.querySelector('#viewAgentPlat .ai365-ap-frame'); }
-  // 경로 줄(앱 Breadcrumb 모양): ‹ AI Agent › 플랫폼 경로 …, 마지막 = 지금 화면. 플랫폼 이름표는 플랫폼 글 그대로(번역 걷기에서 뺌)
-  // The trail (app Breadcrumb look): ‹ AI Agent › platform crumbs …, the last one is the current page; platform labels stay as sent (skipped by the i18n walk)
-  let apItems = [], apPainted = '';
-  function paintCrumbs() {
+  // 머리줄(앱 Breadcrumb 모양): ‹(홈으로) AI Agent. 'AI Agent' 는 두 언어 모두 그대로(번역 걷기에서 뺌), 뒤로 버튼 · 위치 이름표는 지금 언어로
+  // The header (app Breadcrumb look): ‹ (back home) AI Agent; 'AI Agent' stays as is in both languages (skipped by the i18n walk), the back and nav labels follow the language
+  function paintHead() {
     const nav = document.querySelector('#viewAgentPlat .ai365-ap-crumbs');
     if (!nav) return;
-    const lang = (typeof ai365CurrentLang === 'function') ? ai365CurrentLang() : 'ko', key = lang + '|' + JSON.stringify(apItems);
-    if (key === apPainted) return;   // 같은 경로면 그대로(포커스 유지) / unchanged trail: leave it (keeps focus)
-    apPainted = key;
     const T = function (s) { return (typeof ai365T === 'function') ? ai365T(s) : s; };
-    const all = [{ label: 'AI Agent', hash: '#home' }].concat(apItems);
-    let h = '<button type="button" class="ai365-ap-back" data-ap-back aria-label="' + ai365Esc(T('홈으로')) + '" title="' + ai365Esc(T('홈으로')) + '">' + IC_BACK + '</button>';
-    all.forEach(function (it, i) {
-      if (i) h += '<span class="sep" aria-hidden="true">' + IC_SEP + '</span>';
-      const lb = ai365Esc(it.label);
-      if (i === all.length - 1) h += '<span class="cur" aria-current="page" data-i18n-skip>' + lb + '</span>';
-      else if (it.hash) h += '<button type="button" class="lk" data-ap-go="' + ai365Esc(it.hash) + '" data-i18n-skip>' + lb + '</button>';
-      else h += '<span class="tx" data-i18n-skip>' + lb + '</span>';
-    });
-    nav.innerHTML = h;
+    nav.innerHTML = '<button type="button" class="ai365-ap-back" data-ap-back aria-label="' + ai365Esc(T('홈으로')) + '" title="' + ai365Esc(T('홈으로')) + '">' + IC_BACK + '</button>'
+      + '<span class="cur" aria-current="page" data-i18n-skip>AI Agent</span>';
     nav.setAttribute('aria-label', T('위치'));
-    const tag = document.querySelector('#viewAgentPlat .ai365-ap-tag');
-    if (tag) tag.textContent = T('데모');
-  }
-  // 사이드바: 들어오면 접고, 나갈 때는 '들어오기 전에 펼쳐져 있었고 그사이 사용자가 펼치지 않았을 때'만 다시 편다
-  // Sidebar: collapse on entering; on leaving, expand again only if it was expanded before entering and the user did not expand it meanwhile
-  let sbMemo = null, sbWatching = false;   // sbMemo = { restore, touched } 이 화면에 있는 동안 / while this view is on screen
-  function sbWatch(sb) {
-    if (sbWatching || !window.MutationObserver) return;
-    sbWatching = true;
-    new MutationObserver(function () { if (sbMemo && !sb.classList.contains('collapsed')) sbMemo.touched = true; }).observe(sb, { attributes: true, attributeFilter: ['class'] });
-  }
-  function sbEnter() {
-    const sb = document.getElementById('sidebar');
-    if (!sb) return;
-    sbWatch(sb);
-    const wasOpen = !sb.classList.contains('collapsed');
-    sbMemo = { restore: wasOpen, touched: false };
-    if (wasOpen) sb.classList.add('collapsed');
-  }
-  function sbLeave() {
-    const sb = document.getElementById('sidebar'), m = sbMemo;
-    sbMemo = null;
-    if (sb && m && m.restore && !m.touched && sb.classList.contains('collapsed')) sb.classList.remove('collapsed');
   }
   function ensureView() {
     if (document.getElementById('viewAgentPlat')) return;
     const v = document.createElement('div');
     v.className = 'view'; v.id = 'viewAgentPlat';
-    v.innerHTML = '<div class="sub-header ai365-ap-head"><nav class="ai365-ap-crumbs"></nav><span class="ai365-ap-tag"></span></div>' +
-      '<div class="ai365-ap-body"><iframe class="ai365-ap-frame" title="AI Agent 플랫폼"></iframe></div>';
+    v.innerHTML = '<div class="sub-header ai365-ap-head"><nav class="ai365-ap-crumbs"></nav></div><div class="ai365-ap-body"></div>';   // 본문은 비워 둔다 / the body stays empty
     const chat = document.getElementById('viewChat'), main = document.querySelector('main.main');
     if (chat && chat.parentNode) chat.parentNode.insertBefore(v, chat); else if (main) main.appendChild(v);
-    apPainted = '';
-    paintCrumbs();   // 첫 경로 = ‹ AI Agent / the first trail
-  }
-  // iframe 을 이 주소로(같으면 그대로 두어 열 때마다 다시 읽지 않는다). 주소가 바뀌면 앱 머리줄의 옛 경로도 비운다
-  // point the frame at this URL (unchanged = no reload on every open); a new URL also clears the old trail in the app header
-  function setSrc(f, src) {
-    if (!f || f.getAttribute('src') === src) return;
-    apItems = []; apPainted = ''; paintCrumbs();
-    f.setAttribute('src', src);
-  }
-  function open() {
-    if (!allowed()) return;   // 잠긴 아이콘은 클릭 처리기가 먼저 막는다 / a locked icon is already stopped by the click handlers
-    if (typeof window.showView === 'function') window.showView(VIEW);   // 래퍼가 iframe 주소를 맞춘다 / the wrapper sets the frame URL
+    paintHead();
   }
   if (typeof window.showView === 'function') {   // 'agentplat' = 이 화면, 다른 뷰로 가면 숨김 / this view, hidden on any other view
     const prev = window.showView;
     window.showView = function (name) {
-      if (name === VIEW && !allowed()) name = 'home';   // 권한 없는 직접 진입 차단(2026-12-04) / refuse a direct entry without the permission
-      const v0 = document.getElementById('viewAgentPlat'), was = !!(v0 && v0.classList.contains('active'));   // 목업 showView 가 손대기 전에 / before the mockup's showView touches it
       const r = prev.call(this, name);
       ensureView();
-      const v = document.getElementById('viewAgentPlat'), on = name === VIEW;
-      if (v) v.classList.toggle('active', on);
-      // embed=1: 플랫폼이 자체 경로 줄 · [홈]을 숨긴다, as = 보기 사용자 번호(슈퍼관리자는 없음) / embed=1 hides the platform's own trail and [Home]; as = the view-as user (none for the super admin)
-      if (on) setSrc(frame(), frameSrc());
-      // 새로 들어올 때는 늘 플랫폼 홈(공통 채팅)에서 시작(2026-12-04 사용자 지시): 이미 읽힌 틀은 #home 으로 보낸다. 새로 읽는 틀은 플랫폼이 임베드에서 마지막 주소를 되살리지 않는다
-      // a fresh entry always starts at the platform home, the shared chat (user request 2026-12-04): an already loaded frame is sent to #home;
-      // a frame that loads anew starts there because the platform skips restoring its last address when embedded
-      if (on && !was) { const f = frame(); try { if (f && f.contentWindow && f.getAttribute('src') === frameSrc()) f.contentWindow.postMessage({ type: 'ai365-ap-go', hash: '#home' }, location.origin); } catch (e) { /* 틀이 아직 없음 / no frame yet */ } }
-      if (on && !was) sbEnter(); else if (!on && was) sbLeave();
+      const v = document.getElementById('viewAgentPlat');
+      if (v) v.classList.toggle('active', name === VIEW);
       return r;
     };
   }
-  // 보기 사용자 전환(AI365_applyEffective) · 처음 열 때: 아이콘 잠금을 다시 정하고, 열려 있는 플랫폼은 새 번호로 다시 읽고(닫혀 있으면 다음에 열 때),
-  // 권한을 잃으면 홈으로 돌아가 iframe 을 비운다(옛 신원의 화면을 남기지 않는다)
-  // after a view-as switch (AI365_applyEffective) and at boot: re-decide the icon lock, reload an open platform under the new number (a closed one
-  // reloads on its next open), and on losing access go home and blank the frame (nothing of the old identity stays)
-  function gate() {
-    const ok = allowed(), b = document.querySelector('#viewHome .quick-action[data-qa="agentplat"]');
-    if (b) b.classList.toggle('qa-locked', !ok);
-    const v = document.getElementById('viewAgentPlat'), on = !!(v && v.classList.contains('active')), f = frame();
-    if (!ok) {
-      if (on && typeof window.showView === 'function') window.showView('home');
-      if (f && f.getAttribute('src')) setSrc(f, 'about:blank');
-      return;
-    }
-    const cur = f ? f.getAttribute('src') : '';
-    if (cur && cur !== frameSrc()) setSrc(f, on ? frameSrc() : 'about:blank');
-  }
-  // 플랫폼이 렌더마다 보내는 경로: 이 iframe · 같은 원점만, 이름표 80자 · 8개까지, 주소는 '#'로 시작하는 것만
-  // The trail the platform posts on every render: this iframe and the same origin only, labels up to 80 characters and 8 items, '#' hashes only
-  window.addEventListener('message', function (ev) {
-    const f = frame();
-    if (!f || ev.source !== f.contentWindow || ev.origin !== location.origin) return;
-    const d = ev.data;
-    if (!d || d.type !== 'ai365-ap-crumbs' || !Array.isArray(d.items)) return;
-    apItems = d.items.slice(0, 8).map(function (it) {
-      return { label: String((it && it.label) || '').slice(0, 80), hash: (it && typeof it.hash === 'string' && /^#/.test(it.hash)) ? it.hash.slice(0, 300) : '' };
-    }).filter(function (it) { return it.label; });
-    paintCrumbs();
-  });
   // 빠른 실행 클릭(캡처 단계): 다른 빠른 실행 처리기는 이 버튼을 모르므로 여기서 받고 멈춘다 / the other quick-action handlers do not know this button
   document.addEventListener('click', function (e) {
-    const b = e.target.closest && e.target.closest('#viewHome .quick-action[data-qa="agentplat"]');
-    if (b) {
+    if (e.target.closest && e.target.closest('#viewHome .quick-action[data-qa="agentplat"]')) {
       e.stopImmediatePropagation(); e.preventDefault();
-      if (b.classList.contains('qa-locked')) { if (typeof toast === 'function') toast(ai365T('이 분야를 열람할 권한이 없습니다.')); return; }
-      open();
+      if (typeof window.showView === 'function') window.showView(VIEW);
       return;
     }
-    if (e.target.closest && e.target.closest('[data-ap-back]')) { e.preventDefault(); if (typeof window.showView === 'function') window.showView('home'); return; }
-    // 경로 누르기 → 플랫폼 iframe 에 그 '#' 주소(같은 원점에만) / a crumb click sends its '#' hash to the platform frame (same origin only)
-    const g = e.target.closest && e.target.closest('#viewAgentPlat [data-ap-go]');
-    if (g) {
-      e.preventDefault();
-      const f = frame(), hash = g.getAttribute('data-ap-go') || '';
-      if (f && f.contentWindow && /^#/.test(hash)) f.contentWindow.postMessage({ type: 'ai365-ap-go', hash: hash }, location.origin);
-      return;
-    }
-    // 언어 토글 뒤 고정 글(홈으로 · 데모 · 위치)을 지금 언어로 다시 / after the language toggle, repaint the fixed labels in the new language
+    if (e.target.closest && e.target.closest('#viewAgentPlat [data-ap-back]')) { e.preventDefault(); if (typeof window.showView === 'function') window.showView('home'); return; }
+    // 언어 토글 뒤 뒤로 버튼 · 위치 이름표를 지금 언어로 다시 / after the language toggle, repaint the back and nav labels in the new language
     const path = (typeof e.composedPath === 'function') ? e.composedPath() : [];
-    if (path.some(function (n) { return n && n.id === 'ai365-lang-toggle'; })) setTimeout(paintCrumbs, 0);
+    if (path.some(function (n) { return n && n.id === 'ai365-lang-toggle'; })) setTimeout(paintHead, 0);
   }, true);
   const st = document.createElement('style');
   st.textContent = [
     '#viewAgentPlat{flex-direction:column;min-height:0;}',
-    // 머리줄 = Dev Breadcrumb(60 · 안쪽 10 · 오른쪽 120 은 고정 묶음 자리 · 14/20 #3E424B · 첫 ‹ 20 + 안쪽 6 · 사이 › 16 · 지금 화면 600) / the header as the Dev Breadcrumb
+    // 머리줄 = Dev Breadcrumb(60 · 안쪽 10 · 오른쪽 120 은 고정 묶음 자리 · 14/20 #3E424B · 첫 ‹ 20 + 안쪽 6 · 지금 화면 600) / the header as the Dev Breadcrumb
     '#viewAgentPlat .ai365-ap-head{display:flex;align-items:center;gap:8px;height:60px;box-sizing:border-box;padding:10px 120px 10px 10px;min-width:0;}',
     '#viewAgentPlat .ai365-ap-crumbs{display:flex;align-items:center;gap:2px;min-width:0;font-size:14px;line-height:20px;color:#3E424B;}',
     '#viewAgentPlat .ai365-ap-back{width:32px;height:32px;flex-shrink:0;display:grid;place-items:center;padding:0;border:0;border-radius:var(--ds-radius-button,8px);background:transparent;color:#3E424B;cursor:pointer;}',
     '#viewAgentPlat .ai365-ap-back svg{width:20px;height:20px;}',
-    '#viewAgentPlat .ai365-ap-back:hover,#viewAgentPlat .ai365-ap-crumbs .lk:hover{background:var(--ds-bg-1-hover,#F6F8FD);}',
-    '#viewAgentPlat .ai365-ap-back:focus-visible,#viewAgentPlat .ai365-ap-crumbs .lk:focus-visible{outline:2px solid var(--ds-brand-bg,#4450CE);outline-offset:1px;}',
-    '#viewAgentPlat .ai365-ap-crumbs .lk{border:0;background:none;padding:6px;border-radius:8px;font:inherit;color:#3E424B;cursor:pointer;white-space:nowrap;}',
-    '#viewAgentPlat .ai365-ap-crumbs .tx{padding:6px;white-space:nowrap;}',
-    '#viewAgentPlat .ai365-ap-crumbs .sep{display:flex;flex-shrink:0;color:#3E424B;}',
-    '#viewAgentPlat .ai365-ap-crumbs .sep svg{width:16px;height:16px;}',
+    '#viewAgentPlat .ai365-ap-back:hover{background:var(--ds-bg-1-hover,#F6F8FD);}',
+    '#viewAgentPlat .ai365-ap-back:focus-visible{outline:2px solid var(--ds-brand-bg,#4450CE);outline-offset:1px;}',
     '#viewAgentPlat .ai365-ap-crumbs .cur{padding:6px;font-weight:600;color:#3E424B;min-width:0;max-width:min(560px,50vw);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-    '#viewAgentPlat .ai365-ap-tag{flex-shrink:0;padding:0 8px;border-radius:9999px;background:var(--ds-bg-4,#EFF2FA);font-size:12px;line-height:20px;color:var(--ds-fg-3,#5D616A);white-space:nowrap;}',
-    '#viewAgentPlat .ai365-ap-body{flex:1;min-height:0;display:flex;}',
-    '#viewAgentPlat .ai365-ap-frame{flex:1;width:100%;min-height:0;border:0;background:#fff;}',
+    '#viewAgentPlat .ai365-ap-body{flex:1;min-height:0;}',
   ].join('\n');
   document.head.appendChild(st);
-  const prevEff = window.AI365_applyEffective;   // 목업의 마스킹이 이 버튼의 잠금을 풀어도(도메인 없는 다섯째) 뒤에서 다시 정한다 / the mockup masking unlocks this fifth button (no domain); gate() decides after it
-  window.AI365_applyEffective = function () { const r = (typeof prevEff === 'function') ? prevEff.apply(this, arguments) : undefined; gate(); return r; };
-  function boot() { ensureButton(); ensureView(); gate(); }
+  function boot() { ensureButton(); ensureView(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

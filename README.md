@@ -40,11 +40,11 @@ Turn a chat answer's data into one HTML page holding a dashboard and a report (P
 
 Connect a folder picked locally or in the browser; the agent finds, reads and edits files, with sub-agents, plans, approvals, Git checkpoints and undo. Answers stream as they arrive, a failed or interrupted turn can be retried, and the next turn keeps the files and command results of earlier turns. You can pick a thinking depth, approvals for file edits preview the change, and commands that execute code ask for approval even in Auto mode.
 
-### AI Agent 플랫폼 데모 / AI Agent platform demo
+### AI Agent 화면 / AI Agent view
 
-업무 API를 붙인 LLM 에이전트(지시문 + 허용 API + 쓰기 전 확인 + 선택 화면)를 만들고, 시나리오를 AI가 채점하는 게시 관문을 거쳐 게시하는 데모입니다. 홈 대화가 게시된 에이전트를 골라 부르고 단계마다 걸린 시간을 보여 줍니다. 기본 제공 에이전트 4개(주문 메일 · 웹 주문 · 수요 예측 · 개인 업무)와 운영 화면(실행 기록 · 에이전트별 집계 · 사용량 · 보안 경고 처리)이 있고, 실행 권한은 서버가 확인합니다. 에이전트 화면은 코딩 에이전트에게 말로 요청해 고치고 격리된 미리보기에서 바로 실행해 봅니다.
+홈의 [AI Agent] 아이콘은 지금 빈 화면을 엽니다. 예전의 AI Agent 플랫폼 데모는 지웠고, 이 자리에는 Agentic 모드에서 만든 에이전트를 배포해 쓰는 기능이 들어올 예정입니다.
 
-Build LLM agents on business APIs (instructions, allowed APIs, confirm-before-write and an optional screen) and publish them through a gate where AI grades each scenario. The home chat picks and calls published agents and shows how long each step took. Four built-in agents (order mail, web orders, demand forecast, personal work) and operations screens (run history, per-agent totals, usage, security-alert handling) are included, and the server checks who may run each agent. Agent screens are edited by asking a coding agent and run right away in an isolated preview.
+The home [AI Agent] icon opens an empty view for now. The earlier AI Agent platform demo was removed; agents built in Agentic mode will be deployed here.
 
 ### 파일 창 / File shell
 

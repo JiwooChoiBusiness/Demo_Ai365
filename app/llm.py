@@ -351,8 +351,8 @@ def _to_contents(messages: list[Message] | str) -> list[types.Content]:
 
 
 def _thinking_kw(level: str | None) -> dict:
-    """생각 수준(2026-12-05, AI Agent 플랫폼): "low" 같은 Gemini 3 thinking_level. None 이면 아무것도 넣지 않는다(종전 설정 그대로)
-    the thinking level (2026-12-05, the AI Agent platform), e.g. "low"; None adds nothing (the config stays exactly as before)"""
+    """생각 수준(2026-12-05 추가, 지금은 Agentic 모드가 쓴다): "low" 같은 Gemini 3 thinking_level. None 이면 아무것도 넣지 않는다(종전 설정 그대로)
+    the thinking level (added 2026-12-05, used by Agentic mode today), e.g. "low"; None adds nothing (the config stays exactly as before)"""
     return {"thinking_config": types.ThinkingConfig(thinking_level=level.upper())} if level else {}
 
 
@@ -780,12 +780,12 @@ class GeminiClient:
                tier: str = "main", models: list[str] | None = None, thinking: str | None = None,
                tools: list | None = None, calls: list | None = None, first_limit_sec: float | None = None) -> Iterator[str]:
         """토큰 제너레이터(yield str). SSE 연계용.
-        선택 인자(2026-12-05, AI Agent 플랫폼 · 기본값이면 종전 그대로): models = 명시 체인(generate_calls 와 같다), thinking = 생각 수준,
+        선택 인자(2026-12-05 추가, 지금은 Agentic 모드가 쓴다 · 기본값이면 종전 그대로): models = 명시 체인(generate_calls 와 같다), thinking = 생각 수준,
         tools + calls = 함수 선언과 함께 흘려 받기. 함수 호출 파트는 calls 목록에 담고(thought_signature · id 포함) 글 파트만 내보낸다.
         tools 가 있으면 도중 오류에 이어쓰기를 하지 않고 그대로 던진다(호출부가 비스트림으로 다시 부른다).
         first_limit_sec(2026-12-22, Agentic 스트림): 숫자면 models 명시여도 다음 모델이 남은 단계의 첫 청크를 그 초까지만 기다린다
         (_with_rotation 참고). None(기본)이면 종전 그대로.
-        Optional arguments (2026-12-05, the AI Agent platform; defaults keep the old behaviour): models = an explicit chain as in
+        Optional arguments (added 2026-12-05, used by Agentic mode today; defaults keep the old behaviour): models = an explicit chain as in
         generate_calls, thinking = the thinking level, tools + calls = streaming with function declarations; function-call parts go
         into calls (signature and id kept) and only text parts are yielded. With tools a mid-stream error is raised, not resumed.
         first_limit_sec (2026-12-22, the Agentic stream): a number waits only that long for the first chunk on every stage that still

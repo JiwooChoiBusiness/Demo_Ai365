@@ -16,7 +16,7 @@ if __package__ in (None, ""):
 
 load_dotenv()
 
-from app import access, access_api, actions_api, agent_connections, agent_platform_screen, agentic_api, agentic_store, analytics, boards, boards_api, boards_migrate, browse, chats_api, collections_api, collections_store, connectors, connectors_api, data_api, db, docgen, docgen_api, edu_agent, edu_api, flow_api_call, flows, flows_api, groupware, groupware_api, gw_work_api, home_widgets, home_widgets_api, kb, kb_log, knowledge_agents, knowledge_agents_api, live_api, live_usage, mcmail, mcmail_api, mcp_api, mcp_servers, mock_apis, mock_kagent, mock_mcosmetic, mock_mcosmetic_mcp, mock_mcp, model_settings, myfiles, report_dash, reports, reports_api, resources_api, runs, schedules, schedules_api, security_api, security_store, skill_files, smart_actions, smart_actions_api, upload_guard, work_agents, work_agents_api  # noqa: E402
+from app import access, access_api, actions_api, agent_connections, agentic_api, agentic_store, analytics, boards, boards_api, boards_migrate, browse, chats_api, collections_api, collections_store, connectors, connectors_api, data_api, db, docgen, docgen_api, edu_agent, edu_api, flow_api_call, flows, flows_api, groupware, groupware_api, gw_work_api, home_widgets, home_widgets_api, kb, kb_log, knowledge_agents, knowledge_agents_api, live_api, live_usage, mcmail, mcmail_api, mcp_api, mcp_servers, mock_apis, mock_kagent, mock_mcosmetic, mock_mcosmetic_mcp, mock_mcp, model_settings, myfiles, report_dash, reports, reports_api, resources_api, runs, schedules, schedules_api, security_api, security_store, skill_files, smart_actions, smart_actions_api, upload_guard, work_agents, work_agents_api  # noqa: E402
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 MOCKUP_PATH = BASE_DIR / "frontend" / "ai365-mockup.html"
@@ -45,7 +45,6 @@ EDU_REPO_PATH = BASE_DIR / "frontend" / "ai365-edu-agent.html"
 # serves the repo's standalone page (translation layer included); the old page and the Desktop path are gone. State
 # lives in the server store (app/mcmail.py, /api/email).
 MCMAIL_PAGE_PATH = BASE_DIR / "frontend" / "ai365-mcmail.html"
-AGENT_PLATFORM_PATH = BASE_DIR / "frontend" / "ai365-agent-platform.html"   # AI Agent 플랫폼 데모(2026-12-03) / the AI Agent platform demo
 # /email 은 응답마다 최신 파일을 읽으므로 브라우저·iframe 캐시를 막는다 / /email reads the file per request; forbid caching
 NO_CACHE_HEADERS = {"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"}
 
@@ -237,23 +236,6 @@ app.include_router(schedules_api.router)  # 컬렉션 예약 — CRUD·지금 �
 # Collection schedules — CRUD & run-now (execution rides the schedules.lifespan loop)
 app.include_router(agentic_api.router)  # Agentic 모드(2026-10-19): 세션 · 메시지 · 승인 · 이벤트 SSE · 파일 · 작업 · 설정 / sessions, messages, approvals, event SSE, files, tasks, settings
 app.include_router(home_widgets_api.router)  # 홈 대시보드(2026-11-13): 배치 저장 · 만든 위젯 만들기 · 고치기 · 지우기 · 데이터(/api/home) / home dashboard layout and made widgets
-app.include_router(agent_platform_screen.router)  # AI Agent 플랫폼 데모 · 화면 코딩 에이전트(2026-12-03, 상태 없음 · DB 없음) / the AI Agent platform demo's screen coding agent (stateless, no DB)
-from app import agent_platform_runtime  # noqa: E402
-app.include_router(agent_platform_runtime.router)  # AI Agent 플랫폼 데모 · 에이전트 실행 엔진(2026-12-04, LLM 판단 · 모의 도구 · 상태 없음 · DB 없음) / the agent runtime (LLM-driven, mock tools, stateless, no DB)
-from app import agent_platform_tools  # noqa: E402
-app.include_router(agent_platform_tools.router)  # AI Agent 플랫폼 데모 · 붙일 수 있는 API 목록 = 업무 자동화 등록 · 사용 중 도구(2026-12-04, 읽기만) / attachable APIs = enabled work-automation tools (read-only)
-from app import agent_platform_orchestrator  # noqa: E402
-app.include_router(agent_platform_orchestrator.router)  # AI Agent 플랫폼 데모 · 홈 오케스트레이터(2026-12-04, 에이전트를 도구로 중첩 실행 · 쓰기는 handoff · 상태 없음) / the home orchestrator (agents as nested tools, writes hand off, stateless)
-from app import agent_platform_store  # noqa: E402
-agent_platform_store.init_agent_platform_store()  # AI Agent 플랫폼 에이전트 저장소(2026-12-05): 표 aplat_agents 를 만들고(추가만) 비었으면 시드를 한 번 / creates the table (add only) and seeds once while empty
-app.include_router(agent_platform_store.router)  # AI Agent 플랫폼 데모 · 에이전트 저장소(/api/agent-platform/agents, 역할별 보기 · 서버가 강제하는 권한) / the agent store (views per role, server-enforced permissions)
-from app import agent_platform_eval  # noqa: E402
-app.include_router(agent_platform_eval.router)  # AI Agent 플랫폼 데모 · 게시 관문 시험(2026-12-05, …/agents/{id}/evaluate SSE: 시나리오 실행 + 가벼운 모델 채점 → evalRun) / the publish gate run (scenario turns + a light-model judge → evalRun)
-from app import agent_platform_builtin  # noqa: E402
-app.include_router(agent_platform_builtin.router)  # AI Agent 플랫폼 데모 · 기본 제공 에이전트 4개의 서버 도구(2026-12-05, …/builtin-tools 목록 · 실행은 agent-chat 의 agent_id) / the four built-in agents' server tools (list endpoint; runs go through agent-chat's agent_id)
-from app import agent_platform_ops  # noqa: E402
-agent_platform_ops.init_agent_platform_ops()  # AI Agent 플랫폼 운영 화면(2026-12-05): 표 aplat_runs · aplat_run_confirms · aplat_alerts 를 만들고(추가만) 비었으면 시드를 한 번, 실행 기록을 켠다(실패해도 앱은 그대로) / creates the tables (add only), seeds once and switches the run ledger on (never stops the app)
-app.include_router(agent_platform_ops.router)  # AI Agent 플랫폼 데모 · 운영 현황 집계 · 실행 이력 · 쓰기 확인 거절 · 보안 경고 처리 상태 · 데모 초기화(/api/agent-platform/ops · runs · alerts) / the operations summary, run history, rejections, alert handling and reset
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -372,18 +354,6 @@ def email() -> HTMLResponse:
     # 번역 층이 파일 안에 있어 번역 스크립트는 주입하지 않는다(종전 email-live.js 주입 제거, 2026-09-28). 한국 시간 도우미만 넣는다.
     # The translation layer lives in the file, so no translation script is injected (email-live.js is gone); only the KST helpers are.
     return HTMLResponse(_kst_head(src.read_text(encoding="utf-8")), headers=NO_CACHE_HEADERS)
-
-
-@app.get("/agent-platform", response_class=HTMLResponse)
-def agent_platform() -> HTMLResponse:
-    """AI Agent 플랫폼 데모(2026-12-03 사용자 지시): AI365 Agent Platform 의 구조를 우리 디자인으로 다시 그린 클릭형 목업.
-    홈 빠른 실행의 [AI Agent] 아이콘이 앱 안 화면에 이 페이지를 임베드한다(데이터는 조금만, 서버 호출은 4 화면 코딩 에이전트 하나).
-    The AI Agent platform demo (user request 2026-12-03): a clickable mock-up of the reference AI365 Agent Platform redrawn in our design;
-    the home quick action [AI Agent] embeds this page in an in-app view (little sample data; the only server call is the section 4 coding agent)."""
-    if not AGENT_PLATFORM_PATH.exists():
-        return HTMLResponse("<h3>AI Agent 플랫폼 화면 파일을 찾을 수 없습니다</h3><p>frontend/ai365-agent-platform.html이 필요합니다.</p>",
-                            headers=NO_CACHE_HEADERS)
-    return HTMLResponse(AGENT_PLATFORM_PATH.read_text(encoding="utf-8"), headers=NO_CACHE_HEADERS)
 
 
 @app.get("/api/health")

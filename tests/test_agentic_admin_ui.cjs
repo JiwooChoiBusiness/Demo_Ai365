@@ -171,9 +171,8 @@ test('a view-as user reads the page without saving, and the home pill follows th
   const page = await app(t, { agentic: false });
   await page.evaluate(() => AI365_setActingUser(7));
   await page.waitForFunction(() => window.AI365_EFFECTIVE && window.AI365_EFFECTIVE.menus && window.AI365_EFFECTIVE.menus.m_admin === true);
-  // Agentic 버튼만 숨김(2026-12-01 Build 추가 뒤 알약은 남는다) + Agentic 화면 거부 / only the Agentic button hides (the pill stays since Build) and the view is refused
-  assert.equal(await page.$eval('#viewHome .ai365-ca [data-ca="agentic"]', e => getComputedStyle(e).display), 'none');
-  assert.deepEqual(await page.$$eval('#viewHome .ai365-ca [data-ca]', els => els.filter(e => getComputedStyle(e).display !== 'none').map(e => e.textContent)), ['Chat', 'Build']);
+  // 알약 숨김 + Agentic 화면 거부(2026-12-26 Build 삭제로 다시 알약 전체가 숨는다) / the pill hides and the Agentic view is refused (the whole pill again since Build left on 2026-12-26)
+  assert.equal(await page.$eval('#viewHome .ai365-ca', e => getComputedStyle(e).display), 'none');
   await page.evaluate(() => showView('work'));
   assert.deepEqual(await page.$$eval('main.main > .view.active', els => els.map(v => v.id)), ['viewHome']);
   await openCard(page);
@@ -183,7 +182,7 @@ test('a view-as user reads the page without saving, and the home pill follows th
   const ok = await app(t, { agentic: true });
   await ok.evaluate(() => AI365_setActingUser(7));
   await ok.waitForFunction(() => window.AI365_EFFECTIVE && window.AI365_EFFECTIVE.menus && window.AI365_EFFECTIVE.menus.m_agentic === true);
-  assert.notEqual(await ok.$eval('#viewHome .ai365-ca [data-ca="agentic"]', e => getComputedStyle(e).display), 'none');
+  assert.notEqual(await ok.$eval('#viewHome .ai365-ca', e => getComputedStyle(e).display), 'none');
   await ok.click('#viewHome [data-ca="agentic"]');
   assert.deepEqual(await ok.$$eval('main.main > .view.active', els => els.map(v => v.id)), ['viewWork']);
 });

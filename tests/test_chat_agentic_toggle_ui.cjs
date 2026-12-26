@@ -1,9 +1,11 @@
 // 실행: Playwright 가 NODE_PATH 에 있을 때 node --test tests/test_chat_agentic_toggle_ui.cjs
 // Chat | Agentic 토글(2026-10-16 사용자 지시): 홈 머리줄 가운데 알약, Agentic 은 아무것도 없는 빈 화면(#viewWork), Chat 은 홈으로.
 // 목업 전체 + 어댑터를 가짜 원점에 올린 격리 브라우저, API 는 스텁. 캡처는 scratchpad 의 AI365_SHOTS 폴더(있을 때만).
+// 세 번째 알약 Build(2026-12-01)는 2026-12-26 삭제: 알약은 Chat | Agentic 둘이고 #viewBuild 는 없다.
 // Run with Playwright on NODE_PATH: node --test tests/test_chat_agentic_toggle_ui.cjs
 // The Chat | Agentic toggle (user request 2026-10-16): a pill centred in the home sub-header; Agentic shows an empty view (#viewWork)
 // only; Chat returns home. The whole mockup and adapter on a fake origin with stubbed APIs. Screenshots go to AI365_SHOTS when set.
+// The third pill Build (2026-12-01) was removed on 2026-12-26: the pill is Chat | Agentic and there is no #viewBuild.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -49,14 +51,14 @@ const state = page => page.evaluate(() => {
 });
 const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.waitForTimeout(250); await page.screenshot({ path: path.join(SHOTS, name) }); } };   // 뷰 전환 페이드가 끝난 뒤 / after the view fade-in
 
-test('the pill sits centred in the home sub-header with Chat selected, labelled Chat / Agentic / Build, and the chat view has none', async (t) => {
+test('the pill sits centred in the home sub-header with Chat selected, labelled Chat / Agentic, and the chat view has none', async (t) => {
   const page = await app(t);
   const geo = await page.evaluate(() => {
     const pill = document.querySelector('#viewHome .ai365-ca').getBoundingClientRect(), bar = document.querySelector('#viewHome .sub-header').getBoundingClientRect();
     return { dx: Math.round(Math.abs((pill.left + pill.right) / 2 - (bar.left + bar.right) / 2)), inside: pill.top >= bar.top && pill.bottom <= bar.bottom, labels: [...document.querySelectorAll('#viewHome .ai365-ca [data-ca]')].map(b => b.textContent) };
   });
-  assert.deepEqual([geo.dx <= 2, geo.inside, geo.labels], [true, true, ['Chat', 'Agentic', 'Build']]);
-  assert.deepEqual(await state(page), { active: ['viewHome'], homeOn: ['chat'], workOn: ['chat'], workText: 'ChatAgenticBuild', chatHasPill: false });
+  assert.deepEqual([geo.dx <= 2, geo.inside, geo.labels], [true, true, ['Chat', 'Agentic']]);
+  assert.deepEqual(await state(page), { active: ['viewHome'], homeOn: ['chat'], workOn: ['chat'], workText: 'ChatAgentic', chatHasPill: false });
   await shot(page, 'ca_1_home.png');
 });
 
@@ -67,7 +69,7 @@ test('the pill sits centred in the home sub-header with Chat selected, labelled 
 test('Agentic opens an empty view holding only the pill; Chat and sidebar New chat return home, sidebar Home opens the groupware view', async (t) => {
   const page = await app(t);
   await page.click('#viewHome [data-ca="agentic"]');
-  assert.deepEqual(await state(page), { active: ['viewWork'], homeOn: ['agentic'], workOn: ['agentic'], workText: 'ChatAgenticBuild', chatHasPill: false });
+  assert.deepEqual(await state(page), { active: ['viewWork'], homeOn: ['agentic'], workOn: ['agentic'], workText: 'ChatAgentic', chatHasPill: false });
   assert.equal(await page.$eval('#viewWork', e => e.children.length), 2);   // 머리줄 + 빈 본문뿐 / the sub-header and the empty body only
   await shot(page, 'ca_2_agentic.png');
   await page.click('#viewWork [data-ca="chat"]');
@@ -93,7 +95,7 @@ test('the labels stay English after the language toggle and keyboard focus reach
   const page = await app(t);
   await page.click('#ai365-lang-toggle');
   await page.waitForFunction(() => document.getElementById('homeInput').placeholder === 'How can I help you?');   // 영어로 바뀐 뒤 / once the page is English
-  assert.deepEqual(await page.$$eval('#viewHome .ai365-ca [data-ca]', els => els.map(b => b.textContent)), ['Chat', 'Agentic', 'Build']);
+  assert.deepEqual(await page.$$eval('#viewHome .ai365-ca [data-ca]', els => els.map(b => b.textContent)), ['Chat', 'Agentic']);
   await page.focus('#viewHome [data-ca="chat"]');
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.dataset.ca), 'agentic');
@@ -101,24 +103,21 @@ test('the labels stay English after the language toggle and keyboard focus reach
   assert.deepEqual((await state(page)).active, ['viewWork']);
 });
 
-// Build mode(2026-12-01 사용자 지시 "Chat / Agentic 옆에 Build mode, 창은 비워둬"): 세 번째 알약 → 빈 화면 #viewBuild, Agentic 신호는 보내지 않는다
-// Build mode (2026-12-01 user request): the third pill opens the empty #viewBuild and never sends the Agentic signal
-test('Build opens its own empty view holding only the pill, without the Agentic signal; Chat and Agentic move away from it', async (t) => {
+// Build(2026-12-01 에 더한 세 번째 알약 · 빈 화면)는 2026-12-26 사용자 지시로 삭제: 홈 · Agentic 어느 알약에도 Build 가 없고 #viewBuild 도 없다.
+// 모드가 바뀔 때마다 Agentic 신호가 간다(들어갈 때 true, 나올 때 false).
+// Build (the third pill and its empty view, added 2026-12-01) was removed on 2026-12-26: neither the home nor the Agentic pill carries it
+// and there is no #viewBuild. Every mode change sends the Agentic signal (true on entering, false on leaving).
+test('there is no Build pill and no #viewBuild in either pill, and every switch sends the Agentic signal', async (t) => {
   const page = await app(t);
   await page.evaluate(() => { window.__ag = []; document.addEventListener('ai365:agentic', e => window.__ag.push(e.detail.on)); });
-  await page.click('#viewHome [data-ca="build"]');
-  const s1 = await page.evaluate(() => ({
-    active: [...document.querySelectorAll('main.main > .view.active')].map(v => v.id),
-    on: [...document.querySelectorAll('#viewBuild .ai365-ca [data-ca].on')].map(b => b.dataset.ca),
-    kids: document.getElementById('viewBuild').children.length,
-    text: document.getElementById('viewBuild').textContent.replace(/\s+/g, ''),
-    ag: window.__ag.slice(),
+  const none = () => page.evaluate(() => ({
+    build: document.querySelectorAll('[data-ca="build"]').length, view: !!document.getElementById('viewBuild'),
+    pills: [...document.querySelectorAll('.ai365-ca')].map(p => p.closest('.view').id + ':' + [...p.querySelectorAll('[data-ca]')].map(b => b.dataset.ca).join('|')).sort(),
   }));
-  assert.deepEqual(s1, { active: ['viewBuild'], on: ['build'], kids: 2, text: 'ChatAgenticBuild', ag: [] });
-  await page.click('#viewBuild [data-ca="agentic"]');
-  assert.deepEqual((await state(page)).active, ['viewWork']);
-  await page.click('#viewWork [data-ca="build"]');
-  assert.deepEqual(await page.evaluate(() => [[...document.querySelectorAll('main.main > .view.active')].map(v => v.id), window.__ag]), [['viewBuild'], [true, false]]);
-  await page.click('#viewBuild [data-ca="chat"]');
-  assert.deepEqual((await state(page)).active, ['viewHome']);
+  const want = { build: 0, view: false, pills: ['viewHome:chat|agentic', 'viewWork:chat|agentic'] };
+  assert.deepEqual(await none(), want);
+  await page.click('#viewHome [data-ca="agentic"]');
+  assert.deepEqual([(await state(page)).active, await none()], [['viewWork'], want]);
+  await page.click('#viewWork [data-ca="chat"]');
+  assert.deepEqual([(await state(page)).active, await none(), await page.evaluate(() => window.__ag)], [['viewHome'], want, [true, false]]);
 });
