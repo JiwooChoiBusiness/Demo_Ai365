@@ -15,8 +15,11 @@ import unittest
 from app import agentic_commands as ac
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# agent = 6차 G(3단계, 2026-12-27): 에이전트 만들기 절차(내장 스킬 agent-builder)로 여는 턴 / phase 6 G: a turn opened with agent-builder
 CONTRACT_BUILTINS = ["help", "compact", "plan", "auto", "ask", "model", "clear", "checkpoint", "undo", "commit", "cost",
-                     "init", "notify", "skills", "hooks", "connectors"]
+                     "init", "notify", "skills", "hooks", "connectors", "agent"]
+# 내장 스킬(6차 G): 시스템 프롬프트의 스킬 목록 맨 앞에 늘 있다 / the built-in skill (phase 6 G), always first in the skills list
+BUILTIN_SKILL_LINE = "- agent-builder: " + ac.builtin_skill("agent-builder")["description"]
 
 
 def write(path: str, text: str) -> str:
@@ -85,7 +88,8 @@ class BuiltinTests(unittest.TestCase):
             self.assertTrue(b["description"])
             self.assertNotIn("—", b["description"] + b["args"])                       # 줄표 금지 / no em dash
         self.assertEqual({b["name"]: b["args"] for b in ac.BUILTINS if b["args"]},
-                         {"model": "<모델 id>", "checkpoint": "[이름]", "commit": "[메시지]", "notify": "on|off"})
+                         {"model": "<모델 id>", "checkpoint": "[이름]", "commit": "[메시지]", "notify": "on|off",
+                          "agent": "<요청>"})   # 6차 G / phase 6 G
 
 
 class ValidateTests(unittest.TestCase):
@@ -197,8 +201,10 @@ class MergeTests(FolderCase):
     def test_list_all_puts_builtins_first_folder_over_global_and_protects_builtins(self):
         items = ac.list_all(self.folder, self.settings, connectors_count=2)
         names = [(x["name"], x["source"]) for x in items]
-        self.assertEqual(names[:16], [(n, "builtin") for n in sorted(CONTRACT_BUILTINS)])
-        self.assertEqual(names[16:], [("deploy-check", "global"), ("pdf", "skill"), ("review", "folder"), ("style", "skill")])
+        n = len(CONTRACT_BUILTINS)   # 6차 G 에 /agent 가 더해져 17개 / 17 with /agent since phase 6 G
+        self.assertEqual(names[:n], [(n, "builtin") for n in sorted(CONTRACT_BUILTINS)])
+        # 내장 스킬 agent-builder 는 슬래시 목록에 나오지 않는다(/agent 가 그 자리) / the built-in skill is not listed (that is /agent)
+        self.assertEqual(names[n:], [("deploy-check", "global"), ("pdf", "skill"), ("review", "folder"), ("style", "skill")])
         by = {(x["name"], x["source"]): x for x in items}
         self.assertEqual(by[("review", "folder")], {"name": "review", "description": "폴더 리뷰", "source": "folder", "args": "[인자]"})
         self.assertEqual(by[("deploy-check", "global")]["args"], "[인자]")
@@ -207,7 +213,7 @@ class MergeTests(FolderCase):
         self.assertEqual(by[("skills", "builtin")]["description"], "쓸 수 있는 스킬 목록을 봅니다 · 2개")
         self.assertEqual(by[("connectors", "builtin")]["description"], "이 세션에 연결된 도구 목록을 봅니다 · 연결 2개")
         plain = {x["name"]: x for x in ac.list_all(None, {})}
-        self.assertEqual(len(plain), 16)
+        self.assertEqual(len(plain), len(CONTRACT_BUILTINS))
         self.assertEqual(plain["connectors"]["description"], "이 세션에 연결된 도구 목록을 봅니다")
         for x in items:
             self.assertEqual(set(x), {"name", "description", "source", "args"})
@@ -228,13 +234,16 @@ class MergeTests(FolderCase):
         self.assertIsNone(ac.find_skill("nope", self.folder, self.settings))
 
     def test_skills_prompt_lists_name_and_description_up_to_thirty(self):
-        self.assertEqual(ac.skills_prompt(None, {}), "")
+        # 6차 G: 내장 스킬 agent-builder 가 늘 맨 앞에 있다(폴더 · 전역 스킬이 없어도), 30개 상한은 폴더 · 전역 스킬에만
+        # Phase 6 G: the built-in agent-builder always comes first (even with no folder or global skills); the cap of 30 is for those
+        self.assertEqual(ac.skills_prompt(None, {}), "[사용 가능한 스킬]\n" + BUILTIN_SKILL_LINE)
         self.assertEqual(ac.skills_prompt(self.folder, self.settings),
-                         "[사용 가능한 스킬]\n- deploy-check: 명령과 겹치는 스킬\n- pdf: 폴더 PDF\n- style: 글 스타일")
+                         "[사용 가능한 스킬]\n" + BUILTIN_SKILL_LINE + "\n- deploy-check: 명령과 겹치는 스킬\n- pdf: 폴더 PDF\n"
+                         "- style: 글 스타일")
         many = {"skills": [{"name": f"s{i:02d}", "description": f"설명 {i}" if i % 2 else "", "body": "b"} for i in range(35)]}
         lines = ac.skills_prompt(None, many).split("\n")
-        self.assertEqual(len(lines), 31)
-        self.assertEqual(lines[:3], ["[사용 가능한 스킬]", "- s00", "- s01: 설명 1"])
+        self.assertEqual(len(lines), 32)
+        self.assertEqual(lines[:4], ["[사용 가능한 스킬]", BUILTIN_SKILL_LINE, "- s00", "- s01: 설명 1"])
 
     def test_skill_text_adds_the_helper_files_of_folder_skills_and_caps_the_body(self):
         pdf = ac.find_skill("pdf", self.folder, self.settings)

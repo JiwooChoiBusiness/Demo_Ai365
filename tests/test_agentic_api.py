@@ -44,7 +44,9 @@ SESSION_KEYS = {"id", "owner", "title", "folder", "extra_folders", "model", "eff
                 # 2차 계약 A 절의 세션 키 / phase-2 contract section A session keys
                 "connectors", "notify", "seen_seq", "prev_perm", "hooks_trust", "compact_seq",
                 # 내 컴퓨터 폴더 계약 A 절(2026-10-20) / browser-folder contract section A
-                "kind"}
+                "kind",
+                # 에이전트 배포 계약 A · E 절(2026-12-26): 대화의 에이전트 · 판, 세션 응답의 agent / agent deployment contract A and E
+                "agent_id", "agent_version", "agent"}
 LIGHT_KEYS = {"id", "title", "folder", "model", "perm_mode", "status", "updated", "created", "steps",
               "notify", "seen_seq", "last_seq",   # 2차: 사이드바 미확인 점 / phase 2: the sidebar's unseen dot
               "kind"}                             # 내 컴퓨터 폴더(2026-10-20) / browser folders
@@ -468,8 +470,9 @@ class StreamApiTests(ApiCase):
         live = json.loads(next(ln[5:] for ln in body.decode("utf-8").splitlines() if ln.startswith("data:")))
         self.assertEqual((live["seq"], live["payload"]["note"]), (7, "라이브"))
         self.assertEqual(runner.subscriber_count(s["id"]), 0)
-        # 권한 · 소유자 / permission and owner
-        self.assertEqual((await read_sse(self.app, f"/api/agentic/sessions/{s['id']}/stream?acting_user_id=8"))[0], 403)
+        # 권한 · 소유자: 권한 없는 사람도 남의 id 는 404(2026-12-26 에이전트 배포 수정 라운드 X7, 종전 403)
+        # permission and owner: a foreign id is 404 for people without the permission too (2026-12-26 fix round X7; was 403)
+        self.assertEqual((await read_sse(self.app, f"/api/agentic/sessions/{s['id']}/stream?acting_user_id=8"))[0], 404)
         self.assertEqual((await read_sse(self.app, f"/api/agentic/sessions/{s['id']}/stream?acting_user_id=7"))[0], 404)
 
 

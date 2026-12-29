@@ -70,6 +70,37 @@
    empty one clears that rid); every third drop checks the session and a 404 stops reattaching with 'This session was deleted'; a
    reattach after a drop re-reads the flags and draws newly enabled UI; error phrases are stored as Korean keys and translated when
    drawn; composer PATCHes apply only the latest answer; [Retry] goes in and out as a button without redrawing its line.
+   5차(2026-12-26, 계약 5 의 F · G 몫): 머리줄 [배포]([data-ag="deploy"], 깃발 features.agents) → 배포 대화 상자([data-ag-ov="deploy"]: 묶음 ·
+   양식 · [써 보기] · [배포] · 버전 탭, 아래 '에이전트 배포' 절). AI Agent 화면(static/ai_agent.js)이 같은 코드를 쓰도록 요청 함수 · 마크다운 ·
+   diff · 내 컴퓨터 폴더 실행(도구 요청 대기열 fsQueue 포함)을 window.AI365_agenticUi · window.AI365_agenticFs 로 내놓는다.
+   Phase 5 (2026-12-26, the F and G parts of contract 5): the header [Deploy] ([data-ag="deploy"], flag features.agents) opens the deploy
+   dialog ([data-ag-ov="deploy"]: bundle, form, [Try it], [Deploy], versions tab; see the 'agent deploy' section). The request function,
+   markdown, diff and browser-folder execution (including the tool-request queue fsQueue) are exposed as window.AI365_agenticUi and
+   window.AI365_agenticFs so the AI Agent view (static/ai_agent.js) uses the same code.
+   6차(2026-12-27, 계약 6 · 덧붙임 의 F 몫): 새 요소는 깃발이 켤 때만(ask · checks · agent_test · file_pick · view · todo · pdf · attach_images).
+   check = 끝내기 전 확인 한 줄([data-ag-check], 서브에이전트 · 시험 안의 것은 그 카드 안) · question = 질문 카드([data-ag-question], 선택지 ·
+   직접 입력 · 답한 뒤 잠금 · 닫힘 · 409 면 다시 불러오기, 기다리는 동안 상태 줄 '답을 기다리는 중', 그 ask_user 도구 카드는 숨긴다) · 요약
+   칩의 답한 모델(fallback 이면 글로, 아니면 툴팁) · agent_test 카드(서브에이전트처럼 접힌 진행 + 채점 표) · view_file · ref_view 의 썸네일 ·
+   save_pdf · todo_write 한 줄 요약 · 입력줄 위 할 일 목록([data-ag="todo"]) · 그림 붙이기([+] · 붙여넣기 · 끌어다 놓기, 보내기 전 칩, 말풍선의
+   작은 그림) · 배포 대화 상자 ① 넣을 파일 고르기(POST /api/agents/scan 또는 폴더 훑기 + /suggest) → ② 양식(+ 시험 결과 한 줄). 질문 카드 ·
+   그림 쟁반 · 할 일 목록 · 썸네일 · 모델 글은 AI365_agenticUi 로 AI Agent 화면과 함께 쓴다.
+   Phase 6 (2026-12-27, the F part of contract 6 and its addenda): new pieces show only with their flags (ask, checks, agent_test,
+   file_pick, view, todo, pdf, attach_images). check = a 'before finishing' line ([data-ag-check]; inside a subagent or test card when
+   it belongs there); question = the question card ([data-ag-question]: options, own text, locked once answered, closed states, a 409
+   reloads, the status line says 'waiting for your answer', its ask_user tool card is hidden); the answering model on the summary chip
+   (as text on a fallback, else in the tooltip); the agent_test card (folded progress like a subagent plus the score table); thumbnails
+   for view_file and ref_view; one-line summaries for save_pdf and todo_write; the to-do list above the composer ([data-ag="todo"]);
+   image attachments ([+], paste, drop, chips before sending, small images in the bubble); and the deploy dialog's step 1, picking the
+   files (POST /api/agents/scan or a folder walk plus /suggest), before step 2, the form (with the test result line). The question
+   card, image tray, to-do list, thumbnails and model wording are shared with the AI Agent view through AI365_agenticUi.
+   6차 마무리(2026-12-27, 완성된 서버에 맞춤): 서버 글의 EN(SRV · SRV_PAT · ANS_PAT, 그리는 때만 · 괄호 안 이름은 그대로) · 배포의 거르는 규칙을
+   서버와 같게(비밀 파일 · 시험 파일 .ai365/tests.json, test-output 폴더는 들어가지 않아 2,000개 상한에 세지 않는다) · 승인 사유 git_config 와
+   payload.note · git 끔 알림(git_off) · 질문이 기다릴 때 입력줄 글 = 그 답({answered}, 안내 글) · 검사 이름 empty_answer · untested.
+   Phase 6 wrap-up (2026-12-27, aligned with the finished server): English for server text (SRV, SRV_PAT, ANS_PAT; on drawing only,
+   names in parentheses kept), the deploy filter rules made equal to the server's (secret files, the test file .ai365/tests.json; the
+   test-output folder is never entered, so it never counts toward the 2,000 cap), the approval reason git_config with payload.note,
+   the git-off notice (git_off), composer text answering a waiting question ({answered} and the hint) and the check names
+   empty_answer and untested.
 ===================================================================== */
 (function () {
   'use strict';
@@ -88,10 +119,36 @@
   ];
   // 도구 이름 → 묶음(이벤트에 group 이 없을 때) / tool name → group, used when an event carries no group
   const GROUP_OF = { read_file: 'read', list_dir: 'read', glob: 'search', grep: 'search', write_file: 'write', edit_file: 'write',
-    bash: 'run', task_output: 'run', web_search: 'web', fetch_page: 'web', task: 'agent', skill: 'read', mcp_tool: 'mcp' };
+    bash: 'run', task_output: 'run', web_search: 'web', fetch_page: 'web', task: 'agent', skill: 'read', mcp_tool: 'mcp',
+    // 6차 / phase 6
+    view_file: 'view', ref_view: 'view', save_pdf: 'pdf', todo_write: 'plan', ask_user: 'ask', agent_test: 'test' };
+  // 6차(계약 6 C · 덧붙임 2 의 2): 끝내기 전 확인 문구([이어 가는 때, 해결하지 못한 때]) / phase 6 (contract 6 C, addendum 2 item 2):
+  // the 'before finishing' phrases ([when it carries on, when it gave up])
+  const CHECK_TEXT = {
+    promise: ['하겠다는 말로 끝나서 이어서 진행합니다', '하겠다는 말로 끝났지만 해결하지 못했습니다'],
+    claimed_files: ['만들었다고 한 파일이 없어 다시 확인합니다', '만들었다고 한 파일이 없지만 해결하지 못했습니다'],
+    empty_evidence: ['근거가 될 도구 결과가 없어 다시 확인합니다', '근거가 될 도구 결과가 없지만 해결하지 못했습니다'],
+    todo_left: ['남은 할 일이 있어 이어서 진행합니다', '남은 할 일이 있지만 해결하지 못했습니다'],
+    // 6차 마무리: 서버의 검사 이름(app/agentic_checks.py EMPTY_ANSWER · UNTESTED) / phase 6 wrap-up: the server's check names
+    empty_answer: ['답 글이 비어 다시 확인합니다', '답 글이 비었지만 해결하지 못했습니다'],
+    untested: ['시험 없이 끝내려 해서 시험부터 합니다', '시험 없이 끝내려 했지만 해결하지 못했습니다'],
+    // 과장 표현('완벽하게' 같은 자기 평가, app/agentic_checks.py OVERCLAIM) / self-assessments such as 'perfectly'
+    overclaim: ['근거 없는 단정이 있어 답을 다시 씁니다', '근거 없는 단정이 있지만 해결하지 못했습니다'],
+    // 목표 루프(app/agentic_verification.py, 검사 이름 goal_verification): 요청 조건을 도구 결과와 대조 / the goal loop's check
+    goal_verification: ['요청한 조건이 다 확인되지 않아 이어서 진행합니다', '요청한 조건을 모두 확인하지 못했습니다'],
+  };
+  const CHECK_OTHER = ['다시 확인합니다', '해결하지 못했습니다'];
+  // 6차 L · L2: 그림으로 받는 형식(SVG 는 받지 않는다) · 붙이는 그림 상한 · 서버 썸네일 base64 상한
+  // Phase 6 L and L2: the image types taken (never SVG), the attachment caps and the server thumbnail base64 cap
+  const IMG_MIME = { 'image/png': true, 'image/jpeg': true, 'image/webp': true, 'image/gif': true };
+  const IMG_MAX = 4, IMG_BYTES = 4 * 1024 * 1024, IMG_B64_MAX = 2 * 1024 * 1024, B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+  const TODO_ST = { pending: true, in_progress: true, done: true };
   const REASON = { deny_cmd: '차단 목록에 있는 명령입니다', outside: '허용 폴더 밖의 경로입니다', ask_mode: '묻기 모드라 승인이 필요합니다',
     auto_cmd: 'Auto 모드에서는 안전 목록 밖의 명령이라 승인이 필요합니다', budget: '스텝 또는 시간 예산을 다 썼습니다',   // auto_cmd: 2026-10-19 적대 검토 반영(안전 목록 밖 명령은 Auto 에서도 승인) / commands outside the safe list ask even in Auto
-    mcp_action: 'Auto 모드에서도 바깥으로 보내는 MCP 도구는 승인이 필요합니다', hooks: '이 폴더의 훅(.ai365/hooks.json)을 이 세션에서 실행해도 될지 확인합니다' };   // 2차 계약 C / contract 2, section C
+    mcp_action: 'Auto 모드에서도 바깥으로 보내는 MCP 도구는 승인이 필요합니다', hooks: '이 폴더의 훅(.ai365/hooks.json)을 이 세션에서 실행해도 될지 확인합니다',   // 2차 계약 C / contract 2, section C
+    // 6차 재검토(app/agentic_tools.classify): 저장소를 믿지 못한 git 명령. 까닭은 payload.note(있으면 사유 줄이 그 글) / phase 6 re-review: a git
+    // command in an untrusted repository; the why is payload.note (when present the reason line shows it)
+    git_config: '이 저장소의 설정에 확인되지 않은 항목이 있어 묻습니다' };
   const TOOL_STATE = { ok: '성공', fail: '실행 실패', run: '실행 중…', wait: '승인을 기다리는 중', stop: '중단됨' };
   const SESS_STATE = { running: '실행 중', waiting: '승인 대기', error: '오류' };
   const PERM_HINT = { auto: 'Auto: 읽기 · 검색 · 편집과 안전 목록의 명령은 바로 하고, 그 밖의 명령 · 삭제 · 폴더 밖 경로는 묻습니다', ask: '묻기: 편집과 명령을 모두 먼저 묻습니다',
@@ -134,12 +191,15 @@
     return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
   };
   function E(s) { return esc(s === null || s === undefined ? '' : s); }
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }   // 'constructor' 같은 이름이 걸리지 않게 / names like 'constructor' never match
   function T(ko) { return (typeof ai365T === 'function') ? ai365T(ko) : ko; }
   function isEn() { return typeof ai365CurrentLang === 'function' && ai365CurrentLang() === 'en'; }
   function acting() { return (typeof ai365ActingId === 'function') ? ai365ActingId() : ''; }
   // 4차: api() 의 세 문구(한국어 키로 담는다)만 보여 주는 때 번역한다. 서버 detail 은 사전과 우연히 같아도 그대로 둔다
   // Phase 4: only api()'s three phrases (stored as Korean keys) are translated on display; a server detail stays as it is even if it matches a dictionary key
-  function errT(m) { return (m === NET_FAIL || m === NO_ROUTE || m === SERVER_FAIL) ? T(m) : m; }
+  // 6차 마무리: 서버 detail 가운데 아는 서버 글(SRV · SRV_PAT)만 EN 에서 바꾼다(srvT) / phase 6 wrap-up: of the server details, only
+  // known server text (SRV, SRV_PAT) changes on the English screen (srvT)
+  function errT(m) { return (m === NET_FAIL || m === NO_ROUTE || m === SERVER_FAIL) ? T(m) : srvT(m); }
   function say(msg) { if (msg && typeof toast === 'function') toast(errT(msg)); }
   function noop() { /* 일부러 비움 / intentionally empty */ }
   // 이 클릭이 언어 토글에서 왔는지(전달 시점 경로 우선) / whether this click came from the language toggle (dispatch-time path first)
@@ -175,14 +235,21 @@
   }
   // 네트워크 실패(fetch 가 던짐)는 우리 문구로, status 없이 던진다(폴더 고르기 · 내 컴퓨터 폴더의 다시 보내기가 status 로 가른다)
   // A network failure (fetch threw) gets our wording and no status (folder picking and the browser-folder resend tell it apart by the status)
+  function apiDone(res) {
+    return res.json().catch(function () { return {}; }).then(function (d) {
+      if (!res.ok) { const err = new Error(httpMsg(res.status, detailOf(d))); err.status = res.status; throw err; }
+      return d;
+    });
+  }
+  function apiFail() { throw new Error(NET_FAIL); }
   function api(url, method, body) {
     return fetch(url, { method: method || 'GET', headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (d) {
-        if (!res.ok) { const err = new Error(httpMsg(res.status, detailOf(d))); err.status = res.status; throw err; }
-        return d;
-      });
-    }, function () { throw new Error(NET_FAIL); });
+      body: body ? JSON.stringify(body) : undefined }).then(apiDone, apiFail);
+  }
+  // 5차(2026-12-26, 계약 5 C): 파일 바이트를 그대로 보낸다(배포 묶음 올리기). 응답 · 오류 문구는 api() 와 같다
+  // Phase 5 (2026-12-26, contract 5 C): send file bytes as they are (the deploy bundle upload); answers and error wording as in api()
+  function apiBytes(url, method, blob) {
+    return fetch(url, { method: method || 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: blob }).then(apiDone, apiFail);
   }
 
   // 서버 시각은 오프셋 없는 KST 벽시계 문자열이다(kst.js 가 있으면 그것을 쓴다) / server times are naive KST strings (kst.js when present)
@@ -350,10 +417,250 @@
     // Fixed phrases the server writes as a status note (app/agentic_runner.py, app/agentic_store.py); an unknown note shows as it is
     '사용자가 중단했습니다': 'Stopped by the user', '서버가 다시 시작되어 중단됨': 'Stopped by a server restart', '예산 한도에서 멈췄습니다': 'Stopped at the budget limit',
     '거절된 호출이 반복되어 멈췄습니다': 'Stopped after repeated refused calls', '모델이 응답하지 못했습니다': 'The model did not respond',
+    // 5차(2026-12-26, 계약 5 F): 배포 대화 상자. {n} · {name} · {done} · {total} · {size} 는 그리는 때 채운다. '이름' · '설명' · '삭제' · '위로' · '버전' ·
+    // '웹 검색' · '닫기' 는 전역 사전에 이미 있다 / phase 5 (contract 5 F): the deploy dialog; placeholders are filled when drawn and the
+    // shared words (name, description, delete, up, version, web search, close) already exist globally
+    '배포': 'Deploy', '이 폴더를 에이전트로 배포합니다': 'Deploy this folder as an agent', '에이전트 배포': 'Deploy agent',
+    '이 폴더를 에이전트로 묶어 AI Agent 에 배포합니다. 배포한 판은 고정되고, 다시 배포해야 바뀝니다.': 'Packs this folder as an agent and deploys it to AI Agent. A deployed version stays fixed until you deploy again.',
+    '묶음을 만드는 중…': 'Packing the folder…', '파일 {done} / {total}': 'Files {done} / {total}', '양식을 채우는 중…': 'Filling in the form…',
+    '파일 {n}개 · {size}': 'Files: {n} · {size}', '거른 파일 {n}개': 'Skipped: {n}', '거른 파일 보기': 'Show skipped files', '거른 파일 접기': 'Hide skipped files',
+    '제외 폴더': 'Excluded folder', '5MB 초과': 'Over 5 MB', '300개 초과': 'Over 300 files', '전체 30MB 초과': 'Over 30 MB in total',
+    '읽지 못함': 'Could not read', '파일이 많아 2,000개까지만 살펴봤습니다': 'Too many files; only the first 2,000 were checked',
+    // 수정 라운드(2026-12-27): 거른 이유 통일 문구 · 들어가는 파일 · 경고 줄 · 닫기 확인 · 새 판으로 바꾸기 / the fix round: the unified skip
+    // reason, the included list, warning lines, the close confirmation and switching to a newer version
+    '비밀 파일은 넣지 않습니다': 'Secret files are left out', '그 밖 {n}개': '{n} more',
+    '들어가는 파일 보기': 'Show included files', '들어가는 파일 접기': 'Hide included files',
+    '지시문 파일(.ai365/agent.md)이 없습니다': 'No instruction file (.ai365/agent.md) was found',
+    '고친 내용이 사라집니다. 닫을까요?': 'Your edits will be lost. Close anyway?',
+    '이 판으로 바꾸기': 'Switch to this version', '{n}판으로 바꿀까요?': 'Switch to version {n}?', '{n}판으로 바꿨습니다': 'Switched to version {n}',
+    '(메모 없음)': '(no note)',
+    '지금 {n}판 · 배포 중': 'Version {n} · Live', '지금 {n}판 · 내림': 'Version {n} · Unpublished', '아직 배포 전': 'Not deployed yet',
+    '배포 탭': 'Deploy tab', '버전 탭': 'Versions tab',
+    '자주 쓰는 요청 버튼': 'Quick request buttons', '버튼 이름': 'Button label', '누르면 보낼 요청': 'Request sent on click', '버튼 추가': 'Add button',
+    '아래로': 'Down', '버튼 {i} 위로': 'Move button {i} up', '버튼 {i} 아래로': 'Move button {i} down', '버튼 {i} 삭제': 'Delete button {i}',
+    '쓸 도구': 'Tools', '웹 검색과 웹 페이지 읽기': 'Searches the web and reads web pages', '내 폴더': 'My folder',
+    '쓰는 사람이 연 폴더의 파일을 읽고 씁니다': 'Reads and writes files in the folder the user opens', '폴더가 필요한가요': 'Folder requirement',
+    '필요 없음': 'Not needed', '열 수 있음': 'Optional', '꼭 필요': 'Required', '연결 도구': 'Connectors', '코드 실행': 'Run code',
+    '서버에 격리 실행 환경이 없습니다': 'The server has no isolated runtime', '격리된 실행 환경에서 코드를 실행합니다': 'Runs code in an isolated runtime',
+    '변경 메모': 'Change note', '이번 판에서 바뀐 점': 'What changed in this version', '써 보기': 'Try it',
+    '버튼 이름과 요청을 모두 적어 주세요': 'Fill in both the label and the request of every button',
+    '배포했습니다': 'Deployed', "'{name}' {n}판을 배포했습니다. 이제 AI Agent 에서 모두가 쓸 수 있습니다.": "Deployed version {n} of '{name}'. Everyone can use it in AI Agent now.",
+    'AI Agent 에서 보기': 'View in AI Agent', '{n}판': 'v{n}', '현재': 'Current', '이 판으로 되돌리기': 'Roll back to this version',
+    '{n}판으로 되돌릴까요?': 'Roll back to version {n}?', '새 대화부터 이 판을 씁니다. 이미 시작한 대화는 그 판 그대로입니다.': 'New conversations use this version. Conversations already started keep their version.',
+    '{n}판으로 되돌렸습니다': 'Rolled back to version {n}', '배포 내리기': 'Unpublish', '다시 올리기': 'Publish again',
+    '배포를 내렸습니다': 'Unpublished', '다시 올렸습니다': 'Published again', '배포한 판이 없습니다': 'No deployed versions yet',
+    '버전을 불러오지 못했습니다': 'Could not load the versions', '써 보기 대화를 만들지 못했습니다': 'Could not start the trial conversation',
+    // 6차(2026-12-27, 계약 6 · 덧붙임). {n} · {k} · {label} · {names} · {path} · {size} · {max} 는 그리는 때 채운다. '보내기' · '다음' · '모두 해제' ·
+    // '결과' · '진행 중' 은 전역 사전에 이미 있다 / phase 6 (contract 6 and its addenda); placeholders are filled when drawn, and '보내기',
+    // '다음', '모두 해제', '결과' and '진행 중' already exist globally
+    '끝내기 전 확인': 'Before finishing', '{n}번째': 'attempt {n}',
+    '하겠다는 말로 끝나서 이어서 진행합니다': 'the answer only said it would act, so the work goes on',
+    '하겠다는 말로 끝났지만 해결하지 못했습니다': 'the answer only said it would act, and this was not resolved',
+    '만들었다고 한 파일이 없어 다시 확인합니다': 'a file the answer says it made is missing, so it checks again',
+    '만들었다고 한 파일이 없지만 해결하지 못했습니다': 'a file the answer says it made is missing, and this was not resolved',
+    '근거가 될 도구 결과가 없어 다시 확인합니다': 'no tool result backs the answer, so it checks again',
+    '근거가 될 도구 결과가 없지만 해결하지 못했습니다': 'no tool result backs the answer, and this was not resolved',
+    '남은 할 일이 있어 이어서 진행합니다': 'to-dos are left, so the work goes on', '남은 할 일이 있지만 해결하지 못했습니다': 'to-dos are left, and this was not resolved',
+    '다시 확인합니다': 'it checks again', '해결하지 못했습니다': 'this was not resolved',
+    '에이전트가 묻습니다': 'The agent asks', '선택지': 'Options', '직접 입력': 'Your own answer', '답한 내용': 'Your answer',
+    '중단되어 닫힌 질문입니다': 'Closed because the run stopped', '답이 없어 닫힌 질문입니다': 'Closed without an answer',
+    '이미 답했거나 닫힌 질문입니다. 최신 상태를 불러왔습니다': 'This question was already answered or closed. The latest state was loaded',
+    '답을 기다리는 중': 'Waiting for your answer', '{label} 로 답함': 'answered by {label}', '답한 모델': 'Answered by',
+    '모델 응답이 늦어 다음 모델로 넘어갑니다': 'The model is slow to answer, so the next model takes over',
+    '시험 {n}개 중 {k}개 통과': '{k} of {n} tests passed', '시험 {n}개 중 {k}개 실패': '{k} of {n} tests failed', '아직 시험하지 않았습니다': 'Not tested yet',
+    '채점': 'Scores', '시험': 'Test', '확인 항목': 'Check', '근거': 'Evidence', '물어야 했던 것': 'Would have asked', '만든 파일': 'Files made',
+    '확인 항목이 없습니다': 'No checks', '시험 결과': 'Test result',
+    '{done} / {total} 끝남': '{done} of {total} done',   // '할 일 목록' 은 전역 사전(Task list) / '할 일 목록' is in the global dictionary (Task list)
+    '그림 붙이기': 'Attach images', '그림 빼기': 'Remove image', '붙인 그림': 'Attached images', '보낸 그림': 'Sent images', '그림 {n}장': 'Images: {n}',
+    '그림은 4장까지 붙일 수 있습니다': 'Up to 4 images can be attached', '4MB 를 넘는 그림은 붙일 수 없습니다: {names}': 'Images over 4 MB cannot be attached: {names}',
+    '그림 파일만 붙일 수 있습니다(png · jpeg · webp · gif): {names}': 'Only image files can be attached (png, jpeg, webp, gif): {names}',
+    '그림을 읽지 못했습니다: {names}': 'Could not read the images: {names}', '그림과 함께 보낼 내용을 적어 주세요': 'Write what to send with the images',
+    '1단계: 넣을 파일 고르기': 'Step 1: choose the files', '2단계: 양식': 'Step 2: the form', '파일을 살펴보는 중…': 'Looking through the files…',
+    '추천대로': 'As suggested', '모두 선택': 'Select all', '이전 단계': 'Back', '추천': 'Suggested',
+    '넣을 파일을 하나 이상 고르세요': 'Choose at least one file', '파일이 너무 많습니다({n}개, {max}개까지)': 'Too many files ({n}; up to {max})',
+    '전체 크기가 너무 큽니다({size}, {max}까지)': 'Too large in total ({size}; up to {max})',
+    '지시문 파일({path})이 선택에 없습니다. 에이전트가 할 일을 알 수 없습니다': 'The instruction file ({path}) is not selected. The agent will not know its job',
+    '추천을 받지 못했습니다. 넣을 파일을 직접 고르세요': 'No suggestion came back. Choose the files yourself',
+    '{name} 펼치기': 'Expand {name}', '{name} 접기': 'Collapse {name}',
+    '시험 결과는 넣지 않습니다': 'Test results are left out',   // 6차 G 후속 전 서버의 거른 이유(지금은 '시험 파일은 넣지 않습니다') / an older server's reason
+    // 6차 마무리(2026-12-27): 검사 이름 둘 · 질문이 기다릴 때 입력줄 안내 / phase 6 wrap-up: two check names and the composer hint while a question waits
+    '답 글이 비어 다시 확인합니다': 'the answer was empty, so it checks again', '답 글이 비었지만 해결하지 못했습니다': 'the answer was empty, and this was not resolved',
+    '시험 없이 끝내려 해서 시험부터 합니다': 'it tried to finish without a test, so the test comes first',
+    '시험 없이 끝내려 했지만 해결하지 못했습니다': 'it tried to finish without a test, and this was not resolved',
+    '근거 없는 단정이 있어 답을 다시 씁니다': 'the answer made an unsupported claim, so it is rewritten',
+    '근거 없는 단정이 있지만 해결하지 못했습니다': 'the answer made an unsupported claim, and this was not resolved',
+    '질문에 답을 입력하세요': 'Type your answer to the question',
+    // 승인 사유 git_config(REASON) / the approval reason git_config (REASON)
+    '이 저장소의 설정에 확인되지 않은 항목이 있어 묻습니다': "Asking because this repository's config has unverified entries",
   };
+
+  /* ── 6차 마무리(2026-12-27): 서버가 보내는 글의 EN / phase 6 wrap-up: English for the text the server sends ──
+     서버 글은 한국어로 와서 그대로 담고, EN 화면에서 그리는 때만 바꾼다(KO 화면은 서버 글 그대로). SRV = 서버의 고정 문구와 {자리}가 있는
+     문구(사전에도 넣는다, 글자는 app/ 의 상수 그대로), SRV_PAT = 숫자 · 이름이 채워져 오는 서버 글을 알아보는 정규식 → SRV 의 {자리} 문구 + 값
+     (fmtT), ANS_PAT = 답 말풍선에서 알아보는 서버 글(모델 대신 낸 글 · git 끔 알림 · 시험 줄)만. 알아보지 못한 글은 그대로 보인다.
+     쓰는 곳: status note · 중단 줄 note · 배포 경고 · 거른 이유(noteT, 종전처럼 사전 전체 + 서버 글), 오류 줄 · api 오류 · 실패한 도구 결과 ·
+     승인 카드 note(srvT, SRV 에 있는 서버 글만), 답 말풍선(ansT). 괄호 안의 이름(키 · 경로 · 모델 이름)은 번역하지 않는다.
+     Server text arrives in Korean, is kept as is and only changes when drawn on the English screen (the Korean screen shows the
+     server's text). SRV = the server's fixed phrases and its phrases with {slots} (also added to the dictionary; the wording is the
+     app/ constants as written); SRV_PAT = regexes that recognise server text arriving with numbers or names filled in → an SRV
+     phrase with slots plus values (fmtT); ANS_PAT = the server texts recognised inside answer bubbles only (stand-ins for a model
+     answer, the git-off notice, test lines). Anything not recognised shows as it is. Used by status notes, stop-marker notes, deploy
+     warnings and skip reasons (noteT: the whole dictionary as before plus server text), error lines, api errors, failed tool
+     results and approval-card notes (srvT: server text in SRV only) and answer bubbles (ansT). Names inside parentheses (keys,
+     paths, model names) are never translated. */
+  const SRV_HINT = '모양: [{"name": "시험 이름", "prompt": "요청 한 문장", "files": ["이 폴더 기준 경로"], "expect": ["확인할 것 한 줄", …]}] (시험 1~3개, expect 는 시험마다 1~10줄)';
+  const SRV = {
+    // 모델 · 턴 끝(app/agentic_runner.py) / models and turn ends
+    '모델을 쓸 수 없어 다음 모델로 넘어갑니다': 'The model is unavailable, so the next model takes over',
+    '{floor} 의 무료 할당량이 소진되어 {model} 로 답합니다': 'The free quota of {floor} is used up, so {model} answers',
+    '모델이 혼잡해 기다리는 중입니다 (다시 시도 {n}번째)': 'The model is busy, so it waits to retry (attempt {n})',
+    '모델이 계속 혼잡합니다. 잠시 뒤 다시 시도하세요': 'The model is still busy. Try again in a moment',
+    '모델의 사용 할당량이 소진됐습니다. {at} 뒤에 다시 시도하세요': "The model's usage quota is used up. Try again after {at}",
+    '모델의 사용 할당량이 소진됐습니다. 나중에 다시 시도하세요': "The model's usage quota is used up. Try again later",
+    '거절된 호출이 반복되어 멈췄습니다': 'Stopped after repeated refused calls',   // 사전과 같은 글(오류 줄에도 온다) / as in the dictionary (error lines too)
+    '실행하지 않음': 'Not run',
+    '{name} 은(는) 지금 쓸 수 있는 도구가 아닙니다(이번 요청에 선언되지 않았습니다). 선언된 도구만 부르세요': '{name} is not a tool available now (it was not declared for this request). Call only declared tools',
+    '모델이 답 글 없이 멈췄습니다(도구 {n}회 실행). 실제로 된 일은 위 실행 기록에서 확인해 주세요.': 'The model stopped without writing an answer ({n} tool runs). Check what was actually done in the run record above.',
+    '답을 만들지 못했습니다. 요청을 조금 더 구체적으로 적어 주세요.': 'No answer was made. Try writing the request a little more specifically.',
+    '보는 화면이 없어 승인을 닫았습니다': 'Closed because no screen was watching',
+    // 되묻기(app/agentic_ask.py) / asking the user
+    '답을 받아 이어서 진행합니다': 'Got the answer, carrying on', '답을 받지 못했습니다': 'No answer came back', '질문하지 못함': 'Could not ask',
+    '이번 턴에는 더 물을 수 없습니다. 지금까지의 답으로 진행하거나 가정을 적으세요': 'No more questions can be asked in this turn. Carry on with the answers so far or write down the assumptions',
+    '질문은 한 번에 하나만 할 수 있습니다. 앞 질문의 답을 본 뒤 필요하면 다시 물으세요': 'Only one question can be asked at a time. Ask again after seeing the answer to the previous one if needed',
+    '서브에이전트에서는 쓸 수 없는 도구입니다(사용자에게 묻기 · 할 일 목록은 맨 위 에이전트만 씁니다). 필요한 것은 결과 글에 적으세요': 'This tool is not available in a subagent (only the top-level agent asks the user and keeps the to-do list). Write what you need in the result text',
+    // git(app/agentic_git.py ask_note · off_note, agentic_tools.py git_verdict, agentic_runner.py _ask · _git_off_notice)
+    '이 저장소의 설정에 확인되지 않은 항목이 있어 묻습니다{keys}': "Asking because this repository's config has unverified entries {keys}",
+    '이 저장소가 허용 폴더 밖을 가리키는 부분이 있어 묻습니다{keys}': 'Asking because parts of this repository point outside the allowed folders {keys}',
+    '이 저장소의 설정을 확인하지 못해 묻습니다': "Asking because this repository's config could not be checked",
+    '이 폴더의 git 저장소에 확인되지 않은 설정이 있어({names}) 이 세션에서는 체크포인트 · 변경 목록 · 되돌리기 · 커밋을 끕니다. git 명령은 실행할 때마다 승인을 받습니다.': "This folder's git repository has unverified settings ({names}), so checkpoints, the change list, restore and commit are off in this session. Every git command asks for approval.",
+    // 메시지 보내기(app/agentic_api.py · agentic_runner.prepare_images · agentic_docs) / sending a message
+    '보낸 내용이 너무 큽니다(그림은 4장까지, 한 장 4MB 까지)': 'Too much was sent (up to 4 images, 4 MB each)',
+    'Content-Length 가 올바르지 않습니다': 'The Content-Length is not valid', '명령에는 그림을 붙일 수 없습니다': 'Images cannot be attached to a command',
+    '그림 형식은 png · jpeg · webp · gif 만 붙일 수 있습니다: {name}': 'Only png, jpeg, webp and gif images can be attached: {name}',
+    '그림 내용이 비어 있습니다: {name}': 'The image is empty: {name}', '그림 하나는 4MB 까지입니다: {name}': 'Each image can be up to 4 MB: {name}',
+    '그림 내용(base64)이 올바르지 않습니다: {name}': 'The image data (base64) is not valid: {name}',
+    '{name}: 그림이 너무 큽니다({w}×{h}픽셀, {max}만 픽셀까지)': '{name}: the image is too large ({w}×{h} pixels; up to {max} pixels)',
+    '{name}: 그림이 너무 큽니다({max}만 픽셀까지)': '{name}: the image is too large (up to {max} pixels)',
+    '{name}: 그림 파일이 아니거나 지원하지 않는 형식입니다(png · jpg · gif · webp · bmp)': '{name}: not an image file, or not a supported type (png, jpg, gif, webp, bmp)',
+    '{name}: 그림 크기를 알 수 없습니다(손상된 파일일 수 있습니다)': '{name}: the image size is unknown (the file may be damaged)',
+    '{name}: 그림을 열 수 없습니다(손상된 파일일 수 있습니다)': '{name}: the image cannot be opened (the file may be damaged)',
+    '{name}: 그림을 줄여도 너무 큽니다': '{name}: the image is too large even when shrunk',
+    // 배포(app/agents_api.py · agents_store.py) / deploying
+    '시험 파일은 넣지 않습니다': 'Test files are left out', '없는 파일': 'Missing file',
+    '내 컴퓨터 폴더 세션은 화면이 폴더를 살펴봅니다': 'For a folder on your computer, this screen looks through the folder',
+    '원격에서는 서버 폴더 세션을 살펴볼 수 없습니다': 'A server folder session cannot be looked through remotely',
+    '세션 폴더가 없습니다': 'The session folder does not exist', '서버의 데이터 폴더는 에이전트로 묶을 수 없습니다': "The server's data folder cannot be packed as an agent",
+    '에이전트 대화는 묶을 수 없습니다': 'An agent conversation cannot be packed',
+    '고른 파일을 하나도 넣지 못했습니다. 폴더가 바뀌었으면 닫고 다시 살펴보세요': 'None of the chosen files could go in. If the folder changed, close this and look through it again',
+    '고른 파일 {n}개를 넣지 못했습니다. 거른 파일에서 이유를 보세요': '{n} chosen files could not go in. See the skipped files for the reasons',
+    '넣을 수 없는 파일입니다({why}): {path}': 'This file cannot go in ({why}): {path}',
+    '폴더는 넣을 수 없습니다. 파일 경로를 고르세요: {path}': 'A folder cannot go in. Choose file paths: {path}',
+    // 에이전트 시험(app/agentic_agent_test.py) / the agent test
+    '에이전트 시험 중: {name} ({i}/{n})': 'Testing the agent: {name} ({i}/{n})', '에이전트 시험을 마쳤습니다': 'The agent test is done',
+    '시험 정의 없음': 'No test definitions', '시험 정의 오류': 'Test definition error', '없는 시험': 'No such test', '시험 실행 오류': 'Test run error',
+    '시간 한도': 'Time limit', '시험 시간 한도에 닿아 멈췄습니다': 'Stopped at the test time limit',
+    '예산 한도에서 멈췄습니다': 'Stopped at the budget limit', '플랜 모드': 'Plan mode',   // 사전과 같은 글 / as in the dictionary
+    '플랜 모드에서는 시험을 돌릴 수 없습니다(시험은 결과 파일을 만듭니다). Auto 모드로 바꾼 뒤 다시 부르세요': 'Tests cannot run in plan mode (a test makes result files). Switch to Auto mode and call it again',
+    '시험 {n}개 중 {k}개 통과 · {m}개 통과하지 못함': '{k} of {n} tests passed · {m} did not pass',
+    '{file} 이 없습니다. agent-builder 절차 5단계대로 시험을 1~3개 정해 이 모양으로 쓴 뒤 다시 부르세요:\n{shape}': '{file} is missing. Following step 5 of the agent-builder steps, write one to three tests in this shape, then call it again:\n{shape}',
+    '{file} 이 올바른 JSON 이 아닙니다({where}). {hint}': '{file} is not valid JSON ({where}). {hint}', '{n}번째 줄': 'line {n}',
+    '{file} 은 시험들의 JSON 배열([…])이어야 합니다. {hint}': '{file} must be a JSON array of tests ([…]). {hint}',
+    '시험은 {min}~{max}개로 정하세요(지금 {n}개). {hint}': 'Define {min} to {max} tests (now {n}). {hint}',
+    '{file} 을 고치세요: {problems}. {hint}': 'Fix {file}: {problems}. {hint}',
+    '{file} 이 너무 큽니다({n}KB 까지)': '{file} is too large (up to {n} KB)', '{file} 을 UTF-8 로 저장하세요': 'Save {file} as UTF-8',
+    '{file} 이 글 파일이 아닙니다': '{file} is not a text file',
+    '그런 시험이 없습니다: {want}. 있는 시험: {names}': 'No such test: {want}. Tests: {names}', '시험을 돌리지 못했습니다({type})': 'Could not run the tests ({type})',
+    '시험 {i}/{n} · {name}\n요청: {prompt}': 'Test {i}/{n} · {name}\nRequest: {prompt}',
+    '시험 {i}/{n} · {name}: 시험 파일이 없어 돌리지 않았습니다({why})': 'Test {i}/{n} · {name}: not run because test files are missing ({why})',
+  };
+  SRV[SRV_HINT] = 'Shape: [{"name": "test name", "prompt": "a one-sentence request", "files": ["a path relative to this folder"], "expect": ["one line to check", …]}] (1 to 3 tests, 1 to 10 expect lines each)';
+  Object.keys(SRV).forEach(function (k) { if (!own(DICT, k)) DICT[k] = SRV[k]; });
   if (typeof AI365_KO2EN !== 'undefined') {
     Object.keys(DICT).forEach(function (k) { if (!(k in AI365_KO2EN)) AI365_KO2EN[k] = DICT[k]; });
   }
+  // 서버 글 알아보기: [정규식, SRV 문구, 자리 이름들] 또는 [정규식, (m) → [문구, 값]]. 자리 이름이 없으면 정규식이 고정 문구 하나를 알아본다
+  // Recognising server text: [regex, SRV phrase, slot names] or [regex, (m) → [phrase, values]]; no slot names = one fixed phrase
+  function hintT(h) { return h === SRV_HINT ? T(h) : h; }
+  function manPx(s) { return (Number(String(s).replace(/,/g, '')) * 10000).toLocaleString('en-US'); }   // '4,000' 만 → 40,000,000
+  const P_GIT_OFF = [/^이 폴더의 git 저장소에 확인되지 않은 설정이 있어\(([\s\S]*)\) 이 세션에서는 체크포인트 · 변경 목록 · 되돌리기 · 커밋을 끕니다\. git 명령은 실행할 때마다 승인을 받습니다\.$/,
+    '이 폴더의 git 저장소에 확인되지 않은 설정이 있어({names}) 이 세션에서는 체크포인트 · 변경 목록 · 되돌리기 · 커밋을 끕니다. git 명령은 실행할 때마다 승인을 받습니다.', ['names']];
+  const SRV_PAT = [
+    [/^(.+) 의 무료 할당량이 소진되어 (.+) 로 답합니다$/, '{floor} 의 무료 할당량이 소진되어 {model} 로 답합니다', ['floor', 'model']],
+    [/^모델이 혼잡해 기다리는 중입니다 \(다시 시도 (\d+)번째\)$/, '모델이 혼잡해 기다리는 중입니다 (다시 시도 {n}번째)', ['n']],
+    [/^모델의 사용 할당량이 소진됐습니다\. (.+) 뒤에 다시 시도하세요$/, '모델의 사용 할당량이 소진됐습니다. {at} 뒤에 다시 시도하세요', ['at']],
+    [/^([\s\S]+) 은\(는\) 지금 쓸 수 있는 도구가 아닙니다\(이번 요청에 선언되지 않았습니다\)\. 선언된 도구만 부르세요$/,
+      '{name} 은(는) 지금 쓸 수 있는 도구가 아닙니다(이번 요청에 선언되지 않았습니다). 선언된 도구만 부르세요', ['name']],
+    // git 승인 카드의 까닭: 괄호부터 끝까지(서버가 300자로 자를 수 있다)는 그대로 / the git card's why: from the parenthesis on (the server may cut it at 300) stays
+    [/^이 저장소의 설정에 확인되지 않은 항목이 있어 묻습니다(\([\s\S]*)$/, '이 저장소의 설정에 확인되지 않은 항목이 있어 묻습니다{keys}', ['keys']],
+    [/^이 저장소가 허용 폴더 밖을 가리키는 부분이 있어 묻습니다(\([\s\S]*)$/, '이 저장소가 허용 폴더 밖을 가리키는 부분이 있어 묻습니다{keys}', ['keys']],
+    P_GIT_OFF,
+    [/^그림 형식은 png · jpeg · webp · gif 만 붙일 수 있습니다: ([\s\S]+)$/, '그림 형식은 png · jpeg · webp · gif 만 붙일 수 있습니다: {name}', ['name']],
+    [/^그림 내용이 비어 있습니다: ([\s\S]+)$/, '그림 내용이 비어 있습니다: {name}', ['name']],
+    [/^그림 하나는 4MB 까지입니다: ([\s\S]+)$/, '그림 하나는 4MB 까지입니다: {name}', ['name']],
+    [/^그림 내용\(base64\)이 올바르지 않습니다: ([\s\S]+)$/, '그림 내용(base64)이 올바르지 않습니다: {name}', ['name']],
+    [/^([\s\S]+): 그림이 너무 큽니다\(([\d,]+)×([\d,]+)픽셀, ([\d,]+)만 픽셀까지\)$/, function (m) {
+      return ['{name}: 그림이 너무 큽니다({w}×{h}픽셀, {max}만 픽셀까지)', { name: m[1], w: m[2], h: m[3], max: manPx(m[4]) }];
+    }],
+    [/^([\s\S]+): 그림이 너무 큽니다\(([\d,]+)만 픽셀까지\)$/, function (m) { return ['{name}: 그림이 너무 큽니다({max}만 픽셀까지)', { name: m[1], max: manPx(m[2]) }]; }],
+    [/^([\s\S]+): 그림 파일이 아니거나 지원하지 않는 형식입니다\(png · jpg · gif · webp · bmp\)$/, '{name}: 그림 파일이 아니거나 지원하지 않는 형식입니다(png · jpg · gif · webp · bmp)', ['name']],
+    [/^([\s\S]+): 그림 크기를 알 수 없습니다\(손상된 파일일 수 있습니다\)$/, '{name}: 그림 크기를 알 수 없습니다(손상된 파일일 수 있습니다)', ['name']],
+    [/^([\s\S]+): 그림을 열 수 없습니다\(손상된 파일일 수 있습니다\)$/, '{name}: 그림을 열 수 없습니다(손상된 파일일 수 있습니다)', ['name']],
+    [/^([\s\S]+): 그림을 줄여도 너무 큽니다$/, '{name}: 그림을 줄여도 너무 큽니다', ['name']],
+    [/^고른 파일 (\d+)개를 넣지 못했습니다\. 거른 파일에서 이유를 보세요$/, '고른 파일 {n}개를 넣지 못했습니다. 거른 파일에서 이유를 보세요', ['n']],
+    [/^넣을 수 없는 파일입니다\(([^()]*)\): ([\s\S]+)$/, function (m) { return ['넣을 수 없는 파일입니다({why}): {path}', { why: T(m[1]), path: m[2] }]; }],
+    [/^폴더는 넣을 수 없습니다\. 파일 경로를 고르세요: ([\s\S]+)$/, '폴더는 넣을 수 없습니다. 파일 경로를 고르세요: {path}', ['path']],
+    [/^파일이 너무 많습니다\((\d+)개, (\d+)개까지\)$/, '파일이 너무 많습니다({n}개, {max}개까지)', ['n', 'max']],
+    [/^에이전트 시험 중: ([\s\S]+) \((\d+)\/(\d+)\)$/, '에이전트 시험 중: {name} ({i}/{n})', ['name', 'i', 'n']],
+    [/^시험 (\d+)개 중 (\d+)개 통과(?: · (\d+)개 통과하지 못함)?$/, function (m) {
+      return m[3] ? ['시험 {n}개 중 {k}개 통과 · {m}개 통과하지 못함', { n: m[1], k: m[2], m: m[3] }] : ['시험 {n}개 중 {k}개 통과', { n: m[1], k: m[2] }];
+    }],
+    [/^(\S+) 이 없습니다\. agent-builder 절차 5단계대로 시험을 1~3개 정해 이 모양으로 쓴 뒤 다시 부르세요:\n([\s\S]*)$/,
+      '{file} 이 없습니다. agent-builder 절차 5단계대로 시험을 1~3개 정해 이 모양으로 쓴 뒤 다시 부르세요:\n{shape}', ['file', 'shape']],
+    [/^(\S+) 이 올바른 JSON 이 아닙니다\(([\s\S]*)\)\. (모양: \[[\s\S]*)$/, function (m) {
+      const ln = /^(\d+)번째 줄 ?([\s\S]*)$/.exec(m[2]);
+      const where = ln ? fmtT('{n}번째 줄', { n: ln[1] }) + (ln[2] ? ': ' + ln[2] : '') : m[2].trim();
+      return ['{file} 이 올바른 JSON 이 아닙니다({where}). {hint}', { file: m[1], where: where, hint: hintT(m[3]) }];
+    }],
+    [/^(\S+) 은 시험들의 JSON 배열\(\[…\]\)이어야 합니다\. (모양: \[[\s\S]*)$/, function (m) { return ['{file} 은 시험들의 JSON 배열([…])이어야 합니다. {hint}', { file: m[1], hint: hintT(m[2]) }]; }],
+    [/^시험은 (\d+)~(\d+)개로 정하세요\(지금 (\d+)개\)\. (모양: \[[\s\S]*)$/, function (m) {
+      return ['시험은 {min}~{max}개로 정하세요(지금 {n}개). {hint}', { min: m[1], max: m[2], n: m[3], hint: hintT(m[4]) }];
+    }],
+    [/^(\S+) 을 고치세요: ([\s\S]*)\. (모양: \[[\s\S]*)$/, function (m) { return ['{file} 을 고치세요: {problems}. {hint}', { file: m[1], problems: m[2], hint: hintT(m[3]) }]; }],
+    [/^(\S+) 이 너무 큽니다\((\d+)KB 까지\)$/, '{file} 이 너무 큽니다({n}KB 까지)', ['file', 'n']],
+    [/^(\S+) 을 UTF-8 로 저장하세요$/, '{file} 을 UTF-8 로 저장하세요', ['file']],
+    [/^(\S+) 이 글 파일이 아닙니다$/, '{file} 이 글 파일이 아닙니다', ['file']],
+    [/^그런 시험이 없습니다: ([\s\S]*)\. 있는 시험: ([\s\S]*)$/, '그런 시험이 없습니다: {want}. 있는 시험: {names}', ['want', 'names']],
+    [/^시험을 돌리지 못했습니다\(([^()]*)\)$/, '시험을 돌리지 못했습니다({type})', ['type']],
+  ];
+  // 답 말풍선에서만 알아보는 서버 글 / server text recognised inside answer bubbles only
+  const ANS_PAT = [
+    [/^모델이 답 글 없이 멈췄습니다\(도구 (\d+)회 실행\)\. 실제로 된 일은 위 실행 기록에서 확인해 주세요\.$/, '모델이 답 글 없이 멈췄습니다(도구 {n}회 실행). 실제로 된 일은 위 실행 기록에서 확인해 주세요.', ['n']],
+    [/^답을 만들지 못했습니다\. 요청을 조금 더 구체적으로 적어 주세요\.$/, '답을 만들지 못했습니다. 요청을 조금 더 구체적으로 적어 주세요.', []],
+    P_GIT_OFF,
+    [/^시험 (\d+)\/(\d+) · ([^\n]*)\n요청: ([\s\S]*)$/, '시험 {i}/{n} · {name}\n요청: {prompt}', ['i', 'n', 'name', 'prompt']],
+    [/^시험 (\d+)\/(\d+) · ([\s\S]*): 시험 파일이 없어 돌리지 않았습니다\(([\s\S]*)\)$/, '시험 {i}/{n} · {name}: 시험 파일이 없어 돌리지 않았습니다({why})', ['i', 'n', 'name', 'why']],
+  ];
+  // EN 화면에서만: 알아본 서버 글 → 번역, 못 알아보면 null / English screen only: a recognised server text → its translation, else null
+  function srvFill(s, pats) {
+    if (!s || !isEn()) return null;
+    for (let i = 0; i < pats.length; i++) {
+      const p = pats[i], m = p[0].exec(s);
+      if (!m) continue;
+      if (typeof p[1] === 'function') { const r = p[1](m); return fmtT(r[0], r[1]); }
+      const v = {};
+      p[2].forEach(function (k, j) { v[k] = m[j + 1]; });
+      return fmtT(p[1], v);
+    }
+    return null;
+  }
+  function textOf(s) { return s === null || s === undefined ? '' : String(s); }
+  // status note · 중단 줄 note · 배포 경고 · 거른 이유: 종전처럼 사전 전체(T) + 서버 글 / notes, deploy warnings and skip reasons: the whole dictionary as before plus server text
+  function noteT(s) { s = textOf(s); const f = srvFill(s, SRV_PAT); return f !== null ? f : T(s); }
+  // 오류 줄 · api 오류 · 실패한 도구 결과 · 승인 note: SRV 의 서버 글만(그 밖의 글은 사전과 우연히 같아도 그대로) / error lines, api errors,
+  // failed tool results and approval notes: server text in SRV only (anything else stays, even when it happens to match the dictionary)
+  function srvT(s) { s = textOf(s); const f = srvFill(s, SRV_PAT); return f !== null ? f : (own(SRV, s) ? T(s) : s); }
+  // 답 말풍선: 서버가 모델 대신 낸 글만(모델의 답은 사전과 같아도 그대로) / answer bubbles: only the server's stand-in texts (model answers stay)
+  function ansT(s) { s = textOf(s); const f = srvFill(s, ANS_PAT); return f !== null ? f : s; }
 
   /* ── 아이콘 / icons ── */
   function svg(w, body, sw) {
@@ -411,8 +718,20 @@
     laptop: svg(15, '<rect x="4" y="5" width="16" height="10.5" rx="1.6"/><path d="M2.5 19h19"/>'),
     // 4차: 다시 시도(시계 방향 화살표) / phase 4: retry (a clockwise arrow)
     retry: svg(14, '<path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 4.5v4.2h-4.2"/>', 2),
+    // 5차: 배포(올리기) · 아래로 / phase 5: deploy (upload) and down
+    deploy: svg(15, '<path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>', 2),
+    down: svg(14, '<path d="M12 5v13"/><path d="m6 12.5 6 6 6-6"/>', 2.2),
+    // 6차: 질문(말풍선 + 물음표) · 보기(눈) · 시험(플라스크) · PDF 저장 · 끝내기 전 확인(돌아가는 화살표) · 그림
+    // Phase 6: question (a bubble with a question mark), view (an eye), test (a flask), PDF save, the check (a looping arrow), image
+    ask: svg(15, '<path d="M4 5h16v11H9l-5 4z"/><path d="M9.8 9a2.2 2.2 0 1 1 3 2c-.5.3-.8.6-.8 1.2v.3"/><path d="M12 15h.01"/>'),
+    eye: svg(15, '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'),
+    test: svg(15, '<path d="M9 3h6"/><path d="M10 3v6.2L4.6 18.4A1.8 1.8 0 0 0 6.2 21h11.6a1.8 1.8 0 0 0 1.6-2.6L14 9.2V3"/><path d="M7.4 15h9.2"/>'),
+    pdf: svg(15, '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11.5v5.5"/><path d="m9.6 14.8 2.4 2.4 2.4-2.4"/>'),
+    loop: svg(13, '<path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 4.5v4.2h-4.2"/>', 2.1),
+    image: svg(14, '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/>'),
   };
-  const GROUP_ICON = { read: IC.read, write: IC.write, run: IC.run, search: IC.find, web: IC.web, mcp: IC.mcp, agent: IC.agent };
+  const GROUP_ICON = { read: IC.read, write: IC.write, run: IC.run, search: IC.find, web: IC.web, mcp: IC.mcp, agent: IC.agent,
+    view: IC.eye, pdf: IC.pdf, plan: IC.plan, ask: IC.ask, test: IC.test };   // 6차 / phase 6
 
   /* ── 스타일 / styles ── */
   (function style() {
@@ -463,6 +782,8 @@
     const CHEV = 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%235D616A%27 stroke-width=%272.4%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27m6 9 6 6 6-6%27/%3E%3C/svg%3E")';
     // 체크 표시(흰색) · 오류 아이콘(Danger foreground 1) / the check mark (white) and the error icon (Danger foreground 1)
     const CHECK = 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 12 12%27 fill=%27none%27 stroke=%27white%27 stroke-width=%271.6%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27m2.5 6.2 2.3 2.3 4.7-4.9%27/%3E%3C/svg%3E")';
+    // 6차: 일부만 고른 폴더(중간 상태)의 흰 가로줄 / phase 6: the white dash of a partly selected folder (the mixed state)
+    const DASH = 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 12 12%27 fill=%27none%27 stroke=%27white%27 stroke-width=%271.8%27 stroke-linecap=%27round%27%3E%3Cpath d=%27M3 6h6%27/%3E%3C/svg%3E")';
     const ERR_IC = 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27%3E%3Ccircle cx=%2710%27 cy=%2710%27 r=%278%27 fill=%27%23C50F1F%27/%3E%3Cpath d=%27m7.2 7.2 5.6 5.6M12.8 7.2l-5.6 5.6%27 stroke=%27white%27 stroke-width=%271.6%27 stroke-linecap=%27round%27/%3E%3C/svg%3E")';
     // DS 체크박스(16 · r2 · 1px Stroke accessible, 켜짐 = 브랜드 채움 + 흰 체크) / the DS checkbox (16, r2; on = brand fill and a white check)
     const CHK = 'appearance:none;-webkit-appearance:none;flex:none;width:16px;height:16px;border:1px solid ' + ACC + ';border-radius:' + R_CHK + ';background:' + BG1 + ' center/12px no-repeat;';
@@ -1030,6 +1351,234 @@
       '.ai365-ag-rlist{display:flex;flex-direction:column;gap:4px;margin-top:6px;max-height:220px;overflow:auto;}',
       '.ai365-ag-rule{display:flex;align-items:center;gap:8px;min-width:0;}',
       '.ai365-ag-rule code{flex:1;min-width:0;font-family:' + MONO + ';font-size:12px;color:' + FG2 + ';background:' + BG1 + ';border:1px solid ' + ST2 + ';border-radius:' + R8 + ';padding:3px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      /* ── 5차(2026-12-26, 계약 5 F): 머리줄 [배포] · 배포 대화 상자(양식 · 진행 · 탭 · 버전 · 확인) ──
+         phase 5 (contract 5 F): the header [Deploy] and the deploy dialog (form, progress, tabs, versions, confirmations) */
+      // 머리줄 [배포] = DS Secondary 버튼 M(32 · r8), 아이콘 버튼 줄 왼쪽 / the header [Deploy] = a DS Secondary button M, left of the icon buttons
+      '.ai365-ag-hr .ai365-ag-hdep{margin-right:6px;}',
+      '.ai365-ag-hdep svg{flex:none;}',
+      // 본문만 스크롤되고 발치(버튼 줄)는 아래에 붙는다(수정 라운드 E3): 상자는 넘침을 숨기고 안쪽 .ai365-ag-dscroll 이 스크롤
+      // Only the body scrolls and the footer (button row) stays at the bottom (fix round E3): the box hides overflow, .ai365-ag-dscroll scrolls
+      '.ai365-ag-dlg.ai365-ag-ddlg{width:660px;padding:0;gap:0;overflow:hidden;}',
+      '.ai365-ag-dep{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;min-width:0;}',
+      '.ai365-ag-dscroll{flex:1 1 auto;min-height:0;overflow:auto;padding:24px 24px 16px;display:flex;flex-direction:column;gap:16px;min-width:0;}',
+      '.ai365-ag-dep > .acts{flex:none;margin:0;padding:12px 24px;border-top:1px solid ' + ST2 + ';background:' + BG1 + ';}',
+      '.ai365-ag-dscroll > [role="tabpanel"]{display:flex;flex-direction:column;gap:12px;min-width:0;}',
+      // 본문 칸이 줄어들지 않게(줄면 스크롤 대신 목록 상자가 납작해진다) / body items never shrink (else the list boxes flatten instead of scrolling)
+      '.ai365-ag-dscroll > *,.ai365-ag-dscroll > [role="tabpanel"] > *{flex-shrink:0;}',
+      // 경고 줄(지시문 파일이 없다 등, 배포는 막지 않는다) / warning lines (a missing instruction file and the like; deploying is not blocked)
+      '.ai365-ag-dwarn{display:flex;align-items:flex-start;gap:8px;padding:8px 12px;border:1px solid ' + WARN_BD + ';background:' + WARN_BG + ';border-radius:' + R8 + ';font:' + CAP1 + ';color:' + FG1 + ';}',
+      '.ai365-ag-dwarn svg{flex:none;width:16px;height:16px;margin-top:1px;color:' + WARN_FG + ';}',
+      '.ai365-ag-dhd{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:-6px;font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-ag-dhd .nm{font:' + B1S + ';color:' + FG1 + ';min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;}',
+      // 상태 배지 = DS Badge M 20 · r4 틴트(배포 중 = success, 내림 = 회색, 배포 전 = warning) / status badges: live = success, unpublished = grey, not deployed = warning
+      '.ai365-ag-dst{flex:none;display:inline-flex;align-items:center;height:20px;font:' + CAP2S + ';border-radius:' + R_BADGE + ';padding:0 6px;background:' + BG4 + ';color:' + FG3 + ';box-shadow:inset 0 0 0 1px ' + ST2 + ';}',
+      '.ai365-ag-dst.published{background:' + OK_BG + ';color:' + OK + ';box-shadow:inset 0 0 0 1px ' + OK_BD + ';}',
+      '.ai365-ag-dst.draft{background:' + WARN_BG + ';color:' + WARN_FG + ';box-shadow:inset 0 0 0 1px ' + WARN_BD + ';}',
+      // 탭 = DS Tab list(32 · 글 Body 1, 고른 탭 = 브랜드 글 + 아래 2px 막대) / tabs = a DS tab list (32, Body 1; the selected tab = brand text and a 2px bar below)
+      '.ai365-ag-dtabs{display:flex;gap:4px;border-bottom:1px solid ' + ST2 + ';margin-top:-4px;}',
+      '.ai365-ag-dtab{position:relative;height:36px;padding:0 12px;border:0;background:none;font:' + B1 + ';color:' + FG2 + ';}',
+      '.ai365-ag-dtab:hover{color:' + FG2_BH + ';}',
+      '.ai365-ag-dtab[aria-selected="true"]{color:' + FG_BRAND + ';font-weight:600;}',
+      '.ai365-ag-dtab[aria-selected="true"]::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:' + R2 + ';background:' + CB + ';}',
+      // 진행 = 상태 줄 + 막대(브랜드) / progress = a status line and a brand bar
+      '.ai365-ag-dwait{display:flex;flex-direction:column;gap:10px;padding:18px 0 6px;}',
+      '.ai365-ag-dwait .ln{display:flex;align-items:center;gap:8px;font:' + B1 + ';color:' + FG2 + ';}',
+      '.ai365-ag-dbar{height:6px;border-radius:' + R_FULL + ';background:' + BG5 + ';overflow:hidden;}',
+      '.ai365-ag-dbar i{display:block;height:100%;background:' + CB + ';border-radius:' + R_FULL + ';transition:width .2s;}',
+      '.ai365-ag-dsum{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-ag-dsum .warn{color:' + WARN_FG + ';font-weight:600;}',
+      // 요약 줄의 두 링크는 글 바로 뒤에(전역 링크의 margin-left:auto 를 끈다), 두 묶음 사이에 가운뎃점 / both summary links sit right after
+      // their text (the global link's margin-left:auto is off), with a middle dot between the two groups
+      '.ai365-ag-dsum .ai365-ag-link{margin-left:0;}',
+      '.ai365-ag-dsum .ai365-ag-link + .warn::before{content:"·";margin-right:8px;color:' + FG3 + ';font-weight:400;}',
+      '.ai365-ag-dskip{max-height:160px;overflow:auto;border:1px solid ' + ST2 + ';border-radius:' + R8 + ';padding:6px 10px;display:flex;flex-direction:column;gap:2px;font:' + CAP1 + ';}',
+      '.ai365-ag-dskip .r{display:flex;gap:8px;min-width:0;}',
+      '.ai365-ag-dskip .p{flex:1;min-width:0;font-family:' + MONO + ';font-size:12px;color:' + FG2 + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.ai365-ag-dskip .w{flex:none;color:' + FG3 + ';}',
+      '.ai365-ag-dform{display:flex;flex-direction:column;gap:14px;}',
+      '.ai365-ag-dform .mu{font:' + CAP1 + ';color:' + FG3 + ';}',
+      'textarea.ai365-ag-in.sm{min-height:52px;}',
+      // 버튼 목록: 이름 칸 | 요청 칸 | 위 · 아래 · 삭제(DS Subtle 아이콘 버튼 S) / button rows: label | request | up, down, delete (DS Subtle icon buttons S)
+      '.ai365-ag-dbtns{display:flex;flex-direction:column;gap:8px;}',
+      '.ai365-ag-dbtn{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:8px;align-items:start;padding:8px;border:1px solid ' + ST2 + ';border-radius:' + R8 + ';background:' + BG2 + ';}',
+      '.ai365-ag-dbtn .ops{display:flex;gap:2px;}',
+      '.ai365-ag-ib{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:0;border-radius:' + R_BTN + ';background:none;color:' + FG2 + ';}',
+      '.ai365-ag-ib:hover:not(:disabled){background:' + SUB_H + ';color:' + FG2_BH + ';}',
+      '.ai365-ag-ib:disabled{color:' + FG_DIS + ';cursor:default;}',
+      '.ai365-ag-ib.danger:hover:not(:disabled){background:' + BAD_BG + ';color:' + BAD + ';}',
+      '.ai365-ag-dbtns > .ai365-ag-btn{align-self:flex-start;}',
+      // 도구: 체크박스 줄 + 설명, 폴더 필요 여부 = 분할 버튼(라디오), 연결 도구 목록 / tools: checkbox rows with a note, the folder requirement as a segmented radio, the connector list
+      '.ai365-ag-dtools{margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:10px;min-width:0;}',
+      '.ai365-ag-dtools legend{padding:0;margin-bottom:6px;font:' + B1 + ';color:' + FG1 + ';}',
+      '.ai365-ag-dtool{display:flex;align-items:flex-start;gap:8px;min-width:0;font:' + B1 + ';color:' + FG1 + ';}',
+      '.ai365-ag-dtool > span{display:flex;flex-direction:column;gap:2px;min-width:0;}',
+      '.ai365-ag-dtool .mu{font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-ag-dtool.off{color:' + FG_DIS + ';}',
+      '.ai365-ag-chk{' + CHK + 'margin:2px 0 0;cursor:pointer;}',
+      '.ai365-ag-chk:hover{border-color:' + ACC_H + ';}',
+      '.ai365-ag-chk:checked{' + CHK_ON + '}',
+      '.ai365-ag-chk:disabled{border-color:' + ST_DIS + ';background-color:' + BG_DIS + ';cursor:default;}',
+      '.ai365-ag-seg{align-self:flex-start;display:inline-flex;margin:-2px 0 0 24px;border:1px solid ' + ST1 + ';border-radius:' + R_BTN + ';overflow:hidden;}',
+      '.ai365-ag-seg label{position:relative;display:inline-flex;}',
+      '.ai365-ag-seg input{position:absolute;opacity:0;width:1px;height:1px;margin:0;}',
+      '.ai365-ag-seg span{display:inline-flex;align-items:center;height:30px;padding:0 12px;font:' + B1 + ';color:' + FG2 + ';background:' + BG1 + ';cursor:pointer;border-left:1px solid ' + ST1 + ';}',
+      '.ai365-ag-seg label:first-child span{border-left:0;}',
+      '.ai365-ag-seg input:checked + span{background:' + BRAND2 + ';color:' + FGB2 + ';font-weight:600;}',
+      '.ai365-ag-seg input:focus-visible + span{box-shadow:inset 0 0 0 2px ' + CB + ';}',
+      '.ai365-ag-seg input:disabled + span{color:' + FG_DIS + ';background:' + BG_DIS + ';cursor:default;}',
+      '.ai365-ag-dconns{display:flex;flex-direction:column;gap:4px;margin-left:24px;}',
+      '.ai365-ag-dconns .ai365-ag-conn{padding:2px;}',
+      // 버전 목록 · 확인 블록 · 끝 화면 / the version list, the confirmation block and the done screen
+      '.ai365-ag-dvers{display:flex;flex-direction:column;border:1px solid ' + ST2 + ';border-radius:' + R8 + ';overflow:hidden;}',
+      '.ai365-ag-dver{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;border-top:1px solid ' + ST2 + ';font:' + B1 + ';color:' + FG1 + ';}',
+      '.ai365-ag-dver:first-child{border-top:0;}',
+      '.ai365-ag-dver .n{flex:none;font-weight:600;min-width:44px;}',
+      '.ai365-ag-dver .tm{flex:none;font:' + CAP1 + ';color:' + FG3 + ';font-variant-numeric:tabular-nums;}',
+      '.ai365-ag-dver .nt{flex:1;min-width:0;font:' + CAP1 + ';color:' + FG2 + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.ai365-ag-dver .nt.mu{color:' + FG3 + ';}',
+      '.ai365-ag-dver.cur{background:' + B170 + ';}',
+      '.ai365-ag-dacts2{display:flex;flex-wrap:wrap;gap:8px;}',
+      '.ai365-ag-dconf{display:flex;flex-direction:column;gap:10px;border:1px solid ' + WARN_BD + ';background:' + WARN_BG + ';border-radius:' + R_MB + ';padding:12px;font:' + B1 + ';color:' + FG1 + ';}',
+      '.ai365-ag-dconf b{font-weight:600;}',
+      '.ai365-ag-dconf .acts{display:flex;justify-content:flex-end;gap:8px;}',
+      '.ai365-ag-ddone{display:flex;align-items:flex-start;gap:10px;font:' + B1 + ';color:' + FG1 + ';}',
+      '.ai365-ag-ddone .ic{flex:none;width:32px;height:32px;border-radius:50%;background:' + OK_BG + ';color:' + OK + ';display:flex;align-items:center;justify-content:center;}',
+      '@media (max-width:640px){.ai365-ag-dbtn{grid-template-columns:minmax(0,1fr) auto;}.ai365-ag-dbtn textarea{grid-column:1 / -1;grid-row:2;}}',
+      /* ── 6차(2026-12-27): 끝내기 전 확인 · 질문 카드 · 모델 · 시험 카드 · 썸네일 · 그림 붙이기 · 할 일 목록 · 파일 고르기 ──
+         phase 6: the check line, the question card, the model, the test card, thumbnails, image attachments, the to-do list, file picking */
+      // 끝내기 전 확인 = 작은 회색 한 줄(해결 못 함은 경고 아이콘) / the check = one small grey line (a warning icon when unresolved)
+      '.ai365-ag-check{display:flex;align-items:center;gap:6px;min-width:0;padding:1px 2px;font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-ag-check .ic{display:flex;flex:none;color:' + FG4 + ';}',
+      '.ai365-ag-check .tx{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      // 6차 마무리: detail(empty_evidence 는 답의 한 문장, 160자까지)은 남는 자리만 쓰고 말줄임, 문구 · n번째는 줄지 않는다(전체는 툴팁)
+      // Phase 6 wrap-up: the detail (a sentence of the answer for empty_evidence, up to 160 chars) takes only the space left and ends in an
+      // ellipsis; the phrase and the attempt never shrink for it (the whole text is in the tooltip)
+      '.ai365-ag-check .n{flex:none;color:' + FG4 + ';white-space:nowrap;}',
+      '.ai365-ag-check .dt{flex:1 1 0;min-width:0;color:' + FG4 + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.ai365-ag-check :is(.n,.dt)::before{content:"·";margin-right:6px;}',
+      '.ai365-ag-check[data-resolved="false"] .ic{color:' + WARN_IC + ';}',
+      // 질문 카드 = 승인 카드와 같은 틀(r8 · 안쪽 12 · 머리 · 버튼 줄 · 끝나면 회색), 색은 브랜드 옅은 바탕 / the question card = the approval
+      // card's frame (r8, 12 padding, a head, a button row, grey when done) on the light brand ground
+      '.ai365-ag-qcard{border:1px solid ' + BSTROKE2 + ';background:' + B170 + ';border-radius:' + R_MB + ';padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0;}',
+      '.ai365-ag-qcard .hd{display:flex;align-items:center;gap:8px;font:' + CAP1S + ';color:' + FG_BRAND + ';}',
+      '.ai365-ag-qcard .hd .ic{display:flex;flex:none;color:' + CB + ';}',
+      '.ai365-ag-qcard .hd .at{margin-left:auto;font:' + CAP1 + ';color:' + FG3 + ';}',
+      '.ai365-ag-qcard .qt{font:' + B1S + ';color:' + FG1 + ';white-space:pre-wrap;overflow-wrap:anywhere;}',
+      '.ai365-ag-qcard .opts{display:flex;flex-direction:column;gap:6px;}',
+      '.ai365-ag-qopt{width:100%;min-height:36px;display:flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid ' + ST1 + ';border-radius:' + R_BTN + ';background:' + BG1 + ';font:' + B1S + ';color:' + FG1 + ';text-align:left;transition:background .12s,border-color .12s;}',
+      '.ai365-ag-qopt .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}',
+      '.ai365-ag-qopt .l{overflow-wrap:anywhere;}',
+      '.ai365-ag-qopt .d{font:' + CAP1 + ';color:' + FG3 + ';overflow-wrap:anywhere;}',
+      '.ai365-ag-qopt:hover:not(:disabled){background:' + BG1_H + ';border-color:' + ST1_H + ';}',
+      '.ai365-ag-qopt:active:not(:disabled){background:' + BG1_P + ';}',
+      '.ai365-ag-qopt:disabled{cursor:default;}',
+      '.ai365-ag-qopt.on{border-color:' + CB + ';background:' + BRAND2 + ';box-shadow:inset 0 0 0 1px ' + CB + ';color:' + FG1 + ';}',
+      '.ai365-ag-qopt.on .ck{display:flex;color:' + CB + ';}',
+      '.ai365-ag-qopt .ck{display:none;flex:none;}',
+      '.ai365-ag-qtext{display:flex;align-items:center;gap:8px;min-width:0;}',
+      '.ai365-ag-qtext .ai365-ag-in{flex:1;min-width:0;}',
+      '.ai365-ag-qcard .res{display:flex;align-items:flex-start;gap:6px;min-width:0;font:' + CAP1S + ';color:' + OK + ';}',
+      '.ai365-ag-qcard .res svg{flex:none;margin-top:2px;}',
+      '.ai365-ag-qcard .res .v{font-weight:400;color:' + FG1 + ';white-space:pre-wrap;overflow-wrap:anywhere;}',
+      '.ai365-ag-qcard.done,.ai365-ag-qcard.closed{border-color:' + ST2 + ';background:' + BG2 + ';}',
+      '.ai365-ag-qcard.done .hd,.ai365-ag-qcard.closed .hd,.ai365-ag-qcard.done .hd .ic,.ai365-ag-qcard.closed .hd .ic{color:' + FG3 + ';}',
+      '.ai365-ag-qcard:is(.done,.closed) .ai365-ag-qopt:not(.on){background:' + BG2 + ';color:' + FG3 + ';border-color:' + ST2 + ';}',
+      '.ai365-ag-qcard.closed .res{color:' + FG3 + ';}',
+      '.ai365-ag-qcard .err{font:' + CAP1 + ';color:' + BAD + ';overflow-wrap:anywhere;}',
+      // 요약 칩의 '… 로 답함'(다음 모델로 넘어갔을 때) / the summary chip's 'answered by …' (after a fallback)
+      '.ai365-ag-sum .mdl{color:' + WARN_FG + ';}',
+      // 시험 카드 = 서브에이전트 카드 + 채점 표(카드를 접어도 보인다) / the test card = a subagent card plus the score table (visible when folded)
+      '.ai365-ag-tool.atest > .ai365-ag-trow .ic{color:' + CB + ';}',
+      '.ai365-ag-tool .sm.ok{color:' + OK + ';font-weight:600;}',
+      '.ai365-ag-tool .sm.bad{color:' + BAD + ';font-weight:600;}',
+      '.ai365-ag-tests{border-top:1px solid ' + ST2 + ';padding:8px 12px 12px;display:flex;flex-direction:column;gap:8px;background:' + BG1 + ';}',
+      '.ai365-ag-ttbl{width:100%;border-collapse:collapse;table-layout:fixed;font:' + CAP1 + ';color:' + FG2 + ';}',
+      '.ai365-ag-ttbl caption{text-align:left;font:' + CAP1S + ';color:' + FG3 + ';padding:0 0 6px;}',
+      '.ai365-ag-ttbl th{text-align:left;font:' + CAP1S + ';color:' + FG3 + ';padding:6px 8px;background:' + BG2 + ';border-bottom:1px solid ' + ST2 + ';}',
+      '.ai365-ag-ttbl td{padding:6px 8px;border-bottom:1px solid ' + ST2 + ';vertical-align:top;overflow-wrap:anywhere;}',
+      '.ai365-ag-ttbl tr:last-child td{border-bottom:0;}',
+      '.ai365-ag-ttbl .t-name{font-weight:600;color:' + FG1 + ';}',
+      '.ai365-ag-ttbl .t-meta{display:block;margin-top:2px;font-weight:400;color:' + FG3 + ';}',
+      '.ai365-ag-ttbl .t-note td{background:' + BG2 + ';color:' + FG3 + ';}',
+      '.ai365-ag-vd{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:' + R_BADGE + ';font:' + CAP2S + ';white-space:nowrap;background:' + BG4 + ';color:' + FG3 + ';box-shadow:inset 0 0 0 1px ' + ST2 + ';}',
+      '.ai365-ag-vd.pass{background:' + OK_BG + ';color:' + OK + ';box-shadow:inset 0 0 0 1px ' + OK_BD + ';}',
+      '.ai365-ag-vd.fail{background:' + BAD_BG + ';color:' + BAD + ';box-shadow:inset 0 0 0 1px ' + BAD_BD + ';}',
+      '.ai365-ag-tfile{padding:0;border:0;background:none;font:' + CAP1 + ';color:' + FG_LINK + ';text-align:left;overflow-wrap:anywhere;}',
+      '.ai365-ag-tfile:hover{text-decoration:underline;}',
+      // 썸네일(도구 카드: 줄 아래 · 접혀도 보인다, 말풍선: 글 아래) / thumbnails (tool cards: under the row, visible when folded; bubbles: under the text)
+      '.ai365-ag-thumbs{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 10px 35px;}',
+      // 크기는 원본과 무관하게 같은 높이(긴 쪽 비율은 지킨다) / one height whatever the source size (the aspect ratio is kept)
+      '.ai365-ag-thumb{display:flex;flex-direction:column;gap:2px;max-width:160px;margin:0;font:' + CAP2 + ';color:' + FG3 + ';}',
+      '.ai365-ag-thumb img{display:block;height:96px;width:auto;max-width:160px;min-width:48px;border:1px solid ' + ST2 + ';border-radius:' + R4 + ';background:' + BG1 + ';object-fit:contain;}',
+      '.ai365-ag-thumb figcaption{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.ai365-ag-uimgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;white-space:normal;}',
+      '.ai365-ag-uimgs img{display:block;height:80px;width:auto;max-width:140px;min-width:40px;border:1px solid ' + ST2 + ';border-radius:' + R8 + ';background:' + BG1 + ';object-fit:cover;}',
+      '.ai365-ag-ptag{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font:' + CAP1 + ';color:' + FG3 + ';vertical-align:1px;}',
+      // 그림 붙이기: [+](40 원) · 칩(48 · r8, 빼기 = DS Subtle 아이콘 버튼 XS) · 끌어다 놓는 중(브랜드 테두리)
+      // Attachments: [+] (a 40px circle), chips (48, r8; remove = a DS Subtle icon button XS), dragging over (a brand outline)
+      '.ai365-ag-attach{flex:none;width:40px;height:40px;border:1px solid ' + ST1 + ';border-radius:50%;display:flex;align-items:center;justify-content:center;background:' + BG1 + ';color:' + FG2 + ';transition:background .12s,border-color .12s;}',
+      '.ai365-ag-attach:hover:not(:disabled){background:' + BG1_H + ';border-color:' + ST1_H + ';}',
+      '.ai365-ag-attach:disabled{background:' + BG_DIS + ';border-color:' + ST_DIS + ';color:' + FG_DIS + ';cursor:default;}',
+      '.ai365-ag-imgs{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 10px;}',
+      '.ai365-ag-img{position:relative;display:flex;align-items:center;gap:8px;max-width:220px;height:48px;padding:4px 30px 4px 4px;border:1px solid ' + ST2 + ';border-radius:' + R8 + ';background:' + BG2 + ';font:' + CAP1 + ';color:' + FG2 + ';}',
+      '.ai365-ag-img img{flex:none;width:40px;height:40px;border-radius:' + R4 + ';object-fit:cover;background:' + BG1 + ';}',
+      '.ai365-ag-img .nm{min-width:0;display:flex;flex-direction:column;}',
+      '.ai365-ag-img .nm b{font-weight:600;color:' + FG1 + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.ai365-ag-img .nm i{font-style:normal;color:' + FG3 + ';}',
+      '.ai365-ag-img .x{position:absolute;top:4px;right:4px;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border:0;border-radius:' + R_BTN + ';background:none;color:' + FG3 + ';}',
+      '.ai365-ag-img .x:hover{background:' + SUB_H + ';color:' + BAD + ';}',
+      '.ai365-ag-comp.drop,.ai365-aa-comp.drop{border-color:' + CB + ';box-shadow:0 0 0 2px ' + BRAND2 + ',' + SH12 + ';}',
+      // 할 일 목록(입력줄 위, 접을 수 있다, 진행 중 = 브랜드 고리 + 굵게, 끝남 = 초록 체크 + 줄 긋기)
+      // The to-do list (above the composer, collapsible; in progress = a brand ring and bold, done = a green check and a strike)
+      '.ai365-ag-todo{margin:0 6px 8px;border:1px solid ' + ST2 + ';border-radius:' + R12 + ';background:' + BG1 + ';overflow:hidden;}',
+      '.ai365-ag-todoh{width:100%;min-height:36px;display:flex;align-items:center;gap:8px;padding:6px 12px;border:0;background:none;font:' + CAP1S + ';color:' + FG2 + ';text-align:left;}',
+      '.ai365-ag-todoh:hover{background:' + SUB_H + ';}',
+      '.ai365-ag-todoh .cv{display:flex;flex:none;color:' + FG3 + ';transition:transform .15s;}',
+      '.ai365-ag-todo.open .ai365-ag-todoh .cv{transform:rotate(90deg);}',
+      '.ai365-ag-todoh .ic{display:flex;flex:none;color:' + CB + ';}',
+      '.ai365-ag-todoh .n{flex:none;font-weight:400;color:' + FG3 + ';font-variant-numeric:tabular-nums;}',
+      '.ai365-ag-todoh .cur{flex:1;min-width:0;font-weight:400;color:' + FG_BRAND + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.ai365-ag-todol{list-style:none;margin:0;padding:2px 12px 10px;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto;}',
+      '.ai365-ag-todol li{flex-shrink:0;display:flex;align-items:flex-start;gap:8px;font:' + B1 + ';color:' + FG2 + ';}',
+      '.ai365-ag-todol .bx{flex:none;width:16px;height:16px;margin-top:2px;border:1px solid ' + ACC + ';border-radius:50%;display:flex;align-items:center;justify-content:center;color:' + FG_ON + ';}',
+      '.ai365-ag-todol .bx svg{width:10px;height:10px;}',
+      '.ai365-ag-todol li[data-st="done"] .bx{background:' + OK_FILL + ';border-color:' + OK_FILL + ';}',
+      '.ai365-ag-todol li[data-st="done"] .tx{color:' + FG3 + ';text-decoration:line-through;}',
+      '.ai365-ag-todol li[data-st="in_progress"] .bx{border:2px solid ' + CB + ';}',
+      '.ai365-ag-todol li[data-st="in_progress"] .bx::after{content:"";width:6px;height:6px;border-radius:50%;background:' + CB + ';animation:ai365AgPulse 1.1s ease-in-out infinite;}',
+      '.ai365-ag-todol li[data-st="in_progress"] .tx{color:' + FG1 + ';font-weight:600;}',
+      '.ai365-ag-todol .tx{min-width:0;overflow-wrap:anywhere;}',
+      // 배포 ① 파일 고르기: 단계 표시 · 단추 줄 · 폴더 나무(체크 상자, 중간 상태) · 거른 파일 회색 · 한도 · 시험 결과 한 줄
+      // Deploy step 1: the step mark, the button row, the folder tree (checkboxes, mixed state), greyed skipped files, the limits, the test line
+      '.ai365-ag-dstep{margin-top:-8px;font:' + CAP1S + ';color:' + FG_BRAND + ';}',
+      '.ai365-ag-pbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}',
+      '.ai365-ag-pbar .tot{margin-left:auto;font:' + CAP1 + ';color:' + FG2 + ';font-variant-numeric:tabular-nums;}',
+      '.ai365-ag-ptree{max-height:330px;min-height:120px;overflow:auto;border:1px solid ' + ST2 + ';border-radius:' + R8 + ';padding:4px;}',
+      '.ai365-ag-ptree ul{list-style:none;margin:0;padding:0;}',
+      '.ai365-ag-prow{display:flex;align-items:center;gap:4px;min-height:28px;padding-right:8px;border-radius:' + R_NAV + ';font:' + CAP1 + ';color:' + FG2 + ';}',
+      '.ai365-ag-prow:hover{background:' + BG2 + ';}',
+      '.ai365-ag-prow .tg{flex:none;width:20px;height:20px;padding:0;display:flex;align-items:center;justify-content:center;border:0;border-radius:' + R4 + ';background:none;color:' + FG3 + ';}',
+      '.ai365-ag-prow .tg:hover{background:' + SUB_H + ';}',
+      '.ai365-ag-prow .tg svg{transition:transform .12s;}',
+      '.ai365-ag-prow .tg[aria-expanded="true"] svg{transform:rotate(90deg);}',
+      '.ai365-ag-prow label{flex:1;min-width:0;display:flex;align-items:center;gap:6px;cursor:pointer;}',
+      '.ai365-ag-prow label > svg{flex:none;color:' + FG3 + ';}',
+      '.ai365-ag-prow .ai365-ag-chk{margin:0;}',
+      '.ai365-ag-prow .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.ai365-ag-prow .sz{flex:none;font:' + CAP2 + ';color:' + FG4 + ';font-variant-numeric:tabular-nums;}',
+      '.ai365-ag-prow .why{flex:0 1 auto;min-width:0;font:' + CAP1 + ';color:' + FG3 + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.ai365-ag-prow.skip{color:' + FG_DIS + ';}',
+      '.ai365-ag-prow.skip label{cursor:default;}',
+      '.ai365-ag-psg{flex:none;display:inline-flex;align-items:center;height:16px;padding:0 4px;border-radius:' + R_BADGE + ';font:' + CAP2S + ';background:' + BRAND2 + ';color:' + FGB2 + ';}',
+      '.ai365-ag-chk:indeterminate{background-color:' + CB + ';background-image:' + DASH + ';border-color:' + CB + ';}',
+      '.ai365-ag-plim{font:' + CAP1 + ';color:' + BAD + ';}',
+      '.ai365-ag-dtest{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid ' + ST2 + ';border-radius:' + R8 + ';background:' + BG2 + ';font:' + CAP1 + ';color:' + FG1 + ';}',
+      '.ai365-ag-dtest svg{flex:none;color:' + FG3 + ';}',
+      '.ai365-ag-dtest[data-ag-dtest="pass"]{border-color:' + OK_BD + ';background:' + OK_BG + ';}',
+      '.ai365-ag-dtest[data-ag-dtest="pass"] svg{color:' + OK + ';}',
+      '.ai365-ag-dtest[data-ag-dtest="fail"],.ai365-ag-dtest[data-ag-dtest="part"]{border-color:' + WARN_BD + ';background:' + WARN_BG + ';}',
+      '.ai365-ag-dtest[data-ag-dtest="fail"] svg,.ai365-ag-dtest[data-ag-dtest="part"] svg{color:' + WARN_IC + ';}',
+      '.ai365-ag-dep > .acts .sp{flex:1;}',
     ].join('\n');
     document.head.appendChild(s);
   })();
@@ -1069,13 +1618,16 @@
     // request_id → request, the bar state ('' | 'nohandle' | 'prompt' | 'denied'), answered or finished request ids, the session whose
     // handle is being looked up, the session to create once the shell is mounted (the + menu), whether the first load finished,
     // and that session being created
-    fsOk: typeof window.showDirectoryPicker === 'function', fs: {}, fsBusy: false, fsReq: {}, fsBar: '', fsSeen: {}, fsChk: '',
+    // (요청 · 답한 id · 보내지 못한 답은 2026-12-26 부터 대기열 FQ 가 들고 있다 / since 2026-12-26 the queue FQ holds the requests, answered ids and undelivered answers)
+    fsOk: typeof window.showDirectoryPicker === 'function', fs: {}, fsBusy: false, fsBar: '', fsChk: '',
     fsPend: null, ready: false, fsMaking: false, fsDb: null,
-    // 보내지 못한 답(request_id → {q, body, tries, timer, busy}) · 서버가 내 컴퓨터 폴더를 명시적으로 껐나(browser_folders === false) ·
-    // 원격 클라이언트인가(설정 응답 remote: 서버 폴더 UI 를 숨긴다, 2026-10-20 서버 결정)
-    // Answers not delivered yet (request_id → {q, body, tries, timer, busy}), whether the server explicitly turned browser folders
-    // off (browser_folders === false), and whether this is a remote client (settings remote: hide the server-folder UI; server decision 2026-10-20)
-    fsOut: {}, bfOff: false, remote: false,
+    // 서버가 내 컴퓨터 폴더를 명시적으로 껐나(browser_folders === false) · 원격 클라이언트인가(설정 응답 remote: 서버 폴더 UI 를 숨긴다, 2026-10-20 서버 결정)
+    // Whether the server explicitly turned browser folders off (browser_folders === false), and whether this is a remote client
+    // (settings remote: hide the server-folder UI; server decision 2026-10-20)
+    bfOff: false, remote: false,
+    // 5차(2026-12-26, 계약 5 F): 배포 대화 상자의 상태(null = 닫힘) · 세션 id → 마지막으로 써 보기 · 배포한 {agentId, manifest}(이 탭 메모리)
+    // Phase 5 (2026-12-26, contract 5 F): the deploy dialog's state (null = closed) and session id → the last tried or deployed {agentId, manifest} (this tab's memory)
+    dep: null, depMemo: {},
     // 4차(2026-12-22, 계약 4): 서버가 GET /settings 의 features 로 알린 기능(I, 없으면 전부 꺼짐) · 흘러나오는 답 {rid, text}(A4) ·
     // 그리기 예약 · assistant 로 확정됐거나 턴이 끝난 rid · 임시 말풍선을 그린 횟수(점검용) · [다시 시도]를 단 항목의 seq(C) · 그 요청 중 ·
     // 서버가 422 로 거절한 seq · 미리보기를 펼친 approval id(F) · 허용 규칙 목록 펼침과 취소 중인 규칙 id(H4)
@@ -1089,6 +1641,12 @@
     pvOpen: {}, rulesOpen: false, ruleBusy: {},
     gone: '',      // 다른 데서 지워진 세션 id(다시 붙지 않는다) / the id of a session deleted elsewhere (never reattached)
     compSeq: 0,    // 입력줄 PATCH 일련번호(마지막 요청의 응답만 반영) / the composer PATCH serial (only the latest request's answer applies)
+    // 6차(계약 6 · 덧붙임): 질문 id → 질문(같은 id 의 새 이벤트로 덮는다) · 보내는 중인 답('c<번호>' | 't') · 그 오류 · 직접 입력 초안 ·
+    // 마지막 할 일 목록 {seq, items} · 그 펼침(null = 자동) · 그림 쟁반(입력줄 몫이라 세션을 바꿔도 남는다) · 보내는 중인 그림 수
+    // Phase 6 (contract 6 and its addenda): question id → question (a newer event with the same id replaces it), the answer being sent
+    // ('c<index>' | 't'), its error, the own-answer drafts, the last to-do list {seq, items}, its open state (null = automatic), the image
+    // tray (it belongs to the composer, so it stays across sessions) and the image count of the message being sent
+    questions: {}, asking: {}, qErr: {}, qDraft: {}, todo: null, todoOpen: null, tray: null, pendN: 0,
   };
   const R = {};   // 끼운 DOM 참조 / references to the inserted DOM
 
@@ -1110,6 +1668,12 @@
   function fsAvail() { return S.fsOk && !S.bfOff; }
   const FS_NO = '이 브라우저 · 주소에서는 내 컴퓨터 폴더 열기를 쓸 수 없습니다(Edge · Chrome 의 https 또는 localhost 에서만)';
   const FS_OFF = '이 서버에서는 내 컴퓨터 폴더 세션을 쓸 수 없습니다';
+  // 안내 줄 상태 → [글, 버튼, 셸의 동작](AI Agent 화면도 같은 글을 쓴다, 계약 5 G) / bar state → [text, button, the shell's action] (the AI Agent view uses the same text, contract 5 G)
+  const FS_BAR = { nohandle: ["이 세션의 폴더 '{name}' 을(를) 이 브라우저에서 다시 열어 주세요", '폴더 열기', 'fsrelink'],
+    prompt: ["폴더 '{name}' 접근을 허용해 주세요", '허용', 'fsgrant'], denied: ['폴더 접근이 거부되었습니다', '다시 시도', 'fsgrant'] };
+  const FS_WAIT = '에이전트가 폴더를 기다리고 있습니다({n})';
+  const FS_RELINK = "세션 폴더 '{folder}' 과 이름이 다른 폴더입니다: {name}. 이 폴더를 연결할까요?";
+  const FS_PICK_ERR = '폴더 선택 창을 열지 못했습니다';
   function idxSess(id) { for (let i = 0; i < S.sessions.length; i++) if (S.sessions[i].id === id) return i; return -1; }
   function sortSessions() { S.sessions.sort(function (a, b) { return String(b.updated || '').localeCompare(String(a.updated || '')); }); }
   function lastId() { try { return localStorage.getItem(LAST_KEY) || ''; } catch (e) { return ''; } }
@@ -1123,6 +1687,10 @@
     // 4차: 임시 말풍선 · 다시 시도 · 미리보기 펼침 · 취소 중인 규칙(세션마다 새로) / phase 4: the live bubble, retry, preview state and rule revokes (fresh per session)
     liveStop(); S.live = null; S.liveDone = {};
     S.retryAt = 0; S.retrying = false; S.retryGone = {}; S.lastTurnSeq = 0; S.pvOpen = {}; S.ruleBusy = {};
+    // 6차: 질문 · 할 일은 세션마다 새로(그 세션의 이벤트를 다시 읽어 채운다). 그림 쟁반은 입력줄 몫이라 두고, 보내는 중인 그림 수만 비운다
+    // Phase 6: questions and the to-do list start fresh per session (refilled from its events); the image tray belongs to the
+    // composer and stays, only the count of images being sent is cleared
+    S.questions = {}; S.asking = {}; S.qErr = {}; S.qDraft = {}; S.todo = null; S.todoOpen = null; S.pendN = 0;
   }
 
   /* ── 마운트 · 해제 / mount and unmount ── */
@@ -1166,15 +1734,28 @@
     R.env = R.shell.querySelector('.ai365-ag-env');
     R.slash = R.shell.querySelector('.ai365-ag-slash');
     R.fsbar = R.shell.querySelector('.ai365-ag-fsbar');
+    // 6차: 할 일 목록 · 그림 칩 줄 · [+] · 숨은 파일 고르기 칸 · 입력 카드(끌어다 놓는 곳의 표시) / phase 6: the to-do list, the image chip
+    // row, [+], the hidden file input and the composer card (the drop highlight)
+    R.todo = R.shell.querySelector('[data-ag="todo"]');
+    R.imgs = R.shell.querySelector('[data-ag="imgs"]');
+    R.attach = R.shell.querySelector('[data-ag="attach"]');
+    R.imgIn = R.shell.querySelector('[data-ag="imgfile"]');
+    R.comp = R.shell.querySelector('.ai365-ag-comp');
+    R.main = R.shell.querySelector('.ai365-ag-main');
+    if (!S.tray) S.tray = imageTray(paintImgs, say);
     S.fsOk = typeof window.showDirectoryPicker === 'function';   // 늦게 실린 폴리필도 / a polyfill loaded late too
     S.ready = false; S.fsBar = ''; S.fsChk = '';
     S.features = {}; S.reFails = 0; S.gone = '';   // 4차: 깃발은 설정 응답이 오면 채운다 · 지난 마운트의 끊김 수 · 지워진 세션 표시는 버린다 / phase 4: flags come with the settings answer; the last mount's drops and deleted mark go
     R.shell.addEventListener('click', onShellClick);
     R.shell.addEventListener('change', onShellChange);
     R.shell.addEventListener('mousedown', onShellDown);
+    R.shell.addEventListener('input', onShellInput);     // 6차: 질문의 직접 입력 / phase 6: the question's own answer
+    R.shell.addEventListener('keydown', onShellKey);     // 6차 / phase 6
     R.input.addEventListener('keydown', onInputKey);
     R.input.addEventListener('input', onInputInput);
     R.input.addEventListener('blur', closeSlash);
+    R.input.addEventListener('paste', onPaste);          // 6차 L2: 그림 붙여넣기 / phase 6 L2: pasting images
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(function (n) { R.main.addEventListener(n, onDrag); });   // 6차 L2 / phase 6 L2
     S.cur = null; S.git = null; S.sessErr = ''; S.viewer = null; S.tree = null; S.tasks = []; S.menu = false;
     S.changes = null; S.outputs = null; S.slash = null; S.seenPosted = 0;
     resetTranscript();
@@ -1209,7 +1790,8 @@
     // A + menu session not created yet ends as cancelled; waiting requests are left to the server's timeout (ones in flight still answer)
     S.ready = false; S.fsBar = ''; S.fsChk = ''; S.fsMaking = false;
     if (S.fsPend) { const p = S.fsPend; S.fsPend = null; p.resolve(null); }
-    Object.keys(S.fsReq).forEach(function (k) { if (!S.fsReq[k].running) delete S.fsReq[k]; });
+    FQ.forget(false);
+    if (S.tray) S.tray.clear();   // 6차: 입력줄 글처럼 그림도 나가면 버린다(미리보기 주소도 푼다) / phase 6: like the composer text, the images go (their preview URLs are released)
     resetTranscript();
   }
 
@@ -1220,12 +1802,17 @@
       + '<div class="ai365-ag-scroll"><div class="ai365-ag-tx"></div></div>'
       + '<div class="ai365-ag-viewer" hidden></div>'
       + '<div class="ai365-ag-foot" hidden><div class="ai365-ag-foot-in">'
+      + '<div class="ai365-ag-todo" data-ag="todo" hidden></div>'   // 6차 M: 할 일 목록 / phase 6 M: the to-do list
       + '<div class="ai365-ag-queue" hidden></div>'
       + '<div class="ai365-ag-comp">'
       + '<div class="ai365-ag-slash" id="ai365AgSlash" role="listbox" hidden></div>'
+      + '<div class="ai365-ag-imgs" data-ag="imgs" role="group" hidden></div>'   // 6차 L2: 보내기 전 그림 칩 / phase 6 L2: image chips before sending
       // 슬래시 팝업과 묶인 콤보박스(적대 검토 L10) / a combobox tied to the slash popup (review L10)
       + '<textarea id="ai365AgInput" rows="1" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="ai365AgSlash" aria-expanded="false" data-i18n-skip></textarea>'
       + '<div class="ai365-ag-crow">'
+      // 6차 L2: [+] = 그림 붙이기(첨부 메뉴가 따로 없어 바로 고르기 창), 숨은 파일 칸 / phase 6 L2: [+] attaches images (no attach menu exists, so it opens the picker), the hidden file input
+      + '<button type="button" class="ai365-ag-attach" data-ag="attach" hidden>' + IC.plus + '</button>'
+      + '<input type="file" data-ag="imgfile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden tabindex="-1" aria-hidden="true">'
       + '<select class="ai365-ag-sel" data-ag-perm data-i18n-skip></select>'
       + '<span class="sp"></span>'
       + '<select class="ai365-ag-sel" data-ag-model data-i18n-skip></select>'
@@ -1322,8 +1909,8 @@
     clearTimeout(S.cpKick); S.cpKick = null;
     resetTranscript();
     // 내 컴퓨터 폴더: 안내 줄 · 다른 세션의 대기 요청은 새로(답하던 것은 끝까지 보낸다) / browser folders: a fresh bar; other sessions' waiting requests dropped (ones in flight still answer)
-    S.fsBar = ''; S.fsChk = ''; S.fsSeen = {};
-    Object.keys(S.fsReq).forEach(function (k) { if (!S.fsReq[k].running) delete S.fsReq[k]; });
+    S.fsBar = ''; S.fsChk = '';
+    FQ.forget(true);
     if (!opts.hist) pushHist(id);
     saveLast(id);
     renderAll();
@@ -1492,6 +2079,29 @@
         r.cps = true;   // 서버가 50개 넘는 것을 정리했을 수 있다 → GET …/checkpoints(적대 검토 M2) / the server may have trimmed past 50 → GET …/checkpoints (review M2)
         break;
       case 'notify': r.add = pushItem({ k: 'notify', ev: ev }); break;
+      // 6차 D(덧붙임 2 의 1): 질문. 같은 question_id 의 새 이벤트 = 답 · 닫힘(승인과 같은 방식). 그리기는 깃발(ask)이 맡고 모델은 늘 담는다
+      // Phase 6 D (addendum 2 item 1): a question; a newer event with the same question_id = the answer or the close (like approvals).
+      // Drawing waits for the flag (ask); the model always keeps it
+      case 'question': {
+        const qid = String(p.question_id || ('s' + ev.seq)), had = S.questions[qid];
+        S.questions[qid] = Object.assign({}, had || {}, p);
+        if (qDone(S.questions[qid])) { delete S.asking[qid]; delete S.qErr[qid]; }
+        if (had) r.ask = qid; else r.add = pushItem({ k: 'ask', id: qid });
+        if (p.call_id && S.calls[p.call_id]) r.tool = String(p.call_id);   // 그 ask_user 카드는 이 카드가 대신한다 / this card stands in for its ask_user card
+        r.line = true;   // 상태 줄 글('답을 기다리는 중')만 다시 / repaint only the status line wording ('waiting for your answer')
+        break;
+      }
+      // 6차 C(덧붙임 2 의 2): 끝내기 전 확인 한 줄. 서브에이전트 · 시험 안의 것(task_id)은 그 카드 안에
+      // Phase 6 C (addendum 2 item 2): the 'before finishing' line; one inside a subagent or test (task_id) goes into that card
+      case 'check':
+        if (tid) addChild(r, tid, { k: 'check', ev: ev }); else r.add = pushItem({ k: 'check', ev: ev });
+        break;
+      // 6차 M(덧붙임 2 의 4): 할 일 목록(늘 전체). 맨 위 것만 입력줄 위 목록이 된다, 새 목록이 오면 펼침은 다시 자동으로
+      // Phase 6 M (addendum 2 item 4): the to-do list (always whole); only top-level ones feed the list above the composer, and a new
+      // list puts its open state back to automatic
+      case 'todo':
+        if (!tid) { S.todo = { seq: ev.seq, items: todoItems(p.items) }; S.todoOpen = null; r.todo = true; }
+        break;
       default: break;   // 모르는 종류는 건너뛴다 / unknown kinds are skipped
     }
     if (r.relink) r.relink = fixLinks();   // 바뀐 부모 카드 목록 / the parent cards whose children changed
@@ -1509,8 +2119,10 @@
   // 이미 다른 카드에 묶인 task_id 를 단 task 호출 = 그 서브에이전트 안에서 거절된 호출(깊이 1) → 일반 자식 카드(적대 검토 L5)
   // Is this task call a subagent card: it carries subagent.task_id, or no task_id (top level), or a task_id not bound to another card yet.
   // A task call whose task_id is already bound to another card was refused inside that subagent (depth one) → an ordinary child card (review L5)
+  // 6차 G: agent_test 도 서브에이전트처럼 자식(task_id)을 품는 카드다(덧붙임 2 의 7) / phase 6 G: agent_test is a card holding children (task_id) like a subagent (addendum 2 item 7)
+  function cardTool(tool) { return tool === 'task' || tool === 'agent_test'; }
   function ownTask(p, tid, id) {
-    if (p.tool !== 'task') return false;
+    if (!cardTool(p.tool)) return false;
     if (p.subagent && p.subagent.task_id) return true;
     if (!tid) return true;
     const bound = S.linkT[tid];
@@ -1612,6 +2224,9 @@
     if (r.tool) repaintTool(r.tool);
     if (r.prow) repaintTaskRow(r.prow);
     if (r.appr) repaintAppr(r.appr);
+    if (r.ask) repaintAsk(r.ask);          // 6차 D / phase 6 D
+    if (r.todo) paintTodo();               // 6차 M / phase 6 M
+    if (r.line) { paintStatus(); syncComposer(); }   // 6차 D: '답을 기다리는 중' + 입력줄 안내 / phase 6 D: 'waiting for your answer' plus the composer hint
     if (r.user !== undefined) repaintUser(r.user);
     if (r.plan) repaintPlan(r.plan);
     if (r.status) onStatusChange(r.status, ev.ts);
@@ -1631,6 +2246,7 @@
     const i = idxSess(S.cur.id);
     if (i >= 0) { S.sessions[i] = Object.assign({}, S.sessions[i], { status: st }, ts ? { updated: ts } : {}); sortSessions(); }
     renderSideList(); paintStatus(); syncComposer(); repaintPendingTools();
+    paintTodo();   // 6차 M: 다 끝났고 턴이 끝나면 접는다 / phase 6 M: folded once all are done and the turn ended
     ensureTaskPoll();
     // 상태로 바뀌는 것(버튼 disabled)만 제자리에서 토글한다: 다시 그리면 패널 스크롤이 처음으로 가고 펼친 카드가 깜빡인다(적대 검토 L7)
     // Toggle only the state-driven bits (disabled buttons) in place: a repaint resets panel scroll and flickers open cards (review L7)
@@ -1757,22 +2373,31 @@
   // 4차: 끊겼다 다시 붙으면 깃발을 다시 읽는다(켜지는 방향만). 새로 켜진 것이 있으면 모델 목록 · 세션을 다시 읽고 깃발에 걸린 곳을 다시 그린다
   // Phase 4: after a drop and a reattach the flags are read again (turning on only). Newly on flags re-read the models and the
   // session and repaint what depends on them
-  const FLAG_NAMES = ['stream', 'retry', 'effort', 'preview', 'rules'];
+  // agents = 5차 [배포], 그 뒤 = 6차(계약 6 J · 덧붙임 2 의 9) / agents = phase 5 [Deploy]; the rest = phase 6 (contract 6 J, addendum 2 item 9)
+  const FLAG_NAMES = ['stream', 'retry', 'effort', 'preview', 'rules', 'agents',
+    'ask', 'checks', 'agent_test', 'file_pick', 'view', 'todo', 'pdf', 'attach_images'];
+  // 수정 라운드 L5: 다시 붙을 때마다 읽지 않는다. 한 번 더 읽어 새로 켜진 것이 없으면 이 페이지에서는 그만 읽는다(같은 서버),
+  // 켜진 것이 있으면(새 서버) 다음 재접속 때 한 번 더 본다 / fix round L5: not on every reattach. One more read; when nothing new is on,
+  // reading stops for this page (the same server); when something turned on (a new server) the next reattach looks once more
+  let flagsQuiet = false, flagsBusy = false;
   function refreshFlags() {
-    if (!S.on || FLAG_NAMES.every(feat)) return;
+    if (!S.on || flagsQuiet || flagsBusy || FLAG_NAMES.every(feat)) return;
     const tok = S.mountTok;
+    flagsBusy = true;
     Promise.all([api(BASE + '/settings' + qs()).catch(function () { return null; }), api(BASE + '/models' + qs()).catch(function () { return null; })]).then(function (res) {
+      flagsBusy = false;
       if (tok !== S.mountTok || !S.on) return;
       const next = res[0] && res[0].features;
       if (!next || typeof next !== 'object' || Array.isArray(next)) return;
       const gained = Object.keys(next).filter(function (k) { return next[k] === true && !feat(k); });
-      if (!gained.length) return;
+      if (!gained.length) { flagsQuiet = true; return; }
       S.features = Object.assign({}, S.features);
       gained.forEach(function (k) { S.features[k] = true; });
       if (res[1] && Array.isArray(res[1].models) && res[1].models.length) S.models = res[1].models;
       if (!S.cur || S.sessLoading || S.sessErr) { renderAll(); return; }
       const near = nearBottom();
-      paintTranscript(); renderEnv(); syncComposer();
+      paintTranscript(); renderHead(); renderEnv(); syncComposer();   // renderHead = 5차 [배포] / phase 5 [Deploy]
+      paintTodo(); paintImgs();   // 6차 / phase 6
       if (near) scrollBottom();
       refreshMeta();   // 새 서버의 세션 모양(규칙 id · effort) / the new server's session shape (rule ids, effort)
     });
@@ -1969,6 +2594,7 @@
   function renderAll() {
     if (!S.on) return;
     renderSide(); renderHead(); paintTranscript(); paintViewer(); syncComposer(); renderEnv(); paintSlash(); paintFsBar();
+    paintTodo(); paintImgs();   // 6차 / phase 6
   }
 
   function renderSide() {
@@ -2026,7 +2652,11 @@
       + '<button type="button" class="ai365-ag-nav tip" data-ag="fwd" data-tip="' + E(T('다음 세션')) + '" aria-label="' + E(T('다음 세션')) + '"' + (canHist(1) ? '' : ' disabled') + '>' + IC.right + '</button>'
       + (cur ? '<button type="button" class="ai365-ag-title" data-ag="title" aria-haspopup="menu" aria-expanded="' + (S.menu ? 'true' : 'false') + '" aria-label="' + E(T('세션 메뉴')) + '" title="' + E(cur.folder || '') + '">'
         + '<span class="t" data-i18n-skip>' + E(titleOf(cur)) + '</span>' + IC.chev + '</button>' : '');
-    R.hr.innerHTML = hb('transcript', IC.transcript, '트랜스크립트', !viewer)
+    // 5차(계약 5 F): [배포]는 깃발 features.agents 가 있고 세션이 열려 있을 때만, 실행 중 · 불러오는 중엔 비활성(syncComposer 가 맞춘다)
+    // Phase 5 (contract 5 F): [Deploy] only with features.agents and an open session; disabled while running or loading (syncComposer keeps it in step)
+    R.hr.innerHTML = (cur && feat('agents') && !S.sessErr ? '<button type="button" class="ai365-ag-btn ai365-ag-hdep" data-ag="deploy" title="' + E(T('이 폴더를 에이전트로 배포합니다')) + '"'
+        + (isBusy() || S.sessLoading ? ' disabled' : '') + '>' + IC.deploy + '<span>' + E(T('배포')) + '</span></button>' : '')
+      + hb('transcript', IC.transcript, '트랜스크립트', !viewer)
       + (isBrowser(cur) ? '' : hb('terminal', IC.terminal, '터미널', false))   // 내 컴퓨터 폴더엔 명령이 없다 / no commands for browser folders
       + (v2() ? hb('outputs', IC.outputs, '산출물', false) : '')   // 2차: 산출물(설계 1절 순서) / phase 2: outputs, in the design's order
       + hb('files', IC.files, '파일', viewer)
@@ -2098,7 +2728,8 @@
   function pendHtml() {
     return S.steer.map(function (t) {
       return '<div class="ai365-ag-msg pend steer" data-i18n-skip><span class="tg">' + E(T('전달 대기')) + '</span>' + E(t) + '</div>';
-    }).join('') + (S.pend ? '<div class="ai365-ag-msg pend" data-i18n-skip>' + E(S.pend) + '</div>' : '');
+    }).join('') + (S.pend ? '<div class="ai365-ag-msg pend" data-i18n-skip>' + E(S.pend)
+      + (S.pendN ? '<span class="ai365-ag-ptag">' + IC.image + E(fmtT('그림 {n}장', { n: S.pendN })) + '</span>' : '') + '</div>' : '');   // 6차 L2 / phase 6 L2
   }
   function paintPend() {
     if (!R.tx) return;
@@ -2128,7 +2759,7 @@
     Object.keys(S.calls).forEach(function (id) {
       const c = S.calls[id];
       if (c.result) return;
-      if (c.call.tool === 'task' && !c.task) rows[id] = true; else refreshToolState(id);
+      if (cardTool(c.call.tool) && !c.task) rows[id] = true; else refreshToolState(id);   // 6차: 시험 카드도 / phase 6: test cards too
       if (c.call.tool === 'bash') refreshTermState(id);
       if (c.task && S.linkT[c.task]) rows[S.linkT[c.task]] = true;
     });
@@ -2193,7 +2824,7 @@
   }
   function repaintTaskRow(cid) {
     const el = R.tx && R.tx.querySelector('.ai365-ag-tool[data-call="' + cssq(cid) + '"]'), c = S.calls[cid];
-    if (!el || !c || c.call.tool !== 'task') return;
+    if (!el || !c || !cardTool(c.call.tool) || c.task) return;
     const row = el.querySelector(':scope > .ai365-ag-trow'), st = taskState(cid), tid = S.linkC[cid];
     if (row) row.outerHTML = taskRowHtml(cid, st);
     el.setAttribute('data-state', st);
@@ -2293,21 +2924,29 @@
       case 'user': return userHtml(it.ev, p);
       case 'agent':
         if (p.plan) return planHtml(it.ev, p);
-        return '<div class="ai365-ag-msg agent' + (p.command ? ' cmd' : '') + '" data-seq="' + E(it.ev.seq) + '" data-i18n-skip>' + md(p.text || '') + '</div>';
+        // 6차 마무리: 서버가 모델 대신 낸 글(답 없이 멈춤 · git 끔 알림 git_off)은 EN 에서 번역(ansT). 턴 끝 검사가 되돌린 중간 답(bounced)도
+        // 여느 답처럼 그린다(뒤에 확인 줄 · 이어지는 답이 온다) / phase 6 wrap-up: the server's stand-in texts (an answer-less stop, the git-off
+        // notice) are translated on the English screen (ansT); an interim answer bounced by the turn-end check (bounced) draws like any answer
+        // (the check line and the rest of the turn follow it)
+        return '<div class="ai365-ag-msg agent' + (p.command ? ' cmd' : '') + '" data-seq="' + E(it.ev.seq) + '" data-i18n-skip>' + md(ansT(p.text)) + '</div>';
       case 'tool': return toolHtml(it.id);
       case 'appr': return apprHtml(it.id);
       case 'sum': return sumHtml(p);
       // 오류 줄 · 중단 구분선(data-seq = [다시 시도]를 옮겨 다는 자리, 4차 C) / the error line and the stop marker (data-seq lets [Retry] move, phase 4 C)
-      case 'err': return '<div class="ai365-ag-err" role="alert" data-seq="' + E(it.ev.seq) + '">' + IC.alert + '<span class="tx" data-i18n-skip>' + E(p.message || T('오류')) + '</span>'
+      // 6차 마무리: 오류 글은 아는 서버 글(srvT)만 EN 으로 / phase 6 wrap-up: only known server text in the message turns English (srvT)
+      case 'err': return '<div class="ai365-ag-err" role="alert" data-seq="' + E(it.ev.seq) + '">' + IC.alert + '<span class="tx" data-i18n-skip>' + E(p.message ? srvT(p.message) : T('오류')) + '</span>'
         + retryBtnHtml(it.ev.seq) + '</div>';
-      // note 는 서버의 고정 문구면 사전으로 번역한다(모르는 note 는 그대로) / a note that is one of the server's fixed phrases is translated (unknown notes stay)
+      // note 는 서버의 고정 문구면 사전으로, 숫자 · 이름이 낀 서버 글은 SRV_PAT 로 번역한다(모르는 note 는 그대로) / a note that is one of the
+      // server's fixed phrases goes through the dictionary, server text with numbers or names through SRV_PAT (unknown notes stay)
       case 'mark': return '<div class="ai365-ag-mark ' + E(p.state || '') + '" data-seq="' + E(it.ev.seq) + '"><span class="ln"></span><span>' + E(T(p.state === 'error' ? '오류로 멈췄습니다' : '실행을 중단했습니다'))
-        + (p.note ? ' · </span><span data-i18n-skip>' + E(T(p.note)) : '') + '</span>' + retryBtnHtml(it.ev.seq) + '<span class="ln"></span></div>';
+        + (p.note ? ' · </span><span data-i18n-skip>' + E(noteT(p.note)) : '') + '</span>' + retryBtnHtml(it.ev.seq) + '<span class="ln"></span></div>';
       case 'stext': case 'hook': return subItemHtml(it);   // 부모 카드가 없는 서브에이전트 자식 · 본문의 훅 / a parentless subagent child, or a hook in the body
       case 'compact': return compactHtml(it.ev, p);
       case 'cpmark': return '<div class="ai365-ag-mark checkpoint" data-seq="' + E(it.ev.seq) + '"><span class="ln"></span>' + IC.restore + '<span>' + E(T('체크포인트로 되돌렸습니다'))
         + (p.label ? ' · </span><span data-i18n-skip>' + E(p.label) : '') + '</span><span class="ln"></span></div>';
       case 'notify': return notifyHtml(p);
+      case 'ask': return askCardHtml(it.id);                                      // 6차 D / phase 6 D
+      case 'check': return feat('checks') ? checkHtml(it.ev, p) : '';             // 6차 C / phase 6 C
       default: return '';
     }
   }
@@ -2334,6 +2973,7 @@
     const tip = p.expanded ? ' title="' + E(p.expanded) + '"' : '';
     return '<div class="ai365-ag-msg user' + (p.steer ? ' steer' : '') + (p.dropped ? ' dropped' : '') + (p.command || p.skill ? ' cmd' : '') + (cp ? ' has-cp' : '') + '" data-seq="' + E(ev.seq) + '" data-i18n-skip' + tip + '>'
       + (p.dropped ? '<span class="tg">' + E(T('전달되지 않음')) + '</span>' : (p.steer ? '<span class="tg">' + E(T('끼워 넣음')) + '</span>' : '')) + body
+      + (feat('attach_images') ? thumbsHtml(p.images, 'user') : '')   // 6차 L2: 보낸 그림(서버 썸네일) / phase 6 L2: the images sent (server thumbnails)
       + (cp ? '<button type="button" class="ai365-ag-rst" data-ag-restore="' + E(cp.id) + '" title="' + E(T('이 시점으로 되돌리기')) + '" aria-label="' + E(T('이 시점으로 되돌리기')) + '">' + IC.restore + '</button>' : '')
       + '</div>';
   }
@@ -2343,7 +2983,7 @@
     const seq = ev.seq, live = seq === S.lastPlanSeq && seq > S.lastUserSeq && !S.planDone[seq], off = isBusy() || S.sending ? ' disabled' : '';
     // 머리표 = '플랜 모드'(본문에는 모델이 쓴 '계획' 제목이 따로 있다) / the header says 'Plan mode' (the model writes its own '계획' heading in the body)
     return '<div class="ai365-ag-msg agent plan" data-seq="' + E(seq) + '"><div class="ph">' + IC.plan + '<span>' + E(T('플랜 모드')) + '</span></div>'
-      + '<div class="pb" data-i18n-skip>' + md(p.text || '') + '</div>'
+      + '<div class="pb" data-i18n-skip>' + md(ansT(p.text)) + '</div>'
       + (live ? '<div class="pa"><button type="button" class="ai365-ag-btn pri" data-ag="plan-run" data-seq="' + E(seq) + '"' + off + '>' + E(T('계획대로 실행')) + '</button>'
         + '<button type="button" class="ai365-ag-btn" data-ag="plan-stay" data-seq="' + E(seq) + '">' + E(T('플랜 모드 유지')) + '</button></div>' : '')
       + '</div>';
@@ -2395,8 +3035,227 @@
     if (it.k === 'tool') return toolHtml(it.id);
     if (it.k === 'hook') return hookHtml(it.ev, it.ev.payload || {});
     if (it.k === 'compact') return compactHtml(it.ev, it.ev.payload || {});
-    if (it.k === 'stext') return '<div class="ai365-ag-stext" data-seq="' + E(it.ev.seq) + '" data-task="' + E(it.task || '') + '" data-i18n-skip>' + md((it.ev.payload || {}).text || '') + '</div>';
+    // 시험 카드 안의 '시험 i/n · 이름' 줄도 서버 글이다(ansT) / the 'test i/n · name' lines inside a test card are server text too (ansT)
+    if (it.k === 'stext') return '<div class="ai365-ag-stext" data-seq="' + E(it.ev.seq) + '" data-task="' + E(it.task || '') + '" data-i18n-skip>' + md(ansT((it.ev.payload || {}).text)) + '</div>';
+    if (it.k === 'check') return feat('checks') ? checkHtml(it.ev, it.ev.payload || {}) : '';   // 6차 C: 서브에이전트 · 시험 안 / phase 6 C: inside a subagent or test
     return '';
+  }
+
+  /* ── 6차(2026-12-27, 계약 6 · 덧붙임): 끝내기 전 확인 · 질문 카드 · 모델 · 썸네일 · 할 일 · 시험 / phase 6: checks, questions, model, thumbnails, to-dos, tests ──
+     서버가 보낸 글(질문 · 선택지 · 답 · 근거 · 파일 이름 · 할 일)은 모두 E() 로 이스케이프한다. 그림은 IMG_MIME 의 형식과 base64 글자만 data: 주소로
+     그리고 그 밖(SVG 포함)은 그리지 않는다. 질문 카드 · 확인 줄 · 할 일 목록 · 썸네일 · 모델 글은 AI Agent 화면도 같은 함수를 쓴다.
+     Server text (questions, options, answers, evidence, file names, to-dos) is always escaped with E(). Images become data: URLs only
+     for the IMG_MIME types with base64 characters; anything else (SVG included) is not drawn. The question card, the check line, the
+     to-do list, thumbnails and the model wording are the same functions in the AI Agent view. */
+  function wordOf(p) { return p[isEn() ? 1 : 0]; }
+  // 끝내기 전 확인 한 줄: '끝내기 전 확인: <이름별 문구>' · n번째 · detail(툴팁에 전체) / the check line: 'Before finishing: <the phrase>', attempt n, detail (whole in the tooltip)
+  function checkLineHtml(p, seq, attr) {
+    const name = String(p.name || ''), done = p.resolved !== false, pair = CHECK_TEXT[name] || CHECK_OTHER;
+    const n = Math.trunc(Number(p.attempt)), detail = String(p.detail || '');
+    return '<div class="ai365-ag-check" ' + (attr || 'data-ag-check') + '="' + E(name) + '" data-resolved="' + (done ? 'true' : 'false') + '"'
+      + (seq !== undefined && seq !== null ? ' data-seq="' + E(seq) + '"' : '') + (detail ? ' title="' + E(detail) + '"' : '') + ' role="note">'
+      + '<span class="ic">' + (done ? IC.loop : IC.alert) + '</span>'
+      + '<span class="tx">' + E(T('끝내기 전 확인')) + ': ' + E(T(pair[done ? 0 : 1])) + '</span>'
+      + (isFinite(n) && n > 1 ? '<span class="n">' + E(fmtT('{n}번째', { n: n })) + '</span>' : '')
+      + (detail ? '<span class="dt" data-i18n-skip>' + E(detail) + '</span>' : '') + '</div>';
+  }
+  function checkHtml(ev, p) { return checkLineHtml(p, ev && ev.seq); }
+
+  // 질문: 답했나 · 닫혔나 · 보여 줄 답 / a question: answered, closed, the answer to show
+  function qDone(q) { return !!(q && ((q.answer && typeof q.answer === 'object') || q.closed)); }
+  function qOptions(q) {
+    return (Array.isArray(q.options) ? q.options : []).filter(function (o) { return o && typeof o === 'object'; })
+      .map(function (o) { return { label: String(o.label || ''), description: String(o.description || '') }; });
+  }
+  function qAnswerLabel(q) {
+    const a = q.answer && typeof q.answer === 'object' ? q.answer : null;
+    if (!a) return '';
+    if (a.label) return String(a.label);
+    const o = qOptions(q)[Number(a.choice)];
+    return a.choice !== null && a.choice !== undefined && o ? o.label : String(a.text || '');
+  }
+  function qPending(q) { return !!q && !qDone(q); }
+  /* 질문 카드(공용). q = 합친 question payload, st = { busy: '' | 'c<번호>' | 't', err, draft }, attr = 'data-ag-question' | 'data-aa-question'.
+     안쪽 단추 · 칸의 속성(data-q-opt · data-q-in · data-q-send)은 두 화면이 같은 이름으로 듣는다. 늘 펼쳐 보이고, 답하면 고른 것을 표시한 채 잠근다.
+     The shared question card; q = the merged question payload, st = { busy: '' | 'c<index>' | 't', err, draft }, attr = 'data-ag-question'
+     | 'data-aa-question'. Both views listen for the inner attributes (data-q-opt, data-q-in, data-q-send). Always open; once answered
+     the choice stays marked and everything locks. */
+  function questionHtml(q, st, attr) {
+    q = q || {}; st = st || {};
+    const qid = String(q.question_id || ''), key = qid.replace(/[^A-Za-z0-9_-]/g, '') || 'q', opts = qOptions(q), a = q.answer && typeof q.answer === 'object' ? q.answer : null;
+    const closed = !a && (q.closed === 'stopped' || q.closed === 'timeout' || !!q.closed), done = !!a, locked = done || closed || !!st.busy;
+    const chosen = a && a.choice !== null && a.choice !== undefined ? Number(a.choice) : (st.busy && st.busy.charAt(0) === 'c' ? Number(st.busy.slice(1)) : -1);
+    const spin = '<span class="ai365-ag-spin sm" aria-hidden="true"></span>';
+    let h = '<div class="ai365-ag-qcard' + (done ? ' done' : (closed ? ' closed' : '')) + '" ' + attr + '="' + E(qid) + '" data-state="' + (done ? 'answered' : (closed ? 'closed' : (st.busy ? 'sending' : 'pending'))) + '"'
+      + ' role="group" aria-labelledby="ai365Qt' + E(key) + '"' + (st.busy ? ' aria-busy="true"' : '') + '>'
+      + '<div class="hd"><span class="ic">' + IC.ask + '</span><span>' + E(T('에이전트가 묻습니다')) + '</span>'
+      + (done && q.answered_at ? '<span class="at" data-i18n-skip>' + E(hm(q.answered_at)) + '</span>' : '') + '</div>'
+      + '<div class="qt" id="ai365Qt' + E(key) + '" data-i18n-skip>' + E(q.question || '') + '</div>';
+    if (opts.length) {
+      h += '<div class="opts" role="group" aria-label="' + E(T('선택지')) + '">' + opts.map(function (o, i) {
+        const on = i === chosen;
+        return '<button type="button" class="ai365-ag-qopt' + (on ? ' on' : '') + '" data-q-opt="' + i + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>'
+          + '<span class="tx"><span class="l" data-i18n-skip>' + E(o.label) + '</span>' + (o.description ? '<span class="d" data-i18n-skip>' + E(o.description) + '</span>' : '') + '</span>'
+          + (st.busy === 'c' + i ? spin : '<span class="ck">' + IC.check + '</span>') + '</button>';
+      }).join('') + '</div>';
+    }
+    if (!done && !closed && q.allow_text !== false) {
+      const draft = String(st.draft || '');
+      h += '<div class="ai365-ag-qtext"><input class="ai365-ag-in" data-q-in maxlength="300" value="' + E(draft) + '" placeholder="' + E(T('직접 입력')) + '" aria-label="' + E(T('직접 입력')) + '" autocomplete="off" data-i18n-skip'
+        + (st.busy ? ' disabled' : '') + '>'
+        + '<button type="button" class="ai365-ag-btn pri" data-q-send' + (st.busy || !draft.trim() ? ' disabled' : '') + '>' + (st.busy === 't' ? spin : '') + E(T('보내기')) + '</button></div>';
+    }
+    if (done) h += '<div class="res">' + IC.check + '<span>' + E(T('답한 내용')) + ':</span><span class="v" data-i18n-skip>' + E(qAnswerLabel(q)) + '</span></div>';
+    else if (closed) h += '<div class="res">' + IC.x + '<span>' + E(T(q.closed === 'timeout' ? '답이 없어 닫힌 질문입니다' : '중단되어 닫힌 질문입니다')) + '</span></div>';
+    if (st.err) h += '<div class="err" role="alert" data-i18n-skip>' + E(errT(st.err)) + '</div>';
+    return h + '</div>';
+  }
+  // 깃발(ask)이 없으면 그리지 않는다(옛 서버는 질문을 보내지 않는다) / nothing without the flag (older servers never send questions)
+  function askCardHtml(qid) {
+    const q = S.questions[qid];
+    if (!q || !feat('ask')) return '<div class="ai365-ag-qcard" data-ag-question="' + E(qid) + '" hidden></div>';
+    return questionHtml(q, { busy: S.asking[qid] || '', err: S.qErr[qid] || '', draft: S.qDraft[qid] || '' }, 'data-ag-question');
+  }
+  // 그 ask_user 호출의 질문(있으면) / the question of that ask_user call (when any)
+  function questionOfCall(cid) {
+    let hit = null;
+    Object.keys(S.questions).forEach(function (k) { if (String(S.questions[k].call_id || '') === String(cid)) hit = S.questions[k]; });
+    return hit;
+  }
+  function pendingQuestion() {
+    if (!feat('ask')) return false;
+    return Object.keys(S.questions).some(function (k) { return qPending(S.questions[k]); });
+  }
+  // 6차 마무리: 직접 입력을 받는 질문(allow_text, 없으면 받는다 = 서버 기본값)이 기다리는 중인가(세션이 waiting 일 때만)
+  // Phase 6 wrap-up: does a question taking free text wait (allow_text, absent = allowed as on the server; only while waiting)
+  function textQuestion() {
+    if (!feat('ask') || !S.cur || S.cur.status !== 'waiting') return false;
+    return Object.keys(S.questions).some(function (k) { const q = S.questions[k]; return qPending(q) && q.allow_text !== false; });
+  }
+
+  // 모델(덧붙임 2 의 3): summary 의 models · fallback → 보일 이름들 · 툴팁 / the model (addendum 2 item 3): summary models and fallback → labels and a tooltip
+  function modelLabel(id) {
+    const all = (S.models || []).concat(FALLBACK_MODELS), m = all.filter(function (x) { return x && x.id === id; })[0];
+    return m && m.label ? String(m.label) : String(id || '');
+  }
+  function modelInfo(models, fallback) {
+    const list = (Array.isArray(models) ? models : []).filter(function (m) { return m && typeof m === 'object' && (m.id || m.label); });
+    if (!list.length) return null;
+    const en = isEn();
+    const labels = list.map(function (m) { return String(m.label || modelLabel(m.id)); });
+    const tip = list.map(function (m, i) {
+      const n = Math.trunc(Number(m.rounds));
+      return labels[i] + (isFinite(n) && n > 0 ? ' ' + (en ? n + (n === 1 ? ' round' : ' rounds') : n + '라운드') : '');
+    }).join(' · ');
+    // 보일 글은 쉼표로(요약 칩의 '·' 구분과 섞이지 않게), 툴팁은 라운드 수와 함께 / the visible text uses commas (not mixing with the
+    // summary chip's '·' separators); the tooltip carries the round counts
+    return { labels: labels, text: labels.join(', '), tip: tip, fallback: fallback === true };
+  }
+
+  // 썸네일(덧붙임 2 의 5 · 6): 형식이 맞는 것만 data: 주소로(4개까지) / thumbnails (addendum 2 items 5 and 6): only valid types become data: URLs (4 at most)
+  function imgSrc(mime, b64) {
+    const m = String(mime || '').trim().toLowerCase(), b = typeof b64 === 'string' ? b64 : '';
+    if (!IMG_MIME[m] || !b || b.length > IMG_B64_MAX || !B64_RE.test(b)) return '';
+    return 'data:' + m + ';base64,' + b;
+  }
+  // list = [{mime, b64 | thumb_b64, label | name}], kind = 'tool'(도구 카드, 이름 아래 글) | 'user'(말풍선)
+  // list = [{mime, b64 | thumb_b64, label | name}]; kind = 'tool' (a tool card, captions below) | 'user' (a bubble)
+  function thumbsHtml(list, kind, attr) {
+    const ok = (Array.isArray(list) ? list : []).filter(function (x) { return x && typeof x === 'object'; }).map(function (x) {
+      return { src: imgSrc(x.mime, typeof x.b64 === 'string' ? x.b64 : x.thumb_b64), label: String(x.label || x.name || '') };
+    }).filter(function (x) { return !!x.src; }).slice(0, IMG_MAX);
+    if (!ok.length) return '';
+    if (kind === 'user') {
+      return '<div class="ai365-ag-uimgs" ' + (attr || 'data-ag-uimgs') + ' role="group" aria-label="' + E(T('보낸 그림')) + '">' + ok.map(function (x) {
+        return '<img src="' + E(x.src) + '" alt="' + E(x.label) + '" title="' + E(x.label) + '" loading="lazy" decoding="async">';
+      }).join('') + '</div>';
+    }
+    return '<div class="ai365-ag-thumbs" ' + (attr || 'data-ag-thumbs') + '>' + ok.map(function (x) {
+      return '<figure class="ai365-ag-thumb"><img src="' + E(x.src) + '" alt="' + E(x.label) + '" loading="lazy" decoding="async">'
+        + (x.label ? '<figcaption data-i18n-skip title="' + E(x.label) + '">' + E(x.label) + '</figcaption>' : '') + '</figure>';
+    }).join('') + '</div>';
+  }
+  // 쪽 수 글: '3쪽' / '3 pages' / a page count: '3쪽' / '3 pages'
+  function pagesText(n) { return isEn() ? n + (n === 1 ? ' page' : ' pages') : n + '쪽'; }
+  // view_file · ref_view: '그림으로 봄 · 2쪽'(쪽이 없으면 그림 파일) / '그림으로 봄 · 2쪽' (an image file has no pages)
+  function viewSummary(r) {
+    const pages = r && r.viewed && Array.isArray(r.viewed.pages) ? r.viewed.pages.length : 0;
+    if (isEn()) return pages ? 'Viewed as images · ' + pagesText(pages) : 'Viewed as an image';
+    return '그림으로 봄' + (pages ? ' · ' + pagesText(pages) : '');
+  }
+  // save_pdf: 'PDF 로 저장 · 3쪽'(pages 가 숫자일 때만, 아니면 서버 요약) / save_pdf: 'Saved as PDF · 3 pages' (only with a numeric pages, else the server summary)
+  function pdfSummary(r) {
+    const n = Math.trunc(Number(r && r.pages));
+    if (!isFinite(n) || n <= 0) return '';
+    return (isEn() ? 'Saved as PDF' : 'PDF 로 저장') + ' · ' + pagesText(n) + (Number(r.bytes) > 0 ? ' · ' + fmtSize(r.bytes) : '');
+  }
+
+  // 할 일(덧붙임 2 의 4): 항목 정리 · 수 · 목록 그리기(공용) / to-dos (addendum 2 item 4): normalise, count, draw the list (shared)
+  function todoItems(list) {
+    return (Array.isArray(list) ? list : []).filter(function (x) { return x && typeof x === 'object'; }).slice(0, 50)
+      .map(function (x) { return { text: String(x.text || ''), status: TODO_ST[x.status] ? x.status : 'pending' }; });
+  }
+  function todoCount(items) {
+    const done = items.filter(function (x) { return x.status === 'done'; }).length;
+    const cur = items.filter(function (x) { return x.status === 'in_progress'; })[0];
+    return { done: done, total: items.length, cur: cur ? cur.text : '', all: items.length > 0 && done === items.length };
+  }
+  function todoListHtml(items, id) {
+    return '<ol class="ai365-ag-todol"' + (id ? ' id="' + E(id) + '"' : '') + '>' + items.map(function (x) {
+      return '<li data-st="' + E(x.status) + '"' + (x.status === 'in_progress' ? ' aria-current="step"' : '') + '><span class="bx" aria-hidden="true">' + (x.status === 'done' ? IC.check : '') + '</span>'
+        + '<span class="tx" data-i18n-skip>' + E(x.text) + '</span></li>';
+    }).join('') + '</ol>';
+  }
+  // todo_write 카드의 한 줄(라벨이 이미 '할 일 …' 이라 수만) / the todo_write card's line (the label already says to-dos, so just the count)
+  function todoSummary(items) { const n = todoCount(todoItems(items)); return n.total ? fmtT('{done} / {total} 끝남', { done: n.done, total: n.total }) : ''; }
+
+  // 시험(덧붙임 2 의 7): 시험 하나가 통과 = 실패 · 알 수 없음 없이 통과가 있다 / tests (addendum 2 item 7): a test passes with passes and no failure or unknown
+  function testList(tests) {
+    return (Array.isArray(tests) ? tests : []).filter(function (x) { return x && typeof x === 'object'; }).map(function (x) {
+      const num = function (v) { const n = Math.trunc(Number(v)); return isFinite(n) && n > 0 ? n : 0; };
+      return { name: String(x.name || ''), passed: num(x.passed), failed: num(x.failed), unknown: num(x.unknown), seconds: Number(x.seconds),
+        model: String(x.model || ''), needed: String(x.needed_question || ''), files: (Array.isArray(x.files) ? x.files : []).map(String).filter(Boolean).slice(0, 20),
+        items: (Array.isArray(x.items) ? x.items : []).filter(function (y) { return y && typeof y === 'object'; })
+          .map(function (y) { return { expect: String(y.expect || ''), verdict: y.verdict === 'pass' || y.verdict === 'fail' ? y.verdict : 'unknown', evidence: String(y.evidence || '') }; }) };
+    });
+  }
+  function testPassed(x) { return x.failed === 0 && x.unknown === 0 && x.passed > 0; }
+  // '시험 3개 중 2개 통과' 또는 실패가 있으면 '시험 3개 중 1개 실패' → [글, 'ok' | 'bad' | 'part'] / → [text, 'ok' | 'bad' | 'part']
+  function testSummary(tests) {
+    const list = testList(tests), n = list.length;
+    if (!n) return null;
+    const failed = list.filter(function (x) { return x.failed > 0; }).length, passed = list.filter(testPassed).length;
+    if (failed) return [fmtT('시험 {n}개 중 {k}개 실패', { n: n, k: failed }), 'bad'];
+    return [fmtT('시험 {n}개 중 {k}개 통과', { n: n, k: passed }), passed === n ? 'ok' : 'part'];
+  }
+  const VERDICT = { pass: ['통과', 'Pass'], fail: ['실패', 'Fail'], unknown: ['알 수 없음', 'Unknown'] };
+  // 채점 표: 시험 · 확인 항목 · 결과 · 근거(시험 이름 칸은 항목 수만큼 세로로 합친다), 물어야 했던 것 · 만든 파일은 그 시험 아래 한 줄
+  // The score table: test, check, result, evidence (the test name cell spans its items); a would-have-asked line and the files made under each test
+  function testTableHtml(tests) {
+    const list = testList(tests);
+    if (!list.length) return '';
+    const en = isEn();
+    let h = '<table class="ai365-ag-ttbl" data-ag-ttbl><caption>' + E(T('채점')) + '</caption>'
+      + '<colgroup><col style="width:22%"><col style="width:34%"><col style="width:12%"><col style="width:32%"></colgroup>'
+      + '<thead><tr><th scope="col">' + E(T('시험')) + '</th><th scope="col">' + E(T('확인 항목')) + '</th><th scope="col">' + E(T('결과')) + '</th><th scope="col">' + E(T('근거')) + '</th></tr></thead><tbody>';
+    list.forEach(function (x) {
+      const rows = x.items.length ? x.items : [null], span = rows.length;
+      const meta = [x.passed + (en ? ' passed' : '개 통과') + (x.failed ? ' · ' + x.failed + (en ? ' failed' : '개 실패') : '') + (x.unknown ? ' · ' + x.unknown + (en ? ' unknown' : '개 알 수 없음') : ''),
+        isFinite(x.seconds) && x.seconds > 0 ? fmtDur(x.seconds * 1000) : '', x.model ? modelLabel(x.model) : ''].filter(Boolean).join(' · ');
+      rows.forEach(function (y, i) {
+        h += '<tr data-ag-tst="' + E(x.name) + '">'
+          + (i === 0 ? '<th scope="row" class="t-name" rowspan="' + span + '"><span data-i18n-skip>' + E(x.name) + '</span><span class="t-meta" data-i18n-skip>' + E(meta) + '</span></th>' : '')
+          + (y ? '<td data-i18n-skip>' + E(y.expect) + '</td><td><span class="ai365-ag-vd ' + y.verdict + '" data-verdict="' + y.verdict + '">' + E(wordOf(VERDICT[y.verdict])) + '</span></td><td data-i18n-skip>' + E(y.evidence) + '</td>'
+            : '<td colspan="3">' + E(T('확인 항목이 없습니다')) + '</td>') + '</tr>';
+      });
+      if (x.needed) h += '<tr class="t-note"><td colspan="4">' + E(T('물어야 했던 것')) + ': <span data-i18n-skip>' + E(x.needed) + '</span></td></tr>';
+      if (x.files.length) {
+        h += '<tr class="t-note"><td colspan="4">' + E(T('만든 파일')) + ': ' + x.files.map(function (f) {
+          return '<button type="button" class="ai365-ag-tfile" data-ag-tfile="' + E(f) + '" data-i18n-skip>' + E(f) + '</button>';
+        }).join(', ') + '</td></tr>';
+      }
+    });
+    return h + '</tbody></table>';
   }
 
   // 마크다운: adapter 의 ai365MnMd 가 있으면 그것, 없으면 최소 렌더러 / markdown: the adapter's ai365MnMd when present, else a minimal renderer
@@ -2480,22 +3339,46 @@
     const c = S.calls[id];
     if (!c) return '';
     const call = c.call || {};
-    if (call.tool === 'task' && !c.task) return taskHtml(id);   // 서브에이전트 카드 / a subagent card
+    if (cardTool(call.tool) && !c.task) return taskHtml(id);   // 서브에이전트 · 6차 시험 카드 / a subagent card or a phase-6 test card
     const r = c.result, st = toolState(c), open = !!S.open[id];
+    // 6차 D: 질문 카드가 ask_user 호출을 대신한다. 질문이 없고 결과가 실패면(잘못된 인자 등) 보통 카드로 보인다(자리는 숨긴 채 둔다)
+    // Phase 6 D: the question card stands in for the ask_user call; with no question and a failed result (bad arguments, say) the
+    // ordinary card shows (the spot stays as a hidden placeholder until then)
+    if (call.tool === 'ask_user' && feat('ask') && !c.task && (questionOfCall(id) || !r || r.ok !== false)) {
+      return '<div class="ai365-ag-tool" data-call="' + E(id) + '" data-state="' + st + '" data-tool="ask_user" hidden></div>';
+    }
     const grp = call.group || GROUP_OF[call.tool] || '';
     const ds = r && r.diff && r.diff.unified ? diffStat(r.diff.unified) : null;
+    const sm = toolSummary(c);
+    // 6차 L: view_file · ref_view 의 썸네일은 줄 아래(접혀도 보인다) / phase 6 L: view_file and ref_view thumbnails under the row (visible when folded)
+    const thumbs = r && r.ok !== false && feat('view') && (call.tool === 'view_file' || call.tool === 'ref_view') ? thumbsHtml(r.images, 'tool') : '';
     return '<div class="ai365-ag-tool' + (open ? ' open' : '') + '" data-call="' + E(id) + '" data-state="' + st + '" data-tool="' + E(call.tool || '') + '"'
       + (c.task ? ' data-task="' + E(c.task) + '"' : '') + '>'
       + '<button type="button" class="ai365-ag-trow" data-ag-tool="' + E(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '">'
       + '<span class="ic">' + (GROUP_ICON[grp] || IC.tool) + '</span>'
       + '<span class="lb" data-i18n-skip>' + E(call.label || call.tool || '') + '</span>'
-      + '<span class="sm" data-i18n-skip>' + E((r && r.summary) || '') + '</span>'
+      + '<span class="sm" data-i18n-skip>' + E(sm) + '</span>'
       + (ds ? '<span class="ds" data-i18n-skip><b class="a">+' + ds.a + '</b> <b class="d">-' + ds.d + '</b></span>' : '')
       + '<span class="st ' + st + '" title="' + E(T(TOOL_STATE[st])) + '"></span>'
       + (r && r.duration_ms !== undefined && r.duration_ms !== null ? '<span class="du" data-i18n-skip>' + E(fmtDur(r.duration_ms)) + '</span>' : '')
       + '<span class="cv">' + IC.chevR + '</span></button>'
+      + thumbs
       + (open ? '<div class="ai365-ag-tbody">' + toolBody(c, st) + '</div>' : '')
       + '</div>';
+  }
+  // 6차: 새 도구의 한 줄 요약은 화면이 만든다(두 언어), 그 밖은 서버의 summary / phase 6: the new tools' one-line summaries are made here
+  // (both languages); everything else shows the server's summary
+  function toolSummary(c) {
+    const call = c.call || {}, r = c.result, tool = call.tool;
+    if (tool === 'todo_write' && feat('todo')) { const s = todoSummary((call.args || {}).items); if (s) return s; }
+    if (!r) return '';
+    if (r.ok !== false) {
+      if ((tool === 'view_file' || tool === 'ref_view') && feat('view')) return viewSummary(r);
+      if (tool === 'save_pdf' && feat('pdf')) { const s = pdfSummary(r); if (s) return s; }
+    }
+    // 6차 마무리: 실패 결과의 요약이 아는 서버 글(거절 · 질문하지 못함 …)이면 EN 으로 / phase 6 wrap-up: a failed result's summary that is
+    // known server text (refusals, could not ask …) turns English
+    return r.ok === false ? srvT(r.summary) : (r.summary || '');
   }
   // 결과의 task_id: 1차 = 백그라운드 명령 작업, 2차 = 서브에이전트 안의 호출(카드의 c.task 와 같다). 서브에이전트 안의 백그라운드 명령은
   // 서버가 제 작업 id 를 bg_task_id 로 옮긴다 → bg_task_id 먼저, 아니면 task_id 가 카드의 서브에이전트와 다를 때만 백그라운드
@@ -2507,11 +3390,13 @@
     if (r.bg_task_id) return String(r.bg_task_id);
     return r.task_id && String(r.task_id) !== String(c.task || '') ? String(r.task_id) : '';
   }
+  // 6차 마무리: 실패 결과의 detail 이 아는 서버 글이면 EN 으로(srvT), 출력 · 파일 내용은 그대로 / phase 6 wrap-up: a failed result's detail
+  // that is known server text turns English (srvT); output and file contents stay as they are
   function toolBody(c, st) {
     const call = c.call || {}, r = c.result, a = call.args || {}, bg = bgTask(c);
     let h = '';
     if (call.tool === 'bash') {
-      const out = r ? (r.output || (r.ok === false ? r.detail : '') || '') : '';
+      const out = r ? (r.output || (r.ok === false ? srvT(r.detail) : '') || '') : '';
       h += '<pre class="ai365-ag-out" data-i18n-skip><span class="pr">$ ' + E(a.command || '') + '</span>' + (out ? '\n' + E(out) : '') + '</pre>';
       const meta = [];
       if (r && r.exit_code !== undefined && r.exit_code !== null) meta.push('<span class="ex ' + (r.exit_code === 0 ? 'ok' : 'bad') + '" data-i18n-skip>exit ' + E(r.exit_code) + '</span>');
@@ -2521,11 +3406,14 @@
       if (meta.length) h += '<div class="ai365-ag-meta">' + meta.join('') + '</div>';
     } else if (r && r.diff && r.diff.unified) {
       h += '<div class="ai365-ag-fp" data-i18n-skip>' + IC.file + E(r.diff.path || a.path || '') + '</div>' + diffHtml(r.diff.unified);
-      if (r.ok === false && r.detail) h += '<pre class="ai365-ag-out bad" data-i18n-skip>' + E(r.detail) + '</pre>';
+      if (r.ok === false && r.detail) h += '<pre class="ai365-ag-out bad" data-i18n-skip>' + E(srvT(r.detail)) + '</pre>';
+    } else if (call.tool === 'todo_write' && feat('todo') && todoItems(a.items).length) {   // 6차 M: 그때의 목록 / phase 6 M: the list at that point
+      h += todoListHtml(todoItems(a.items));
+      if (r && r.ok === false && r.detail) h += '<pre class="ai365-ag-out bad" data-i18n-skip>' + E(srvT(r.detail)) + '</pre>';
     } else {
       const target = argsSummary(a);
       if (target) h += '<div class="ai365-ag-fp" data-i18n-skip>' + E(target) + '</div>';
-      const body = r ? (r.detail || r.output || '') : '';
+      const raw = r ? (r.detail || r.output || '') : '', body = r && r.ok === false ? srvT(raw) : raw;
       if (body) h += '<pre class="ai365-ag-out' + (r.ok === false ? ' bad' : '') + '" data-i18n-skip>' + E(body) + '</pre>';
       if (r && r.truncated) h += '<div class="ai365-ag-note">' + E(T('내용이 길어 앞부분만 보여 줍니다')) + '</div>';
     }
@@ -2548,15 +3436,23 @@
     const c = S.calls[cid], r = c.result, a = c.call.args || {}, cs = c.call.subagent || {};
     return String((r && r.subagent && r.subagent.preset) || cs.preset || a.preset || '');
   }
+  // 6차 G: agent_test 카드 = 서브에이전트 카드와 같은 틀(접힌 진행) + 끝나면 채점 표. 깃발(agent_test)이 없으면 서브에이전트 카드 모양 그대로
+  // Phase 6 G: the agent_test card = the subagent card's frame (folded progress) plus the score table once done; without the flag
+  // (agent_test) it keeps the plain subagent look
+  function isTest(c) { return !!(c && c.call && c.call.tool === 'agent_test' && feat('agent_test')); }
   function taskRowHtml(cid, st) {
-    const c = S.calls[cid], call = c.call || {}, r = c.result, open = !!S.open[cid], sub = taskSub(cid);
-    const n = sub ? sub.tools : ((r && r.subagent && r.subagent.steps) || 0), pr = presetOf(cid), en = isEn();
+    const c = S.calls[cid], call = c.call || {}, r = c.result, open = !!S.open[cid], sub = taskSub(cid), test = isTest(c);
+    const n = sub ? sub.tools : ((r && r.subagent && r.subagent.steps) || 0), pr = test ? '' : presetOf(cid), en = isEn();
     const dur = r && r.subagent && r.subagent.duration_ms !== undefined && r.subagent.duration_ms !== null ? r.subagent.duration_ms : (r ? r.duration_ms : null);
+    const ts = test && r && r.ok !== false ? testSummary(r.tests) : null;   // ['시험 3개 중 2개 통과', 'ok' | 'bad' | 'part']
+    // 6차 마무리: agent_test 의 요약(시험 정의 없음 · 결과 요약 줄 …)과 실패 요약은 아는 서버 글이면 EN 으로 / phase 6 wrap-up: agent_test
+    // summaries (no test definitions, the result line …) and failed summaries turn English when they are known server text
+    const sm = r ? (call.tool === 'agent_test' || r.ok === false ? srvT(r.summary) : (r.summary || '')) : '';
     return '<button type="button" class="ai365-ag-trow" data-ag-tool="' + E(cid) + '" aria-expanded="' + (open ? 'true' : 'false') + '">'
-      + '<span class="ic">' + IC.agent + '</span>'
+      + '<span class="ic">' + (test ? IC.test : IC.agent) + '</span>'
       + '<span class="lb" data-i18n-skip>' + E(call.label || call.tool || '') + '</span>'
       + (pr ? '<span class="ai365-ag-pr ' + (/^(explorer|worker|reviewer)$/.test(pr) ? pr : '') + '" data-i18n-skip>' + E(pr) + '</span>' : '')
-      + '<span class="sm" data-i18n-skip>' + E((r && r.summary) || '') + '</span>'
+      + '<span class="sm' + (ts && ts[1] !== 'part' ? ' ' + ts[1] : '') + '" data-i18n-skip' + (ts ? ' data-ag-tsum' : '') + '>' + E(ts ? ts[0] : sm) + '</span>'
       + '<span class="tn" data-i18n-skip>' + E(en ? n + (n === 1 ? ' tool' : ' tools') : '도구 ' + n + '개') + '</span>'
       + '<span class="st ' + st + '" title="' + E(T(TOOL_STATE[st])) + '"></span>'
       + (dur !== undefined && dur !== null ? '<span class="du" data-i18n-skip>' + E(fmtDur(dur)) + '</span>' : '')
@@ -2564,17 +3460,22 @@
   }
   function taskHtml(cid) {
     const c = S.calls[cid], r = c.result, a = c.call.args || {}, open = !!S.open[cid], st = taskState(cid), tid = S.linkC[cid] || '', sub = taskSub(cid);
+    const test = isTest(c), table = test && r && r.ok !== false ? testTableHtml(r.tests) : '';
     let body = '';
     if (open) {
       const kids = sub ? sub.items.map(subItemHtml).join('') : '';
       body = '<div class="ai365-ag-tbody">'
         + (a.prompt ? '<div class="ai365-ag-tlb">' + E(T('지시 내용')) + '</div><pre class="ai365-ag-out ai365-ag-tprompt" data-i18n-skip>' + E(a.prompt) + '</pre>' : '')
         + '<div class="ai365-ag-sub" data-sub="' + E(cid) + '">' + (kids || (r ? '' : '<div class="ai365-ag-note">' + E(T('아직 도구를 쓰지 않았습니다')) + '</div>')) + '</div>'
-        + (r ? '<div class="ai365-ag-tlb">' + E(T('서브에이전트 결과')) + '</div><div class="ai365-ag-tres' + (r.ok === false ? ' bad' : '') + '" data-i18n-skip>' + md(r.detail || r.summary || '') + '</div>' : '')
+        // 시험 카드는 채점 표가 결과다(표가 없을 때만 결과 글) / for a test card the score table is the result (the text only without a table)
+        // 6차 마무리: agent_test 의 결과 글(tests.json 없음 · 깨짐 …)은 서버 글이라 EN 으로(srvT), 서브에이전트의 글은 그대로 / phase 6 wrap-up:
+        // agent_test's result text (tests.json missing or broken …) is server text, so it turns English (srvT); a subagent's text stays
+        + (r && !table ? '<div class="ai365-ag-tlb">' + E(T(test ? '시험 결과' : '서브에이전트 결과')) + '</div><div class="ai365-ag-tres' + (r.ok === false ? ' bad' : '') + '" data-i18n-skip>'
+          + md(c.call.tool === 'agent_test' ? srvT(r.detail || r.summary) : (r.detail || r.summary || '')) + '</div>' : '')
         + '</div>';
     }
-    return '<div class="ai365-ag-tool task' + (open ? ' open' : '') + '" data-call="' + E(cid) + '" data-state="' + st + '" data-tool="task"' + (tid ? ' data-tid="' + E(tid) + '"' : '') + '>'
-      + taskRowHtml(cid, st) + body + '</div>';
+    return '<div class="ai365-ag-tool task' + (test ? ' atest' : '') + (open ? ' open' : '') + '" data-call="' + E(cid) + '" data-state="' + st + '" data-tool="' + E(c.call.tool || 'task') + '"' + (tid ? ' data-tid="' + E(tid) + '"' : '') + '>'
+      + taskRowHtml(cid, st) + body + (table ? '<div class="ai365-ag-tests" data-ag-tests>' + table + '</div>' : '') + '</div>';
   }
   // 서랍 행 → 그 task 카드로 스크롤하고 펼친다 / a drawer row → scroll to its task card and open it
   function openTaskCard(tid) {
@@ -2592,9 +3493,13 @@
     const a = S.approvals[aid] || {}, dec = a.decision || 'pending', pend = dec === 'pending';
     const budget = a.reason === 'budget' || a.tool === 'continue', busyDec = S.deciding[aid] || '';
     const title = budget ? T('계속할까요?') : (a.label || a.tool || T('승인이 필요합니다'));
+    // 6차 재검토: payload.note(git_config 의 까닭, 서버 글)가 있으면 사유 줄은 그 글(EN 은 괄호 앞 고정 부분만 번역), 없으면 사유 이름의 문구,
+    // 모르는 이름은 '승인이 필요합니다' / phase 6 re-review: with payload.note (git_config's why, server text) the reason line shows it (English
+    // translates only the fixed part before the parenthesis); otherwise the reason name's phrase; unknown names read 'Approval needed'
+    const note = typeof a.note === 'string' && a.note.trim() ? a.note : '';
     let h = '<div class="ai365-ag-approval' + (pend ? '' : ' done') + '" data-aid="' + E(aid) + '" data-dec="' + E(dec) + '" data-reason="' + E(a.reason || '') + '">'
       + '<div class="hd"><span class="ic">' + (budget ? IC.clock : IC.shield) + '</span><b' + (budget ? '' : ' data-i18n-skip') + ' title="' + E(title) + '">' + E(title) + '</b></div>'
-      + '<div class="rs">' + E(T(REASON[a.reason] || '승인이 필요합니다')) + '</div>';
+      + '<div class="rs"' + (note ? ' data-i18n-skip' : '') + '>' + E(note ? srvT(note) : T(own(REASON, a.reason) ? REASON[a.reason] : '승인이 필요합니다')) + '</div>';
     const sum = budget ? '' : argsSummary(a.args);
     if (sum) h += '<div class="ar" data-i18n-skip>' + E(sum) + '</div>';
     h += previewHtml(aid, a, pend);   // 4차 F / phase 4 F
@@ -2628,18 +3533,24 @@
   // new-file tag and the diff (folded past 12 lines with [Expand]); once decided = the +n −m line only (the real diff is in the tool
   // card). diffHtml escapes the diff
   function previewHtml(aid, a, pend) {
-    const pv = a.preview;
-    if (!feat('preview') || !pv || typeof pv !== 'object') return '';
+    if (!feat('preview')) return '';
+    return previewBlock(a.preview, pend, !!S.pvOpen[aid], 'data-ag-preview', 'data-ag-pv="' + E(aid) + '"');
+  }
+  // 미리보기 한 덩어리(5차: AI Agent 승인 카드도 쓴다). box = 덩어리의 속성 이름, btn = [펼치기] 버튼의 속성(이미 이스케이프한 글)
+  // One preview block (phase 5: the AI Agent approval card uses it too); box = the block's attribute name, btn = the [Expand] button's attribute (already escaped)
+  function previewBlock(pv, pend, open, box, btn) {
+    if (!pv || typeof pv !== 'object') return '';
     const lines = String(pv.diff || '').replace(/\r\n/g, '\n').split('\n');
     if (lines.length && lines[lines.length - 1] === '') lines.pop();
     const head = '<div class="ai365-ag-apvh"><span class="ds" data-i18n-skip>' + plusMinus(pv.added, pv.removed) + '</span>'
       + (pv.new_file ? '<span class="ai365-ag-kb">' + E(T('새 파일')) + '</span>' : '')
       + (pv.truncated && pend ? '<span class="mu">' + E(T('변경 내용이 길어 앞부분만 보여 줍니다')) + '</span>' : '') + '</div>';
-    if (!pend || !lines.length) return '<div class="ai365-ag-apv" data-ag-preview>' + head + '</div>';
-    const long = lines.length > PV_LINES, open = long && !!S.pvOpen[aid], more = fmtT('펼치기 ({n}줄)', { n: lines.length });
-    return '<div class="ai365-ag-apv' + (open ? ' open' : '') + '" data-ag-preview role="group" aria-label="' + E(T('변경 미리보기')) + '">' + head
+    if (!pend || !lines.length) return '<div class="ai365-ag-apv" ' + box + '>' + head + '</div>';
+    const long = lines.length > PV_LINES, more = fmtT('펼치기 ({n}줄)', { n: lines.length });
+    open = long && !!open;
+    return '<div class="ai365-ag-apv' + (open ? ' open' : '') + '" ' + box + ' role="group" aria-label="' + E(T('변경 미리보기')) + '">' + head
       + diffHtml((long && !open ? lines.slice(0, PV_LINES) : lines).join('\n'))
-      + (long ? '<button type="button" class="ai365-ag-link" data-ag-pv="' + E(aid) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="'
+      + (long ? '<button type="button" class="ai365-ag-link" ' + btn + ' aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="'
         + E(open ? T('미리보기 접기') : more) + '">' + E(open ? T('접기') : more) + '</button>' : '')
       + '</div>';
   }
@@ -2663,8 +3574,14 @@
     if (p.duration_ms !== undefined && p.duration_ms !== null) parts.push(fmtDur(p.duration_ms));
     const tk = fmtTokens(p.tokens_est);
     if (tk) parts.push(en ? '~' + tk + ' tokens' : '토큰 약 ' + tk);
-    return '<div class="ai365-ag-sum" data-i18n-skip' + (p.text ? ' title="' + E(p.text) + '"' : '') + '>' + IC.check + '<span>' + E(T('완료')) + '</span>'
-      + parts.map(function (x) { return '<span class="sep">·</span><span>' + E(x) + '</span>'; }).join('') + '</div>';
+    // 6차 E: 답한 모델. 다음 모델로 넘어갔으면(fallback) 답한 모델들을 글로, 아니면 툴팁에만(라운드 수와 함께). 모델이 없는 옛 요약은 그대로
+    // Phase 6 E: the answering models; after a fallback they show as text, otherwise only in the tooltip (with round counts). An older
+    // summary without models stays as it was
+    const mi = modelInfo(p.models, p.fallback);
+    const tip = [p.text ? String(p.text) : '', mi ? T('답한 모델') + ': ' + mi.tip : ''].filter(Boolean).join('\n');
+    return '<div class="ai365-ag-sum" data-i18n-skip' + (tip ? ' title="' + E(tip) + '"' : '') + (mi ? ' data-ag-models="' + E(mi.labels.join('|')) + '"' : '') + '>' + IC.check + '<span>' + E(T('완료')) + '</span>'
+      + parts.map(function (x) { return '<span class="sep">·</span><span>' + E(x) + '</span>'; }).join('')
+      + (mi && mi.fallback ? '<span class="sep">·</span><span class="mdl" data-ag-fallback>' + E(fmtT('{label} 로 답함', { label: mi.text })) + '</span>' : '') + '</div>';
   }
 
   function paintStatus() {
@@ -2689,8 +3606,12 @@
     }
     const p = S.lastStatus || {}, waiting = st === 'waiting';
     const budget = waiting && Object.keys(S.approvals).some(function (k) { const a = S.approvals[k]; return (a.decision || 'pending') === 'pending' && (a.reason === 'budget' || a.tool === 'continue'); });
-    const note = !waiting && p.state === 'running' && p.note ? String(p.note) : '';
-    const text = waiting ? T(budget ? '계속할지 기다리는 중' : '승인을 기다리는 중') : (note || T('작업 중…'));
+    // 6차: 서버의 고정 문구 note(예: '모델 응답이 늦어 다음 모델로 넘어갑니다')는 사전으로, 숫자 · 이름이 낀 note(할당량 · 혼잡 기다림 ·
+    // 시험 진행)는 SRV_PAT 로 번역한다(모르는 note 는 그대로) / Phase 6: a note that is one of the server's fixed phrases (such as the
+    // fallback note) goes through the dictionary, one with numbers or names (quota, busy wait, test progress) through SRV_PAT; unknown notes stay
+    const note = !waiting && p.state === 'running' && p.note ? noteT(p.note) : '';
+    // 6차 D: 질문이 기다리면 '답을 기다리는 중' / phase 6 D: 'waiting for your answer' while a question waits
+    const text = waiting ? T(budget ? '계속할지 기다리는 중' : (pendingQuestion() ? '답을 기다리는 중' : '승인을 기다리는 중')) : (note || T('작업 중…'));
     const step = !waiting && p.state === 'running' && p.step ? (isEn() ? 'Step ' : '스텝 ') + p.step : '';
     R.status.hidden = false;
     R.status.className = 'ai365-ag-status ' + st;
@@ -2709,8 +3630,21 @@
     R.send.title = T('보내기'); R.send.setAttribute('aria-label', T('보내기'));
     R.stop.title = T('중단'); R.stop.setAttribute('aria-label', T('중단'));
     // 2차 서버는 실행 중 글을 다음 단계 사이에 끼워 넣는다(mode steer), 1차는 대기열 / a phase-2 server steers a message sent while running, phase 1 queues it
-    R.input.placeholder = T(busy ? (v2() ? '실행 중에도 보낼 수 있습니다. 다음 단계 사이에 끼워 넣습니다' : '실행 중에도 보낼 수 있습니다. 지금 작업이 끝나면 이어서 처리합니다') : '에이전트에게 맡길 작업을 적어 주세요');
+    // 6차 L2: 그림만 붙어 있으면 함께 보낼 글을 적으라고 한다(글 없는 메시지는 서버가 받지 않는다) / phase 6 L2: with images but no text,
+    // ask for the text to go with them (the server refuses a message without text)
+    const imgs = feat('attach_images') && S.tray ? S.tray.count() : 0;
+    // 6차 마무리: 직접 입력을 받는 질문이 기다리면 입력줄의 글이 그 답이 된다(그림을 붙이면 서버는 답이 아니라 끼워 넣기로 받는다)
+    // Phase 6 wrap-up: while a free-text question waits, the composer's text becomes its answer (with images the server steers instead)
+    const answer = busy && !imgs && textQuestion();
+    R.input.placeholder = T(answer ? '질문에 답을 입력하세요'
+      : busy ? (v2() ? '실행 중에도 보낼 수 있습니다. 다음 단계 사이에 끼워 넣습니다' : '실행 중에도 보낼 수 있습니다. 지금 작업이 끝나면 이어서 처리합니다')
+      : (imgs ? '그림과 함께 보낼 내용을 적어 주세요' : '에이전트에게 맡길 작업을 적어 주세요'));
     R.input.disabled = off;
+    if (R.attach) {   // 6차 L2: [+] 그림 붙이기 / phase 6 L2: [+] attach images
+      R.attach.hidden = !feat('attach_images');
+      R.attach.disabled = off;   // 4장이 차면 누를 때 안내만(고르기 창을 열지 않는다) / at 4 images a click only explains (no picker)
+      R.attach.title = T('그림 붙이기'); R.attach.setAttribute('aria-label', T('그림 붙이기'));
+    }
     R.shell.classList.toggle('busy', busy);   // 실행 중엔 ⟲ 되돌리기를 숨긴다 / hides the restore buttons while running
     setOptions(R.perm, permOpts((cur && cur.perm_mode) || 'auto'));
     R.perm.value = (cur && cur.perm_mode) || 'auto';
@@ -2722,6 +3656,8 @@
     R.perm.disabled = R.model.disabled = off;
     syncEffort(off);
     paintQueue();
+    const dep = R.hr && R.hr.querySelector('[data-ag="deploy"]');   // 5차: [배포]는 쉬는 동안만 / phase 5: [Deploy] only while idle
+    if (dep) dep.disabled = off || busy;
   }
   // 4차 E: 생각 깊이 select = 자동 + 세션 모델의 efforts(서버 GET /models), 비면 숨긴다. 깃발 없는 서버에서는 늘 숨김
   // Phase 4 E: the effort select = Auto plus the session model's efforts (from GET /models), hidden when empty; always hidden without the flag
@@ -3165,8 +4101,13 @@
 
   function send() {
     if (!S.cur || !R.input || S.sending) return;
+    // 6차 L2: 그림을 읽는 중이면 다 읽은 뒤에 보낸다(방금 붙인 그림이 빠지지 않게) / phase 6 L2: while images are being read, send once they are (a just-attached image is never left out)
+    if (S.tray && S.tray.adding()) { S.tray.ready().then(function () { if (S.on) send(); }); return; }
     const text = R.input.value.replace(/^\s+|\s+$/g, '');
-    if (!text) return;
+    if (!text) {
+      if (feat('attach_images') && S.tray && S.tray.count()) say(T('그림과 함께 보낼 내용을 적어 주세요'));
+      return;
+    }
     closeSlash();
     R.input.value = '';
     autosize();
@@ -3201,13 +4142,21 @@
   function post(text, fromInput) {
     if (!S.cur || S.sending) return Promise.resolve(null);
     const sid = S.cur.id, wasBusy = isBusy(), seqAt = S.lastSeq;
+    // 6차 L2: 입력줄에서 보낼 때만 붙인 그림을 싣는다(슬래시 명령은 그림을 받지 않으니 그림은 칩에 남긴다). 실행 중(끼워 넣기 · 대기열)에도
+    // 같이 보낸다. 성공해야 보낸 칩만 걷고, 실패하면 글과 함께 그대로 남아 다시 보낼 수 있다(사라지거나 두 번 가지 않게)
+    // Phase 6 L2: the attached images go only with a composer send (slash commands take none, so they stay as chips); they go along
+    // while running too (steer or queue). Only a success removes the chips that were sent; a failure keeps them with the text for
+    // another try (never lost, never sent twice)
+    const imgs = fromInput && feat('attach_images') && S.tray && !/^\s*\//.test(text) ? S.tray.list() : [];
     S.sending = true;
-    if (!wasBusy) { S.pend = text; paintPend(); scrollBottom(); }
+    if (!wasBusy) { S.pend = text; S.pendN = imgs.length; paintPend(); scrollBottom(); }
     syncComposer();
     const body = { text: text };
     if (wasBusy) body.mode = 'steer';
+    if (imgs.length) body.images = imgs.map(function (x) { return { name: x.name, mime: x.mime, b64: x.b64 }; });
     return api(sessUrl(sid, '/messages'), 'POST', withActing(body)).then(function (d) {
       S.sending = false;
+      if (imgs.length && S.tray) S.tray.drop(imgs.map(function (x) { return x.id; }));
       if (!S.cur || S.cur.id !== sid) return d;
       if (d && d.command === 'clear' && d.session && d.session.id && d.session.id !== sid) {   // /clear = 같은 설정의 새 세션 / /clear opens a new session with the same settings
         if (S.pend === text) S.pend = '';
@@ -3227,6 +4176,12 @@
         if (S.pend === text) { S.pend = ''; paintPend(); }
         S.queue.push(text);
         say(T('대기열에 넣었습니다. 지금 작업이 끝나면 이어서 처리합니다.'));
+      } else if (d && d.answered) {
+        // 6차 마무리(서버 D13): 직접 입력을 받는 질문이 기다리는 동안 보낸 글은 그 질문의 답이다({answered: 질문 id}). 질문 카드는 question
+        // 이벤트로 잠기고, 말풍선은 생기지 않는다(보내는 중 말풍선이 있으면 걷는다) / phase 6 wrap-up (server D13): text sent while a
+        // free-text question waits is its answer ({answered: the question id}); the card locks through the question event and no
+        // bubble appears (a sending bubble, if any, is removed)
+        if (S.pend === text) { S.pend = ''; paintPend(); }
       }
       if (d && d.session) upsert(d.session); else syncComposer();
       kick();
@@ -3268,6 +4223,218 @@
       say(err.message);
       kick();
     });
+  }
+
+  /* ── 6차 D: 질문에 답하기 / phase 6 D: answering a question ──
+     POST …/questions/{question_id} {acting_user_id, choice | text} → {session}(덧붙임 2 의 1). 보내는 동안 카드 전체를 잠그고, 답이 채워진
+     question 이벤트가 오면(스트림) 그 모양으로 바뀐다. 409(이미 답했거나 닫힘) = 안내 한 줄 + 그 뒤 이벤트를 다시 불러온다. 400 · 그 밖 = 카드
+     안 오류 줄, 다시 할 수 있다. 직접 입력 초안은 다시 그려도 남는다(S.qDraft).
+     POST …/questions/{question_id} {acting_user_id, choice | text} → {session} (addendum 2 item 1). While sending the whole card locks;
+     the question event carrying the answer (from the stream) turns it into that shape. A 409 (already answered or closed) = one note
+     plus a reload of the events after it; a 400 or anything else = the card's error line, retryable. Own-answer drafts survive repaints
+     (S.qDraft). */
+  function answerQ(qid, choice, text) {
+    const q = S.questions[qid];
+    if (!S.cur || !q || !feat('ask') || S.asking[qid] || qDone(q)) return;
+    const sid = S.cur.id, body = {};
+    if (choice !== null && choice !== undefined) body.choice = choice; else body.text = String(text || '').trim().slice(0, 300);
+    if (body.text === '') return;
+    S.asking[qid] = 'choice' in body ? 'c' + body.choice : 't';
+    S.qErr[qid] = '';
+    repaintAsk(qid);
+    api(sessUrl(sid, '/questions/' + encodeURIComponent(qid)), 'POST', withActing(body)).then(function (d) {
+      if (d && d.session) upsert(d.session);
+      kick();
+    }).catch(function (err) {
+      if (!S.cur || S.cur.id !== sid) { say(err && err.message); return; }
+      delete S.asking[qid];
+      if (err && err.status === 409) { S.qErr[qid] = T('이미 답했거나 닫힌 질문입니다. 최신 상태를 불러왔습니다'); catchUp(); }
+      else S.qErr[qid] = (err && err.message) || SERVER_FAIL;
+      repaintAsk(qid);
+      kick();
+    });
+  }
+  // 놓친 이벤트를 지금 다시 읽어 그린다(409 뒤, 스트림이 그 이벤트를 아직 주지 않았을 때) / read and draw the events missed so far (after a 409, when the stream has not delivered them yet)
+  function catchUp() {
+    if (!S.cur) return;
+    const sid = S.cur.id, tok = S.openTok;
+    api(sessUrl(sid, '/events') + qs({ after: S.lastSeq, limit: EVENT_PAGE })).then(function (d) {
+      if (tok !== S.openTok || !S.cur || S.cur.id !== sid) return;
+      ((d && d.events) || []).forEach(onLive);
+    }).catch(noop);
+    refreshMeta();
+  }
+  // 그 질문 카드만 다시(직접 입력 칸의 초점 · 글자 위치를 지킨다) / repaint that question card only (the own-answer field keeps its focus and caret)
+  function repaintAsk(qid) {
+    const el = R.tx && R.tx.querySelector('[data-ag-question="' + cssq(qid) + '"]');
+    if (!el) return;
+    const a = document.activeElement, inp = a && el.contains(a) && a.matches && a.matches('[data-q-in]') ? a : null;
+    const s = inp ? inp.selectionStart : null, e = inp ? inp.selectionEnd : null;
+    el.outerHTML = askCardHtml(qid);
+    if (!inp) return;
+    const n = R.tx.querySelector('[data-ag-question="' + cssq(qid) + '"] [data-q-in]');
+    if (n && !n.disabled) { try { n.focus(); n.setSelectionRange(s, e); } catch (x) { /* 무시 / ignore */ } }
+  }
+
+  /* ── 6차 M: 입력줄 위 할 일 목록 [data-ag="todo"] / phase 6 M: the to-do list above the composer ──
+     마지막 todo 이벤트(세션을 바꾸면 그 세션의 마지막 것). '할 일 목록 3 / 5', 접으면 진행 중 항목 글을 옆에. 펼침: 사용자가 누르면 그대로,
+     아니면 자동(다 끝났고 턴이 끝나면 접힘, 그 밖엔 펼침). The last todo event (the switched-to session's last one); 'Task list 3 / 5',
+     folded with the in-progress item's text beside it. Open state: as the user set it, else automatic (folded once all are done and the
+     turn ended, open otherwise). */
+  function todoOpenNow() {
+    if (S.todoOpen !== null) return S.todoOpen;
+    const n = todoCount((S.todo && S.todo.items) || []);
+    return !(n.all && !isBusy());
+  }
+  function paintTodo() {
+    const el = R.todo;
+    if (!el) return;
+    const items = (S.todo && S.todo.items) || [];
+    if (!feat('todo') || !S.cur || S.sessLoading || S.sessErr || !items.length) { el.hidden = true; el.innerHTML = ''; el.classList.remove('open'); return; }
+    const open = todoOpenNow(), n = todoCount(items), had = document.activeElement && el.contains(document.activeElement);
+    el.classList.toggle('open', open);
+    el.setAttribute('data-done', n.all ? 'true' : 'false');
+    el.innerHTML = '<button type="button" class="ai365-ag-todoh" data-ag="todo-toggle" aria-expanded="' + (open ? 'true' : 'false') + '"' + (open ? ' aria-controls="ai365AgTodoList"' : '') + '>'
+      + '<span class="cv">' + IC.chevR + '</span><span class="ic">' + IC.plan + '</span><span>' + E(T('할 일 목록')) + '</span>'
+      + '<span class="n" data-i18n-skip data-ag-todon>' + n.done + ' / ' + n.total + '</span>'
+      + (!open && n.cur ? '<span class="cur" data-i18n-skip title="' + E(n.cur) + '">' + E(n.cur) + '</span>' : '') + '</button>'
+      + (open ? todoListHtml(items, 'ai365AgTodoList') : '');
+    el.hidden = false;
+    if (had) { const b = el.querySelector('[data-ag="todo-toggle"]'); if (b) { try { b.focus(); } catch (x) { /* 무시 / ignore */ } } }
+  }
+
+  /* ── 6차 L2: 그림 붙이기 / phase 6 L2: attaching images ──
+     쟁반(imageTray)은 AI Agent 화면과 같이 쓰는 공장 함수다: 형식(png · jpeg · webp · gif) · 4장 · 한 장 4MB 를 붙일 때 보고, 넘치면 한 번에
+     안내한다. 미리보기는 그 파일의 blob 주소(빼거나 비우면 푼다), 보낼 글은 base64. [+](숨은 파일 칸) · 붙여넣기(Ctrl+V) · 끌어다 놓기(본문
+     어디든, 입력 카드에 표시). The tray (imageTray) is a factory shared with the AI Agent view: type (png, jpeg, webp, gif), 4 images
+     and 4 MB each are checked on add with one combined note; previews use the file's blob URL (released on remove or clear) and the
+     payload is base64. [+] (a hidden file input), paste (Ctrl+V) and drop (anywhere over the main area, highlighted on the composer). */
+  function imageTray(onChange, note) {
+    let items = [], seq = 0, busy = 0, waiters = [];
+    const url = function (f) { try { return (window.URL && URL.createObjectURL) ? URL.createObjectURL(f) : ''; } catch (e) { return ''; } };
+    const free = function (x) { if (x && x.url && x.url.indexOf('blob:') === 0) { try { URL.revokeObjectURL(x.url); } catch (e) { /* 무시 / ignore */ } } };
+    const settle = function () { if (busy) return; const w = waiters; waiters = []; w.forEach(function (fn) { fn(); }); };
+    function add(fileList) {
+      const files = Array.prototype.slice.call(fileList || []).filter(function (f) { return f && typeof f === 'object' && typeof f.size === 'number'; });
+      if (!files.length) return Promise.resolve(0);
+      busy += 1;
+      const bad = { type: [], big: [], read: [] };
+      let many = false, added = 0;
+      return files.reduce(function (p, f) {
+        return p.then(function () {
+          const name = String(f.name || 'image').slice(0, 200), mime = String(f.type || '').toLowerCase();
+          if (!IMG_MIME[mime]) { bad.type.push(name); return; }
+          if (items.length >= IMG_MAX) { many = true; return; }
+          if (f.size > IMG_BYTES) { bad.big.push(name); return; }
+          return f.arrayBuffer().then(function (buf) {
+            if (items.length >= IMG_MAX) { many = true; return; }   // 다른 붙이기가 그사이 채웠다 / another add filled it meanwhile
+            const bytes = new Uint8Array(buf);
+            if (bytes.length > IMG_BYTES) { bad.big.push(name); return; }
+            const b64 = b64Of(bytes);
+            items.push({ id: 'im' + (++seq), name: name, mime: mime, size: bytes.length, b64: b64, url: url(f) || ('data:' + mime + ';base64,' + b64) });
+            added += 1;
+            onChange();
+          }, function () { bad.read.push(name); });
+        });
+      }, Promise.resolve()).catch(noop).then(function () {   // 뜻밖의 오류에도 끝맺는다(보내기가 ready() 를 영영 기다리지 않게) / always settles, so a send never waits on ready() forever
+        const msgs = [];
+        if (bad.type.length) msgs.push(fmtT('그림 파일만 붙일 수 있습니다(png · jpeg · webp · gif): {names}', { names: bad.type.join(', ') }));
+        if (bad.big.length) msgs.push(fmtT('4MB 를 넘는 그림은 붙일 수 없습니다: {names}', { names: bad.big.join(', ') }));
+        if (many) msgs.push(T('그림은 4장까지 붙일 수 있습니다'));
+        if (bad.read.length) msgs.push(fmtT('그림을 읽지 못했습니다: {names}', { names: bad.read.join(', ') }));
+        if (msgs.length) note(msgs.join(' '));
+        busy -= 1; settle();
+        return added;
+      });
+    }
+    function remove(id) { const x = items.filter(function (i) { return i.id === id; })[0]; if (!x) return; free(x); items = items.filter(function (i) { return i !== x; }); onChange(); }
+    function drop(ids) {
+      const gone = {};
+      (ids || []).forEach(function (id) { gone[id] = true; });
+      const keep = [];
+      items.forEach(function (x) { if (gone[x.id]) free(x); else keep.push(x); });
+      if (keep.length !== items.length) { items = keep; onChange(); }
+    }
+    function clear() { if (!items.length) return; items.forEach(free); items = []; onChange(); }
+    // 칩(미리보기 · 이름 · 크기 · 빼기): 빼기 단추는 두 화면이 data-imgx 로 듣는다 / chips (preview, name, size, remove); both views listen for data-imgx on the remove buttons
+    function html() {
+      return items.map(function (x) {
+        return '<div class="ai365-ag-img" data-img="' + E(x.id) + '" title="' + E(x.name) + '"><img src="' + E(x.url) + '" alt="' + E(x.name) + '">'
+          + '<span class="nm" data-i18n-skip><b>' + E(x.name) + '</b><i>' + E(fmtSize(x.size)) + '</i></span>'
+          + '<button type="button" class="x" data-imgx="' + E(x.id) + '" aria-label="' + E(T('그림 빼기') + ': ' + x.name) + '" title="' + E(T('그림 빼기')) + '">' + IC.x + '</button></div>';
+      }).join('');
+    }
+    return {
+      add: add, remove: remove, drop: drop, clear: clear, html: html,
+      list: function () { return items.slice(); }, count: function () { return items.length; },
+      adding: function () { return busy > 0; },
+      ready: function () { return new Promise(function (res) { if (!busy) res(); else waiters.push(res); }); },
+    };
+  }
+  // 칩 줄을 그린다(빼기를 누른 뒤엔 다음 칩 · 없으면 입력줄로 초점) / draw the chip row (after a remove the focus goes to the next chip, else the composer)
+  function paintImgs() {
+    const el = R.imgs;
+    if (!el) return;
+    const on = feat('attach_images') && S.tray && S.tray.count() > 0;
+    el.hidden = !on;
+    el.innerHTML = on ? S.tray.html() : '';
+    el.setAttribute('aria-label', T('붙인 그림'));
+    syncComposer();
+  }
+  function imgFilesOf(dt) {
+    const out = [];
+    if (!dt) return out;
+    Array.prototype.forEach.call(dt.items || [], function (it) { if (it && it.kind === 'file') { const f = it.getAsFile(); if (f) out.push(f); } });
+    if (!out.length) Array.prototype.forEach.call(dt.files || [], function (f) { out.push(f); });
+    return out;
+  }
+  function canAttach() { return !!(S.on && S.cur && feat('attach_images') && S.tray && R.input && !R.input.disabled); }
+  // 붙여넣기: 파일이 있으면 그림으로(글이 같이 없을 때만 기본 동작을 막는다) / paste: files become images (the default is prevented only when no text comes along)
+  function onPaste(e) {
+    if (!canAttach()) return;
+    const dt = e.clipboardData, files = imgFilesOf(dt);
+    if (!files.length) return;
+    if (!(dt && dt.getData && dt.getData('text/plain'))) e.preventDefault();
+    S.tray.add(files);
+  }
+  // 끌어다 놓기: 파일을 끄는 동안 입력 카드에 표시, 놓으면 붙인다(본문에 놓아도 브라우저가 그림을 열지 않게 막는다)
+  // Drop: while files are dragged the composer is highlighted; a drop attaches them (a drop on the transcript never lets the browser open the image)
+  function onDrag(e) {
+    const dt = e.dataTransfer, types = dt && dt.types ? Array.prototype.slice.call(dt.types) : [];
+    if (types.indexOf('Files') < 0 || !S.on || !feat('attach_images')) return;
+    e.preventDefault();   // 붙일 수 없는 때(불러오는 중 등)에도 브라우저가 그 파일을 열지 않게 / even when attaching is not possible (loading, say) the browser never opens the file
+    const ok = canAttach();
+    if (e.type === 'dragenter' || e.type === 'dragover') {
+      try { dt.dropEffect = ok ? 'copy' : 'none'; } catch (x) { /* 무시 / ignore */ }
+      if (R.comp) R.comp.classList.toggle('drop', ok);
+      return;
+    }
+    if (e.type === 'dragleave') { if (R.comp && (!e.relatedTarget || !R.main.contains(e.relatedTarget))) R.comp.classList.remove('drop'); return; }
+    if (R.comp) R.comp.classList.remove('drop');
+    if (ok) S.tray.add(imgFilesOf(dt));
+  }
+  function pickImages() {
+    if (!canAttach() || !R.imgIn) return;
+    if (S.tray.count() >= IMG_MAX) { say(T('그림은 4장까지 붙일 수 있습니다')); return; }
+    try { R.imgIn.value = ''; } catch (e) { /* 무시 / ignore */ }
+    R.imgIn.click();
+  }
+  // 질문 카드의 직접 입력: 초안 보관 · [보내기] 켜고 끄기 / the question card's own answer: keep the draft, enable or disable [Send]
+  function onShellInput(e) {
+    const t = e.target;
+    if (!t || !t.matches || !t.matches('[data-q-in]')) return;
+    const card = t.closest('[data-ag-question]');
+    if (!card) return;
+    S.qDraft[card.getAttribute('data-ag-question')] = t.value;
+    const b = card.querySelector('[data-q-send]');
+    if (b) b.disabled = !t.value.trim() || !!S.asking[card.getAttribute('data-ag-question')];
+  }
+  function onShellKey(e) {
+    const t = e.target;
+    if (!t || !t.matches || !t.matches('[data-q-in]') || e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    const card = t.closest('[data-ag-question]');
+    if (card && t.value.trim()) answerQ(card.getAttribute('data-ag-question'), null, t.value);
   }
 
   // 4차: 입력줄의 권한 · 모델 · 생각 깊이 PATCH 는 일련번호를 달아 마지막 요청의 응답만 반영한다(응답이 역순으로 와도 옛 값으로 돌아가지
@@ -3597,10 +4764,10 @@
     document.body.appendChild(ov);
     const d = { kind: kind, el: ov, ok: onOk, busy: false };
     S.dlg = d;
-    ov.addEventListener('mousedown', function (e) { if (e.target === ov) closeDialog(); });   // 바깥을 누르면 닫는다 / a press outside closes
+    ov.addEventListener('mousedown', function (e) { if (e.target === ov) userClose('outside'); });   // 바깥을 누르면 닫는다 / a press outside closes
     ov.addEventListener('click', function (e) {
       const b = e.target.closest('[data-ag-dlg]');
-      if (b) { if (b.dataset.agDlg === 'cancel') closeDialog(); else submitDialog(); return; }
+      if (b) { if (b.dataset.agDlg === 'cancel') userClose('cancel'); else submitDialog(); return; }
       const pk = e.target.closest('[data-ag-pick]');
       if (pk) { const inp = ov.querySelector('[data-ag-f="folder"]'); if (inp) { inp.value = pk.dataset.agPick; inp.focus(); } clearBadHint(ov); return; }
       if (onClick) onClick(e, d);
@@ -3621,7 +4788,20 @@
     if (first) { try { first.focus(); if (first.select && first.value) first.select(); } catch (e) { /* 포커스 실패 무시 / ignore focus errors */ } }
     return d;
   }
-  function closeDialog() { closeBrowse(true); if (S.dlg) { S.dlg.el.remove(); S.dlg = null; } }   // 탐색기는 대화 상자에 딸린다 / the explorer belongs to the dialog
+  // 탐색기는 대화 상자에 딸린다. 배포 대화 상자를 닫으면 그 상태도 버린다(늦게 온 응답은 S.dep 를 보고 그리지 않는다)
+  // The explorer belongs to the dialog; closing the deploy dialog drops its state too (late answers check S.dep and draw nothing)
+  function closeDialog() {
+    closeBrowse(true);
+    if (S.dlg) {
+      const opener = S.dlg.kind === 'deploy' && R.hr ? R.hr.querySelector('[data-ag="deploy"]') : null;
+      S.dlg.el.remove(); S.dlg = null;
+      if (opener && !opener.disabled && (!document.activeElement || document.activeElement === document.body)) { try { opener.focus(); } catch (e) { /* 무시 / ignore */ } }
+    }
+    S.dep = null;
+  }
+  // 사용자가 닫을 때(바깥 · [취소] · Esc): 대화 상자에 guard 가 있으면 먼저 묻는다(배포 대화 상자, 수정 라운드 L3)
+  // A user close (outside, [Cancel], Esc): a dialog with a guard is asked first (the deploy dialog, fix round L3)
+  function userClose(how) { const d = S.dlg; if (d && typeof d.guard === 'function' && !d.guard(how)) return; closeDialog(); }
   function submitDialog() { const d = S.dlg; if (d && !d.busy && d.ok) d.ok(d); }
   function dlgErr(d, msg) { const el = d.el.querySelector('.ai365-ag-derr'); if (el) { el.hidden = !msg; el.textContent = msg ? errT(msg) : ''; } }
   function dlgBusy(d, on) {
@@ -3954,6 +5134,1144 @@
     });
   }
 
+  /* ── 5차(2026-12-26, 계약 5 F): 에이전트 배포 대화 상자 [data-ag-ov="deploy"] / the agent deploy dialog ──
+     1) 묶음: POST /api/agents/bundles {session_id}. local = 서버가 폴더를 복사한다. browser = 빈 묶음을 받은 뒤 이 화면이 폴더를 훑어
+        PUT /api/agents/bundles/{id}/files?path=…(본문 = 바이트)로 올리고, 다 올린 뒤 GET /api/agents/bundles/{id} 로 들어간 파일 목록을 받는다.
+        서버와 같은 규칙으로 먼저 거른다(app/agents_store.py 의 제외 폴더 · 비밀 폴더 · 비밀 파일 · 시험 파일 규칙 = 아래 depDirWhy · depFileWhy,
+        하나 5MB · 전체 30MB · 300개; 이름은 대소문자 무시; 비밀 파일은 서버로 보내지 않는다; .ai365/agent.json 은 연결 표식이라 넣지 않는다).
+        진행 '파일 12 / 40', [들어가는 파일 보기] · 거른 파일 수와 이유 보기, 지시문 파일이 없다는 등의 경고 줄(warnings).
+     2) POST /api/agents/draft → 양식(이름 · 설명 · 버튼 목록 · 도구 · 폴더 필요 여부 · 연결 도구 · 코드 실행 · 다시 배포면 변경 메모).
+     3) [써 보기] = POST /preview → AI Agent 화면의 그 대화(써 보기 표시), [배포] = POST /deploy → 토스트 '배포했습니다' + 끝 화면의
+        [AI Agent 에서 보기](앱 토스트에는 버튼 자리가 없어 버튼은 대화 상자 끝 화면에 둔다). 발치(버튼 줄)는 대화 상자 아래에 붙어 늘 보인다.
+     4) 이미 배포된 폴더(linked_agent; browser 세션은 이 화면이 폴더의 .ai365/agent.json 을 읽어 GET /api/agents/{id} 로 내 것인지 본다):
+        위쪽 '지금 n판 · 배포 중/내림' + 탭 [배포 | 버전]. 버전 = 판 목록 + 옛 판 [이 판으로 되돌리기] · 새 판 [이 판으로 바꾸기](확인 뒤
+        POST /rollback) + [배포 내리기] · [다시 올리기](POST /status).
+     preview · deploy 뒤 browser 세션은 폴더 핸들로 .ai365/agent.json 을 적는다(쓰기 권한이 없거나 실패하면 조용히 건너뜀, local 은 서버가
+     적는다). 써 보기한 {agentId, manifest} 는 이 탭 메모리(S.depMemo)에 폴더(세션 + 폴더 이름)별로 두고, 연결된 에이전트가 같을 때만 고친 양식을
+     이어 쓴다. 배포 · 되돌리기가 끝나면 지우고, 가리키는 에이전트가 지워졌거나(404) 남의 것이면 버린다(수정 라운드 2026-12-27 M2 · L4).
+     요청 중에는 바깥 클릭 · Esc 로 닫히지 않고, 양식을 고친 뒤 닫으려 하면 확인을 묻는다(L3).
+     1) Bundle: POST /api/agents/bundles {session_id}. local = the server copies the folder. browser = an empty bundle, then this view
+        walks the folder and uploads with PUT /api/agents/bundles/{id}/files?path=… (body = bytes), then GET /api/agents/bundles/{id}
+        returns the included list. Filtered first by the server's rules (the excluded-folder, secret-folder, secret-file and test-file
+        rules of app/agents_store.py = depDirWhy and depFileWhy below; 5 MB each, 30 MB and 300 files in all; names case-insensitive;
+        secrets never leave the PC; .ai365/agent.json is only the link marker and stays out). Progress 'Files 12 / 40', [Show included files], the skipped files with
+        reasons, and warning lines (warnings, such as a missing instruction file).
+     2) POST /api/agents/draft → the form (name, description, buttons, tools, folder requirement, connectors, code run, a change note on a re-deploy).
+     3) [Try it] = POST /preview → that conversation in the AI Agent view (marked as a trial); [Deploy] = POST /deploy → the toast
+        'Deployed' and [View in AI Agent] on the dialog's done screen. The footer (button row) is pinned to the dialog's bottom.
+     4) An already deployed folder (linked_agent; for a browser session this view reads the folder's .ai365/agent.json and asks GET
+        /api/agents/{id} whether it is mine): 'Version n · Live/Unpublished' on top and the tabs [Deploy | Version]; versions list each
+        version with [Roll back to this version] (older) or [Switch to this version] (newer), confirmed before POST /rollback, plus
+        [Unpublish] / [Publish again] (POST /status).
+     After preview and deploy a browser session writes .ai365/agent.json through its handle (quietly skipped without write access or on a
+     failure; the server writes it for local sessions). A tried {agentId, manifest} stays in this tab's memory (S.depMemo) per folder
+     (session plus folder name) and refills the form only for the same linked agent; deploy and rollback clear it, and it is dropped when
+     its agent is gone (404) or someone else's (fix round 2026-12-27 M2, L4). While a request runs, an outside click or Esc never closes
+     the dialog, and closing an edited form asks first (L3). */
+  const AGENTS = '/api/agents';
+  /* 거르는 규칙(6차 마무리, 2026-12-27): app/agents_store.py 와 같은 표 · 같은 순서다(서버가 바뀌면 함께 바꾼다). 폴더 = SKIP_DIRS · SECRET_DIRS ·
+     시험 산출물(_dir_reason), 파일 = 시험 파일 → 비밀 파일(이름 · 앞머리 · 확장자 · 앞머리와 끝) · 경로 끝(_file_check · skip_reason). 이름은
+     파이썬 casefold 처럼(소문자 + ß · ſ · 합자), 시험 파일 경로는 lower 처럼 견준다. 링크 · 서버 데이터 폴더는 서버만 안다.
+     The filter rules (phase 6 wrap-up): the same tables in the same order as app/agents_store.py (change both together). Folders =
+     SKIP_DIRS, SECRET_DIRS and test outputs (_dir_reason); files = test files, then secret files (names, heads, extensions, head-and-tail
+     pairs) and path tails (_file_check, skip_reason). Names compare like Python's casefold (lower case plus ß, ſ and ligatures), test
+     paths like lower. Links and the server data folder are known to the server only. */
+  const DEP_SECRET = '비밀 파일은 넣지 않습니다', DEP_EXCLUDED = '제외 폴더';
+  const DEP_TEST_SKIP = '시험 파일은 넣지 않습니다';   // = REASON_TEST(6차 G 후속, 종전 '시험 결과는 넣지 않습니다') / the server's REASON_TEST
+  const DEP_SKIP_DIRS = { '.git': 1, node_modules: 1, '.venv': 1, __pycache__: 1 };
+  const DEP_SECRET_DIRS = { '.ssh': 1, '.aws': 1, '.gnupg': 1, '.env': 1, '.azure': 1, '.kube': 1 };
+  const DEP_SECRET_NAMES = { '.npmrc': 1, '.pypirc': 1, '.netrc': 1, '_netrc': 1, '.git-credentials': 1, '.pgpass': 1, '.my.cnf': 1, '.htpasswd': 1, 'token.json': 1 };
+  const DEP_SECRET_HEADS = ['.env', 'id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa', 'credentials', 'secrets.'];
+  const DEP_SECRET_EXTS = ['.pem', '.key', '.pfx', '.p12', '.jks', '.kdbx', '.keystore', '.ppk', '.p8'];
+  const DEP_SECRET_WRAPS = [['service-account', '.json'], ['service_account', '.json'], ['serviceaccount', '.json'], ['client_secret', '.json'],
+    ['', '-credentials.json'], ['', '_credentials.json']];   // [앞머리, 끝] / [head, tail]
+  const DEP_SECRET_PATHS = ['.docker/config.json'];         // 경로 끝(그 폴더의 다른 파일은 그대로) / path tails (other files there stay)
+  const DEP_TEST_DIR = '.ai365/test-output', DEP_TEST_FILES = ['.ai365/test-result.json', '.ai365/tests.json'];
+  const DEP_LINK_FILE = '.ai365/agent.json';
+  const FOLD = { '\u00df': 'ss', '\u017f': 's', '\ufb00': 'ff', '\ufb01': 'fi', '\ufb02': 'fl', '\ufb03': 'ffi', '\ufb04': 'ffl', '\ufb05': 'st', '\ufb06': 'st' };
+  function fold(s) { return String(s || '').toLowerCase().replace(/[\u00df\u017f\ufb00-\ufb06]/g, function (c) { return FOLD[c]; }); }
+  function endsWith(s, t) { return s.length >= t.length && s.slice(s.length - t.length) === t; }
+  // 시험 파일인가(is_test_output): .ai365/test-output 과 그 아래 · test-result.json · tests.json / a test file (is_test_output)
+  function depIsTest(rel) {
+    const low = String(rel || '').toLowerCase().replace(/\/+$/, '');
+    return DEP_TEST_FILES.indexOf(low) >= 0 || low === DEP_TEST_DIR || low.indexOf(DEP_TEST_DIR + '/') === 0;
+  }
+  function depSecretFile(name) {   // secret_file
+    const n = fold(name);
+    return own(DEP_SECRET_NAMES, n) || DEP_SECRET_HEADS.some(function (h) { return n.indexOf(h) === 0; })
+      || DEP_SECRET_EXTS.some(function (x) { return endsWith(n, x); })
+      || DEP_SECRET_WRAPS.some(function (w) { return n.indexOf(w[0]) === 0 && endsWith(n, w[1]); });
+  }
+  function depSecretPath(rel) { const low = fold(rel); return DEP_SECRET_PATHS.some(function (p) { return low === p || endsWith(low, '/' + p); }); }   // secret_path
+  // 폴더 하나를 거르는 이유(없으면 '') = _dir_reason 의 이름 규칙 / why one folder is skipped ('' when kept) = _dir_reason's name rules
+  function depDirWhy(name, rel) {
+    const k = fold(name);
+    if (own(DEP_SKIP_DIRS, k)) return DEP_EXCLUDED;
+    if (own(DEP_SECRET_DIRS, k)) return DEP_SECRET;
+    return depIsTest(rel) ? DEP_TEST_SKIP : '';
+  }
+  // 파일 하나를 거르는 이유(없으면 '') = skip_reason(시험 → 폴더 조각의 제외 · 비밀 → 비밀 파일 · 경로 끝, 서버의 put_file 이 쓰는 규칙) / why
+  // one file is skipped ('' when kept) = skip_reason (test, folder pieces excluded or secret, secret file, path tail; what put_file applies)
+  function depFileWhy(rel) {
+    rel = String(rel || '');
+    if (depIsTest(rel)) return DEP_TEST_SKIP;
+    const parts = rel.split('/');
+    for (let i = 0; i < parts.length - 1; i++) {
+      const k = fold(parts[i]);
+      if (own(DEP_SKIP_DIRS, k)) return DEP_EXCLUDED;
+      if (own(DEP_SECRET_DIRS, k)) return DEP_SECRET;
+    }
+    return depSecretFile(parts[parts.length - 1]) || depSecretPath(rel) ? DEP_SECRET : '';
+  }
+  const DEP_FILE_MAX = 5 * 1024 * 1024, DEP_TOTAL_MAX = 30 * 1024 * 1024, DEP_COUNT_MAX = 300, DEP_SCAN_MAX = 2000, DEP_PAR = 4, DEP_SKIP_ROWS = 100, DEP_INC_ROWS = 300;
+  const DEP_NAME_MAX = 40, DEP_DESC_MAX = 200, DEP_BTN_MAX = 8, DEP_LABEL_MAX = 20, DEP_PROMPT_MAX = 1000, DEP_NOTE_MAX = 200;
+  const DEP_FOLDER = ['none', 'optional', 'required'];
+  const DEP_FOLDER_LABEL = { none: '필요 없음', optional: '열 수 있음', required: '꼭 필요' };
+  // 판 확인 버튼의 [한국어, 영어](전역 사전의 '되돌리기' 는 다른 모듈이 먼저 'Undo' 로 넣어 두므로 자기 짝을 쓴다, L8)
+  // [KO, EN] of the version confirm buttons (another module registers the global '되돌리기' as 'Undo' first, so these pairs stand alone, L8)
+  const DEP_WORD = { back: ['되돌리기', 'Roll back'], fwd: ['바꾸기', 'Switch'] };
+  function word(p) { return p[isEn() ? 1 : 0]; }
+  function toastOk(msg) { if (msg && typeof toast === 'function') toast(msg, 'ok'); }
+  function depMine(dep, d) { return !!(dep && d && S.dep === dep && S.dlg === d && d.kind === 'deploy'); }
+  function depFocus(sel) { const el = S.dlg && S.dlg.el.querySelector(sel); if (el) { try { el.focus(); } catch (e) { /* 무시 / ignore */ } } }
+  // 내 컴퓨터 폴더 세션의 폴더 상태(안내 줄 상태와 같은 낱말, '' = 준비됨) / a browser session's folder state (the bar's words; '' = ready)
+  function depFsState(dep) { const f = S.fs[dep.sid]; if (!f || !f.handle) return 'nohandle'; return f.perm === 'granted' ? '' : (f.perm === 'denied' ? 'denied' : 'prompt'); }
+  function depLinkOf(x) {
+    return x && x.id ? { id: String(x.id), name: String(x.name || ''), status: String(x.status || ''),
+      current_version: Number(x.current_version !== undefined && x.current_version !== null ? x.current_version : x.version) || 0 } : null;
+  }
+  function depLinkFrom(dep, a) { const l = depLinkOf(a); if (l) dep.linked = l; }
+  // 써 보기 기억: 폴더(세션 + 폴더 이름)에 묶는다 / the trial memory, bound to the folder (session plus folder name)
+  function memoKey(dep) { return dep.sid + '\n' + dep.folder; }
+  function memoOf(dep) { return S.depMemo[memoKey(dep)] || null; }
+  function memoDrop(dep) { delete S.depMemo[memoKey(dep)]; }
+  function depAgentId(dep) { const m = memoOf(dep); return dep.linked ? dep.linked.id : ((m && m.agentId) || ''); }
+  // 서버의 경고(지시문 파일이 없다 등, 5차 덧붙임 X1)를 겹치지 않게 모은다 / gather the server's warnings without repeats (addendum X1)
+  function depWarn(dep, list) {
+    (Array.isArray(list) ? list : []).forEach(function (w) { const s = String(w || '').trim(); if (s && dep.warnings.indexOf(s) < 0) dep.warnings.push(s); });
+  }
+  // 들어간 파일 [{path, bytes}](경로순, 300개까지) / the included files, by path, up to 300
+  function depIncluded(list) {
+    return (Array.isArray(list) ? list : []).filter(function (x) { return x && typeof x === 'object' && x.path; })
+      .map(function (x) { return { path: String(x.path), bytes: Number(x.bytes) || 0 }; })
+      .sort(function (a, b) { return a.path < b.path ? -1 : (a.path > b.path ? 1 : 0); }).slice(0, DEP_INC_ROWS);
+  }
+  // 거른 이유: 화면의 것과 서버의 통일 문구는 사전으로, '그 밖 n개' 는 숫자를 채워서 / skip reasons: ours and the server's unified wording go through the dictionary; 'n more' fills its number
+  function depReason(s) {
+    const m = !s.ko && /^그 밖 (\d+)개$/.exec(s.reason);
+    return m ? fmtT('그 밖 {n}개', { n: m[1] }) : noteT(s.reason);   // 6차 마무리: 서버 글(SRV_PAT)도 / phase 6 wrap-up: server text too
+  }
+
+  function depOpen() {
+    const c = S.cur;
+    if (!S.on || !c || !feat('agents') || isBusy() || S.sessLoading || S.sessErr) return;
+    // 확인(onOk)은 두지 않는다: 입력칸의 Enter 가 배포하지 않게 / no onOk, so Enter in a field never deploys
+    const d = openDialog('deploy', '<div class="ai365-ag-dep" data-ag-dep></div>', null, depClick);
+    const box = d.el.querySelector('.ai365-ag-dlg');
+    box.classList.add('ai365-ag-ddlg');
+    box.setAttribute('tabindex', '-1');
+    d.guard = depGuard;
+    S.dep = { sid: c.id, browser: isBrowser(c), title: titleOf(c), folder: c.folder || '', step: 'bundle', up: null, upGen: 0, bundle: null, linked: null, form: null,
+      note: '', conns: null, tab: 'deploy', versions: null, vErr: '', vLoading: false, err: '', errStep: '', errFs: '', confirm: null, result: null,
+      showSkip: false, showInc: false, included: null, warnings: [], dirty: false, busy: '',
+      // 6차 F: 두 단계(깃발 file_pick) · 고르기 모델 · 고른 목록(묶음에 넣은 것) · 시험 결과(undefined = 모름)
+      // Phase 6 F: two steps (flag file_pick), the pick model, the chosen list (what went into the bundle), the test result (undefined = unknown)
+      wizard: feat('file_pick'), pick: null, include: null, test: undefined };
+    d.el.addEventListener('input', depInput);
+    d.el.addEventListener('change', depInput);
+    try { box.focus(); } catch (e) { /* 무시 / ignore */ }
+    if (S.dep.wizard) depScan(); else depBundle();
+  }
+  // 닫아도 되나(L3): 요청 중엔 안 된다, 묶음 · 양식 준비 중엔 [취소]로만, 고친 양식은 확인 뒤에 / may it close (L3): never during a request,
+  // only via [Cancel] while bundling or drafting, an edited form after a confirmation
+  function depGuard(how) {
+    const dep = S.dep, d = S.dlg;
+    if (!dep || !d) return true;
+    if (d.busy) return false;
+    if ((dep.step === 'scan' || dep.step === 'bundle' || dep.step === 'draft') && how !== 'cancel') return false;   // 6차: 훑는 중도 / phase 6: scanning too
+    // 고친 양식은 ① 로 돌아가 있어도 지킨다(6차) / an edited form is kept even back on step 1 (phase 6)
+    if (dep.dirty && dep.form && (dep.step === 'form' || dep.step === 'pick') && !window.confirm(T('고친 내용이 사라집니다. 닫을까요?'))) return false;
+    return true;
+  }
+  function depFail(step, msg) {
+    const dep = S.dep;
+    if (!dep) return;
+    dep.step = 'error'; dep.errStep = step; dep.err = msg || SERVER_FAIL;
+    depPaint();
+    depFocus('[data-ag="dep-fs"], [data-ag="dep-retry"], [data-ag-dlg="cancel"]');
+  }
+  // 1) 묶음 만들기(+ browser 면 올리기) → 연결된 내 에이전트 찾기 → 2) draft / 1) the bundle (plus the upload for a browser session) → the linked agent → 2) draft
+  function depBundle() {
+    const dep = S.dep, d = S.dlg;
+    if (!dep || !d) return;
+    // 세대 표식: 다시 시도하면 앞선 묶음 · 올리기의 늦은 응답과 작업자는 아무것도 바꾸지 않는다(M3)
+    // The generation mark: after a retry, late answers and workers of the earlier bundle and upload change nothing (M3)
+    const gen = ++dep.upGen, live = function () { return gen === dep.upGen && depMine(dep, d); };
+    dep.step = 'bundle'; dep.err = ''; dep.errFs = ''; dep.up = null; dep.bundle = null; dep.included = null; dep.warnings = [];
+    if (dep.browser) {   // 폴더가 열려 있어야 훑는다(안내 줄과 같은 문구 · 버튼) / the folder must be open to walk (the bar's wording and buttons)
+      if (!fsAvail()) { dep.errFs = 'off'; depFail('bundle', T(S.fsOk ? FS_OFF : FS_NO)); return; }
+      const fst = depFsState(dep);
+      if (fst) { dep.errFs = fst; depFail('bundle', fmtT(FS_BAR[fst][0], { name: dep.folder })); return; }
+    }
+    depPaint();
+    // 6차 F: 두 단계면 고른 목록을 include 로(local), browser 는 고른 파일만 올린다(depUpload) / phase 6 F: with two steps the chosen
+    // list goes as include (local); a browser session uploads only the chosen files (depUpload)
+    const body = { session_id: dep.sid };
+    if (dep.wizard && !dep.browser && Array.isArray(dep.include)) body.include = dep.include.slice();
+    api(AGENTS + '/bundles', 'POST', withActing(body)).then(function (b) {
+      if (!live()) return false;
+      if (!b || !b.bundle_id) throw new Error(SERVER_FAIL);
+      dep.bundle = { id: String(b.bundle_id), files: Number(b.files) || 0, bytes: Number(b.bytes) || 0,
+        skipped: Array.isArray(b.skipped) ? b.skipped.filter(function (x) { return x && typeof x === 'object'; }).map(function (x) { return { path: String(x.path || ''), reason: String(x.reason || ''), ko: false }; }) : [] };
+      if (Array.isArray(b.included)) dep.included = depIncluded(b.included);
+      depWarn(dep, b.warnings);
+      // 6차: 두 단계면 ① 의 훑기가 찾은 연결을 묶음 응답이 비워도 지킨다 / phase 6: with two steps the link step 1's scan found survives a bundle answer without one
+      dep.linked = depLinkOf(b.linked_agent) || (dep.wizard ? dep.linked : null);
+      return dep.browser ? depUpload(dep, d, gen) : true;
+    }).then(function (ok) {
+      if (!ok || !live()) return false;
+      return dep.linked ? true : depFindLinked(dep, d);
+    }).then(function (ok) {
+      if (ok && live()) depDraft(false);
+    }).catch(function (err) {
+      if (!live()) return;
+      if (err && err.fsCode === 'denied') {   // 훑다가 권한이 풀렸다 → 안내 줄도 다시 확인 / the permission went while walking → re-check the bar too
+        fsRecheck(dep.sid);
+        dep.errFs = depFsState(dep) || 'denied';
+        depFail('bundle', fmtT(FS_BAR[dep.errFs][0], { name: dep.folder }));
+        return;
+      }
+      depFail('bundle', err && err.message);
+    });
+  }
+  // 상한에 걸려도 남길 순서: .ai365/agent.md → AGENTS.md → AI365.md → .ai365/ → 나머지(경로순) / the order kept under the caps
+  function depRank(rel) {
+    const r = rel.toLowerCase();
+    return r === '.ai365/agent.md' ? 0 : (r === 'agents.md' ? 1 : (r === 'ai365.md' ? 2 : (r.indexOf('.ai365/') === 0 ? 3 : 4)));
+  }
+  function depOrder(a, b) {
+    const x = depRank(a.rel), y = depRank(b.rel);
+    if (x !== y) return x - y;
+    const p = a.rel.toLowerCase(), q = b.rel.toLowerCase();
+    return p < q ? -1 : (p > q ? 1 : 0);
+  }
+  // 묶음 훑기: .ai365 를 먼저(훑기 상한 2,000개에 걸려도 지시문 · 스킬이 들어가게), 제외 · 비밀 폴더와 시험 산출물 폴더(.ai365/test-output,
+  // 6차 마무리: 그 아래 파일은 2,000개 상한에 세지 않는다)는 들어가지 않고 거른 파일에 한 줄 / The bundle walk: .ai365 first (so
+  // instructions and skills make it past the 2,000-file scan cap); excluded and secret folders and the test-output folder (phase 6
+  // wrap-up: its files never count toward the 2,000 cap) are not entered and get one skipped row
+  async function depCollect(root, out, st) {
+    let ai = null;
+    try { await fsEach(root, function (n, h) { if (h.kind === 'directory' && n.toLowerCase() === '.ai365') { ai = [n, h]; return false; } return true; }); }
+    catch (e) { if (fsDenied(e)) throw fsMap(e); }
+    if (ai) await depWalk(ai[1], ai[0] + '/', out, st, '');
+    if (!st.capped) await depWalk(root, '', out, st, ai ? ai[0] : '');
+  }
+  async function depWalk(dir, prefix, out, st, skipName) {
+    const subs = [];
+    try {
+      await fsEach(dir, function (n, h) {
+        if (h.kind === 'directory') {
+          if (skipName && n === skipName) return true;   // 먼저 훑은 .ai365 / the .ai365 walked first
+          const why = depDirWhy(n, prefix + n);
+          if (why) { st.skipped.push({ path: prefix + n + '/', reason: why, ko: true }); return true; }
+          subs.push([n, h]);
+          return true;
+        }
+        if (out.length >= DEP_SCAN_MAX) { st.capped = true; return false; }
+        out.push({ rel: prefix + n, h: h });
+        return true;
+      });
+    } catch (e) { if (fsDenied(e)) throw fsMap(e); return; }
+    for (let i = 0; i < subs.length && !st.capped; i++) await depWalk(subs[i][1], prefix + subs[i][0] + '/', out, st, '');
+  }
+  // browser 세션의 묶음 올리기: 거르기 → 4개씩 PUT → GET 으로 들어간 목록. 파일을 못 읽거나 서버가 하나를 거절하면 '거른 파일'로, 네트워크
+  // 실패만 이 단계 실패다. 작업자는 세대 표식(upGen)을 보고, 하나가 실패하거나 다시 시도하면 나머지가 멈춘다(M3)
+  // A browser session's upload: filter → PUT four at a time → GET the included list. An unreadable file or one refusal becomes a skipped
+  // row; only a network failure fails the step. Workers watch a generation mark (upGen): a failure or a retry stops the rest (M3)
+  async function depUpload(dep, d, gen) {
+    const f = S.fs[dep.sid];
+    if (!f || !f.handle || f.perm !== 'granted') throw fsErr('denied', '');
+    let dead = false;   // 작업자 하나가 이 단계를 실패시키면 나머지도 멈춘다 / one worker failing the step stops the rest
+    const live = function () { return !dead && gen === dep.upGen && depMine(dep, d); };
+    const found = [], st = { capped: false, skipped: [] };
+    if (dep.wizard && dep.pick && Array.isArray(dep.include)) {   // 6차 F: ① 에서 고른 파일만(다시 훑지 않는다) / phase 6 F: only the files chosen in step 1 (no second walk)
+      dep.include.forEach(function (rel) { const h = dep.pick.handles && dep.pick.handles[rel]; if (h) found.push({ rel: rel, h: h }); });
+    } else await depCollect(f.handle, found, st);
+    if (!live()) return false;
+    found.sort(depOrder);
+    const skipped = st.skipped;
+    const infos = await fsPool(found, async function (x) {
+      try { return { rel: x.rel, file: await x.h.getFile() }; } catch (e) { if (fsDenied(e)) throw fsMap(e); return { rel: x.rel, file: null }; }
+    });
+    if (!live()) return false;
+    const plan = [];
+    let total = 0;
+    infos.forEach(function (x) {
+      if (x.rel.toLowerCase() === DEP_LINK_FILE) return;   // 연결 표식은 넣지 않는다(X2) / the link marker never goes in (X2)
+      // 시험 파일 · 비밀 파일(서버 규칙, 6차 마무리)은 올리지 않는다 / test and secret files (the server's rules, phase 6 wrap-up) never go up
+      const why = depFileWhy(x.rel) || (!x.file ? '읽지 못함' : (x.file.size > DEP_FILE_MAX ? '5MB 초과'
+        : (plan.length >= DEP_COUNT_MAX ? '300개 초과' : (total + x.file.size > DEP_TOTAL_MAX ? '전체 30MB 초과' : ''))));
+      if (why) { skipped.push({ path: x.rel, reason: why, ko: true }); return; }
+      plan.push(x);
+      total += x.file.size;
+    });
+    // 상한 안내는 맨 위에(거른 목록은 100줄까지만 보인다) / the cap note goes on top (the skipped list shows 100 rows)
+    if (st.capped) skipped.unshift({ path: '', reason: '파일이 많아 2,000개까지만 살펴봤습니다', ko: true });
+    dep.up = { done: 0, total: plan.length };
+    depProgress(dep, d);
+    const url = AGENTS + '/bundles/' + encodeURIComponent(dep.bundle.id) + '/files', went = [];
+    let next = 0, sent = 0, bytes = 0;
+    const worker = async function () {
+      while (next < plan.length) {
+        if (!live()) return;
+        const x = plan[next++];
+        let buf = null;
+        try { buf = await x.file.arrayBuffer(); } catch (e) {   // 그사이 지웠거나 잠긴 파일 = 거른 파일(서버 탓이 아니다) / deleted or locked meanwhile = skipped (not the server's fault)
+          if (fsDenied(e)) { dead = true; throw fsMap(e); }
+        }
+        if (!live()) return;
+        if (buf === null) skipped.push({ path: x.rel, reason: '읽지 못함', ko: true });
+        else {
+          try {
+            const r = await apiBytes(url + qs({ path: x.rel }), 'PUT', buf);
+            if (!live()) return;
+            if (r && r.ok === false) skipped.push({ path: x.rel, reason: String(r.reason || r.detail || ''), ko: false });
+            else { const n = Number(r && r.bytes) || buf.byteLength; sent += 1; bytes += n; went.push({ path: x.rel, bytes: n }); }
+          } catch (e) {
+            if (!e || !e.status) { dead = true; throw e; }   // 네트워크 실패 = 이 단계 실패, 다른 작업자도 멈춘다 / a network failure fails the step and stops the others
+            if (!live()) return;
+            skipped.push({ path: x.rel, reason: e.message, ko: false });
+          }
+        }
+        if (!live() || !dep.up) return;
+        dep.up.done = Math.min(dep.up.total, dep.up.done + 1);
+        depProgress(dep, d);
+      }
+    };
+    const ws = [];
+    for (let w = 0; w < Math.min(DEP_PAR, plan.length); w++) ws.push(worker());
+    await Promise.all(ws);
+    if (!live()) return false;
+    dep.bundle.files = sent; dep.bundle.bytes = bytes;
+    dep.bundle.skipped = dep.bundle.skipped.concat(skipped);
+    dep.included = depIncluded(went);
+    // 서버가 센 목록(X2): 옛 서버(404) · 실패면 화면이 센 것 그대로 / the server's count (X2); ours stays on an older server (404) or a failure
+    try {
+      const g = await api(AGENTS + '/bundles/' + encodeURIComponent(dep.bundle.id) + qs());
+      if (live() && g && typeof g === 'object') {
+        if (Array.isArray(g.included)) dep.included = depIncluded(g.included);
+        if (typeof g.files === 'number') dep.bundle.files = g.files;
+        if (typeof g.bytes === 'number') dep.bundle.bytes = g.bytes;
+        depWarn(dep, g.warnings);
+      }
+    } catch (e) { /* 화면이 센 것 그대로 / keep our own count */ }
+    return live();
+  }
+  // 올리는 동안 진행 글 · 막대만 제자리에서 / while uploading, only the progress text and bar change in place
+  function depProgress(dep, d) {
+    if (!depMine(dep, d) || dep.step !== 'bundle' || !dep.up) return;
+    const box = d.el.querySelector('[data-ag-dprog]');
+    if (!box) { depPaint(); return; }
+    const u = dep.up, pct = u.total ? Math.round(Math.min(u.done, u.total) * 100 / u.total) : 0;
+    box.querySelector('.tx').textContent = fmtT('파일 {done} / {total}', { done: Math.min(u.done, u.total), total: u.total });
+    const bar = box.querySelector('.ai365-ag-dbar');
+    if (bar) { bar.setAttribute('aria-valuenow', String(pct)); bar.querySelector('i').style.width = pct + '%'; }
+  }
+  // browser 세션: 폴더의 .ai365/agent.json 이 가리키는 id(없으면 ''). 그 id(없으면 이 폴더에 써 보기한 id)가 내 것이면 연결,
+  // 지워졌거나(404) 남의 것이면 기억을 버린다(M2) / Browser sessions: the id .ai365/agent.json points at; that id (else this folder's
+  // trial id) links when it is mine, and the memory is dropped when the agent is gone (404) or someone else's (M2)
+  function depReadLink(dep) {
+    const f = S.fs[dep.sid];
+    if (!dep.browser || !f || !f.handle || f.perm !== 'granted') return Promise.resolve('');
+    return fsRead(f.handle, { path: DEP_LINK_FILE }).then(function (r) {
+      let j = null;
+      try { j = JSON.parse(String((r && r.text) || '')); } catch (e) { j = null; }
+      const id = j && typeof j.id === 'string' ? j.id.trim() : '';
+      return /^agt_[A-Za-z0-9]{4,40}$/.test(id) ? id : '';
+    }, function () { return ''; });
+  }
+  function depFindLinked(dep, d) {
+    return depReadLink(dep).then(function (id) {
+      const m = memoOf(dep);
+      if (id && m && m.agentId !== id) memoDrop(dep);   // 다른 에이전트의 기억 / a memory of another agent
+      const fromMemo = !id && !!(m && m.agentId), want = id || (fromMemo ? m.agentId : '');
+      if (!want || !depMine(dep, d)) return true;
+      return api(AGENTS + '/' + encodeURIComponent(want) + qs()).then(function (r) {
+        const a = r && r.agent;
+        if (a && a.id && a.mine === true) dep.linked = depLinkOf(a);
+        else if (fromMemo) memoDrop(dep);
+        return true;
+      }, function (err) {
+        if (fromMemo && err && (err.status === 404 || err.status === 403)) memoDrop(dep);   // 지운 에이전트 · 남의 것 / deleted or someone else's
+        return true;
+      });
+    });
+  }
+  // 2) 양식 값: 같은 에이전트로 써 보기한 양식이 있으면 그것, 아니면 서버 draft. 가리킨 에이전트가 없으면(404) 기억 · 연결을 버리고 새로(M2)
+  // Form values: the trial form for the same agent, else the server draft; when the agent is gone (404) the memory and link go and it asks again (M2)
+  function depDraft(noAgent) {
+    const dep = S.dep, d = S.dlg;
+    if (!dep || !d || !dep.bundle) return;
+    dep.step = 'draft'; dep.err = '';
+    depPaint();
+    const agentId = noAgent ? '' : depAgentId(dep);
+    Promise.all([
+      api(AGENTS + '/draft', 'POST', withActing(Object.assign({ bundle_id: dep.bundle.id }, agentId ? { agent_id: agentId } : {}))),
+      api(BASE + '/connectors' + qs()).catch(function () { return null; }),
+    ]).then(function (res) {
+      if (!depMine(dep, d)) return;
+      const r = res[0] || {}, m = memoOf(dep);
+      // 6차 F: ① 로 돌아갔다 온 고친 양식은 그대로 둔다 / phase 6 F: an edited form survives a trip back to step 1
+      const keep = !!(dep.wizard && dep.form && dep.dirty);
+      if (!keep) {
+        dep.form = depNorm(m && agentId && m.agentId === agentId && m.manifest ? m.manifest : r.manifest);
+        dep.note = typeof r.note === 'string' ? r.note : '';
+      }
+      depWarn(dep, r.warnings);
+      dep.conns = res[1] && Array.isArray(res[1].connectors) ? res[1].connectors : null;
+      dep.step = 'form'; dep.tab = 'deploy'; dep.dirty = keep;
+      depPaint();
+      depFocus('[data-ag-df="name"]');
+    }).catch(function (err) {
+      if (!depMine(dep, d)) return;
+      if (agentId && err && err.status === 404) { memoDrop(dep); dep.linked = null; depDraft(true); return; }
+      depFail('draft', err && err.message);
+    });
+  }
+  // 서버 manifest(계약 B) → 고칠 수 있는 양식 / the server manifest (contract B) → an editable form
+  function depNorm(m) {
+    m = m && typeof m === 'object' ? m : {};
+    const t = m.tools && typeof m.tools === 'object' ? m.tools : {}, files = t.files === true;
+    return {
+      name: String(m.name || '').slice(0, DEP_NAME_MAX), description: String(m.description || '').slice(0, DEP_DESC_MAX),
+      buttons: (Array.isArray(m.buttons) ? m.buttons : []).filter(function (b) { return b && typeof b === 'object'; }).slice(0, DEP_BTN_MAX)
+        .map(function (b) { return { label: String(b.label || '').slice(0, DEP_LABEL_MAX), prompt: String(b.prompt || '').slice(0, DEP_PROMPT_MAX) }; }),
+      tools: { web: t.web === true, files: files, connectors: (Array.isArray(t.connectors) ? t.connectors : []).map(String), code: t.code === true },
+      folder: files ? (DEP_FOLDER.indexOf(m.folder) >= 0 ? m.folder : 'optional') : 'none',
+      model: typeof m.model === 'string' ? m.model : '', effort: typeof m.effort === 'string' && m.effort ? m.effort : 'auto',
+    };
+  }
+  function depManifest(f) {
+    return { name: f.name.trim(), description: f.description.trim(),
+      buttons: f.buttons.map(function (b) { return { label: b.label.trim(), prompt: b.prompt.trim() }; }),
+      tools: { web: !!f.tools.web, files: !!f.tools.files, connectors: f.tools.connectors.slice(), code: !!f.tools.code },
+      folder: f.tools.files ? f.folder : 'none', model: f.model, effort: f.effort };
+  }
+  function depCheck(f) {
+    if (!f.name.trim()) return { msg: '이름을 적어 주세요', sel: '[data-ag-df="name"]' };
+    for (let i = 0; i < f.buttons.length; i++) {
+      const b = f.buttons[i];
+      if (!b.label.trim()) return { msg: '버튼 이름과 요청을 모두 적어 주세요', sel: '[data-ag-df="label"][data-i="' + i + '"]' };
+      if (!b.prompt.trim()) return { msg: '버튼 이름과 요청을 모두 적어 주세요', sel: '[data-ag-df="prompt"][data-i="' + i + '"]' };
+    }
+    return null;
+  }
+  // 3) [써 보기] · [배포]: 써 보기는 그 양식을 기억하고, 배포가 끝나면 기억을 지운다(L4) / [Try it] and [Deploy]: a trial keeps the form, a deploy clears it (L4)
+  function depSubmit(kind) {
+    const dep = S.dep, d = S.dlg;
+    if (!dep || !d || dep.step !== 'form' || d.busy || !dep.form) return;
+    const bad = depCheck(dep.form);
+    if (bad) { dlgErr(d, T(bad.msg)); depFocus(bad.sel); return; }
+    const man = depManifest(dep.form), agentId = depAgentId(dep), body = { bundle_id: dep.bundle.id, manifest: man };
+    if (agentId) body.agent_id = agentId;
+    if (kind === 'go' && dep.linked && dep.linked.current_version > 0 && dep.note.trim()) body.note = dep.note.trim();
+    dep.busy = kind; d.busy = true;
+    depPaint(); dlgBusy(d, true); dlgErr(d, '');
+    api(AGENTS + (kind === 'try' ? '/preview' : '/deploy'), 'POST', withActing(body)).then(function (r) {
+      const a = r && r.agent;
+      if (!a || !a.id || (kind === 'try' && !(r.session && r.session.id))) throw new Error(kind === 'try' ? T('써 보기 대화를 만들지 못했습니다') : SERVER_FAIL);
+      if (kind === 'try') S.depMemo[memoKey(dep)] = { agentId: String(a.id), manifest: man }; else memoDrop(dep);
+      return depWriteLink(dep, String(a.id)).then(function () { return r; });
+    }).then(function (r) {
+      dep.dirty = false;
+      if (kind === 'try') {
+        if (S.dlg === d) closeDialog();
+        depGo({ agent: String(r.agent.id), session: String(r.session.id), preview: true });
+        return;
+      }
+      toastOk(T('배포했습니다'));
+      if (!depMine(dep, d)) return;
+      dep.busy = ''; d.busy = false;
+      dep.result = r.agent; depLinkFrom(dep, r.agent);
+      dep.step = 'done';
+      depPaint();
+      depFocus('[data-ag="dep-view"]');
+      if (dep.browser) refreshTree();   // .ai365/agent.json 이 생겼다 / .ai365/agent.json appeared
+    }).catch(function (err) {
+      if (!depMine(dep, d)) { say(err && err.message); return; }
+      dep.busy = ''; d.busy = false;
+      if (agentId && err && err.status === 404) { memoDrop(dep); dep.linked = null; }   // 그사이 지운 에이전트 → 다음 시도는 새 에이전트 / deleted meanwhile → the next try makes a new one
+      depPaint();
+      dlgErr(d, err && err.message);
+    });
+  }
+  // browser 세션: 폴더에 .ai365/agent.json(같은 폴더에서 다시 배포하면 같은 에이전트의 다음 판) / browser sessions: write .ai365/agent.json (a re-deploy from the same folder continues that agent)
+  function depWriteLink(dep, id) {
+    const f = S.fs[dep.sid];
+    if (!dep.browser || !f || !f.handle || f.perm !== 'granted') return Promise.resolve(null);
+    // 6차 F: 두 단계면 고른 목록도 include 로 적는다(다음 배포의 추천에 쓴다, 덧붙임 2 의 8) / phase 6 F: with two steps the chosen list
+    // goes in as include too (the next deploy's suggestion uses it, addendum 2 item 8)
+    const link = dep.wizard && Array.isArray(dep.include) ? { id: id, include: dep.include.slice() } : { id: id };
+    return fsWrite(f.handle, { path: DEP_LINK_FILE, text: JSON.stringify(link, null, 2) + '\n' }).then(noop, noop);
+  }
+  // AI Agent 화면으로(모듈이 없으면 화면만) / to the AI Agent view (just the view without the module)
+  function depGo(target) {
+    const m = window.AI365_aiAgent;
+    if (m && typeof m.open === 'function') { m.open(target || {}); return; }
+    if (typeof window.showView === 'function') window.showView('agentplat');
+  }
+  // 4) 버전 탭 / the versions tab
+  function depLoadVersions() {
+    const dep = S.dep, d = S.dlg;
+    if (!dep || !d || !dep.linked) return;
+    dep.vLoading = true; dep.vErr = '';
+    depPaint();
+    api(AGENTS + '/' + encodeURIComponent(dep.linked.id) + qs()).then(function (r) {
+      if (!depMine(dep, d)) return;
+      dep.vLoading = false;
+      depLinkFrom(dep, r && r.agent);
+      dep.versions = (r && Array.isArray(r.versions)) ? r.versions.filter(function (v) { return v && Number(v.n) > 0; }) : [];
+      depPaint();
+    }).catch(function (err) {
+      if (!depMine(dep, d)) return;
+      dep.vLoading = false; dep.vErr = (err && err.message) || T('버전을 불러오지 못했습니다');
+      depPaint();
+    });
+  }
+  function depRollback() {
+    const dep = S.dep, d = S.dlg, c = dep && dep.confirm;
+    if (!dep || !d || !c || !dep.linked || d.busy) return;
+    d.busy = true; dlgBusy(d, true); dlgErr(d, '');
+    api(AGENTS + '/' + encodeURIComponent(dep.linked.id) + '/rollback', 'POST', withActing({ n: c.n })).then(function (r) {
+      toastOk(fmtT(c.up ? '{n}판으로 바꿨습니다' : '{n}판으로 되돌렸습니다', { n: c.n }));
+      memoDrop(dep);   // 되돌린 판이 서버의 기준이다(L4) / the server's version is the reference now (L4)
+      if (!depMine(dep, d)) return;
+      d.busy = false; dep.confirm = null;
+      depLinkFrom(dep, r && r.agent);
+      if (!(r && r.agent)) dep.linked.current_version = c.n;
+      depLoadVersions();
+      depFocus('[data-ag-dtab="versions"]');
+    }).catch(function (err) {
+      if (!depMine(dep, d)) return;
+      d.busy = false;
+      depPaint(); dlgErr(d, err && err.message);
+    });
+  }
+  function depStatus(st) {
+    const dep = S.dep, d = S.dlg;
+    if (!dep || !d || !dep.linked || d.busy) return;
+    d.busy = true; dlgBusy(d, true); dlgErr(d, '');
+    api(AGENTS + '/' + encodeURIComponent(dep.linked.id) + '/status', 'POST', withActing({ status: st })).then(function (r) {
+      toastOk(T(st === 'published' ? '다시 올렸습니다' : '배포를 내렸습니다'));
+      if (!depMine(dep, d)) return;
+      d.busy = false;
+      if (r && r.agent) depLinkFrom(dep, r.agent); else dep.linked.status = st;
+      depPaint();
+      depFocus('[data-ag="' + (dep.linked.status === 'published' ? 'dep-unpub' : 'dep-pub') + '"]');
+    }).catch(function (err) {
+      if (!depMine(dep, d)) return;
+      d.busy = false;
+      depPaint(); dlgErr(d, err && err.message);
+    });
+  }
+  // 폴더 연결 · 허용(제스처 안) 뒤 묶음부터 다시 / reconnect or allow the folder (inside the gesture), then the bundle again
+  function depFsFix(dep, d) {
+    const p = dep.errFs === 'nohandle' ? fsRelink() : fsGrant();
+    p.then(function () { if (!depMine(dep, d)) return; if (!depFsState(dep)) depResume(); else depPaint(); });
+  }
+  // 실패한 단계부터 다시(6차: 훑기 · 묶음 · 양식) / resume from the failed step (phase 6: scan, bundle, form)
+  function depResume() {
+    const dep = S.dep;
+    if (!dep) return;
+    if (dep.wizard && (dep.errStep === 'scan' || !dep.pick)) depScan();
+    else if (dep.errStep === 'draft' && dep.bundle) depDraft(false);
+    else depBundle();
+  }
+
+  /* ── 6차 F: ① 넣을 파일 고르기(덧붙임 2 의 8) / phase 6 F: step 1, choosing the files (addendum 2 item 8) ──
+     local = POST /api/agents/scan {session_id} → {files:[{path, bytes, skip, suggested}], linked_agent, warnings, test_result, limits}.
+     browser = 이 화면이 같은 규칙으로 훑고(제외 · 비밀 폴더, 비밀 파일, 5MB, .ai365/agent.json 은 목록에 없음, 시험 파일 .ai365/test-output/ ·
+     .ai365/test-result.json · .ai365/tests.json 은 거른 것, test-output 폴더는 들어가지 않고 한 줄) 지시문 · 스킬 글과 지난 include 를
+     POST /api/agents/suggest 로 보내 suggested 를 받는다(규칙은 서버에만,
+     실패하면 추천 없이 직접 고르게 한다). 폴더 나무: 폴더 체크 = 아래 전부, 일부만이면 중간 상태, 거른 것은 회색 + 이유, 합계 '파일 n개 · 크기',
+     [추천대로] [모두 선택] [모두 해제], 한도를 넘거나 아무것도 없으면 [다음] 이 꺼지고 이유가 보인다. 지시문 파일이 있는데 고르지 않았으면 경고.
+     local = POST /api/agents/scan {session_id} → {files, linked_agent, warnings, test_result, limits}. browser = this view walks the folder
+     by the same rules (excluded and secret folders, secret files, 5 MB; .ai365/agent.json is left off the list; the test files
+     .ai365/test-output/, .ai365/test-result.json and .ai365/tests.json are skipped, the test-output folder as one row without entering it)
+     and sends the instruction and skill texts plus the last include to POST /api/agents/suggest
+     for the suggested list (the rule lives on the server only; on a failure the user picks without suggestions). The folder tree: a
+     folder checkbox covers everything below, a partial selection is the mixed state, skipped entries are grey with their reason, the
+     total 'Files n · size', [As suggested] [Select all] [Clear all]; past the limits or with nothing chosen [Next] is off with the
+     reason shown. A warning appears when an instruction file exists but is not chosen. */
+  const DEP_INSTR = ['.ai365/agent.md', 'agents.md', 'ai365.md'];
+  const DEP_NO_INSTR = '지시문 파일(.ai365/agent.md)이 없습니다';
+  function depIsInstr(rel) { return DEP_INSTR.indexOf(String(rel).toLowerCase()) >= 0; }
+  function depIsSkill(rel) { return /^\.ai365\/skills\/[^/]+\/skill\.md$/i.test(String(rel)); }
+  function depLimits(l) {
+    const num = function (v, d) { const n = Number(v); return isFinite(n) && n > 0 ? n : d; };
+    l = l && typeof l === 'object' ? l : {};
+    return { files: num(l.max_files, DEP_COUNT_MAX), bytes: num(l.max_bytes, DEP_TOTAL_MAX), file: num(l.max_file_bytes, DEP_FILE_MAX) };
+  }
+  function depScan() {
+    const dep = S.dep, d = S.dlg;
+    if (!dep || !d) return;
+    const gen = ++dep.upGen, live = function () { return gen === dep.upGen && depMine(dep, d); };
+    dep.step = 'scan'; dep.err = ''; dep.errFs = ''; dep.warnings = []; dep.pick = null; dep.bundle = null; dep.included = null; dep.up = null;
+    if (dep.browser) {
+      if (!fsAvail()) { dep.errFs = 'off'; depFail('scan', T(S.fsOk ? FS_OFF : FS_NO)); return; }
+      const fst = depFsState(dep);
+      if (fst) { dep.errFs = fst; depFail('scan', fmtT(FS_BAR[fst][0], { name: dep.folder })); return; }
+    }
+    depPaint();
+    const run = dep.browser ? depScanBrowser(dep, live) : api(AGENTS + '/scan', 'POST', withActing({ session_id: dep.sid })).then(function (r) {
+      if (!live()) return false;
+      if (!r || !Array.isArray(r.files)) throw new Error(SERVER_FAIL);
+      depWarn(dep, r.warnings);
+      if (r.linked_agent) dep.linked = depLinkOf(r.linked_agent);
+      dep.test = r.test_result && typeof r.test_result === 'object' ? r.test_result : null;
+      dep.pick = pickModel(r.files, depLimits(r.limits), null);
+      return true;
+    });
+    run.then(function (ok) {
+      if (!ok || !live()) return;
+      dep.step = 'pick';
+      depPaint();
+      depFocus('[data-ag="pick-next"]:not(:disabled), [data-ag="pick-sugg"]');
+    }).catch(function (err) {
+      if (!live()) return;
+      if (err && err.fsCode === 'denied') {
+        fsRecheck(dep.sid);
+        dep.errFs = depFsState(dep) || 'denied';
+        depFail('scan', fmtT(FS_BAR[dep.errFs][0], { name: dep.folder }));
+        return;
+      }
+      depFail('scan', err && err.message);
+    });
+  }
+  // browser 세션 훑기: 크기 · 거른 이유 → 지시문 · 스킬 글 · 연결 파일(지난 include) · 시험 결과를 읽고 → /suggest / a browser session's scan:
+  // sizes and skip reasons → read the instruction and skill texts, the link file (the last include) and the test result → /suggest
+  async function depScanBrowser(dep, live) {
+    const f = S.fs[dep.sid];
+    if (!f || !f.handle || f.perm !== 'granted') throw fsErr('denied', '');
+    const found = [], st = { capped: false, skipped: [] };
+    await depCollect(f.handle, found, st);
+    if (!live()) return false;
+    const infos = await fsPool(found, async function (x) {
+      try { const file = await x.h.getFile(); return { rel: x.rel, h: x.h, size: file.size }; } catch (e) { if (fsDenied(e)) throw fsMap(e); return { rel: x.rel, h: x.h, size: -1 }; }
+    });
+    if (!live()) return false;
+    const list = [], handles = {}, texts = {}, root = f.handle;
+    let link = null, testText = '';
+    // 거른 폴더(제외 · 비밀 · 시험 산출물)는 훑기가 들어가지 않고 한 줄씩 남겼다 / skipped folders (excluded, secret, test outputs) were not entered, one row each
+    st.skipped.forEach(function (s) { list.push({ path: s.path, bytes: 0, skip: s.reason, suggested: false }); });
+    for (let i = 0; i < infos.length; i++) {
+      const x = infos[i], low = x.rel.toLowerCase();
+      if (low === DEP_LINK_FILE) {   // 연결 파일은 목록에 없다(지난 include 만 읽는다) / the link file stays off the list (only its last include is read)
+        try { link = JSON.parse(String((await fsRead(root, { path: x.rel })).text || '')); } catch (e) { if (fsDenied(e)) throw fsMap(e); link = null; }
+        continue;
+      }
+      if (low === '.ai365/test-result.json') {   // 시험 결과는 ② 의 한 줄로 읽는다(묶지 않는다) / the test result feeds step 2's line (never bundled)
+        try { testText = String((await fsRead(root, { path: x.rel })).text || ''); } catch (e) { if (fsDenied(e)) throw fsMap(e); }
+      }
+      // 시험 파일 · 비밀 파일(서버와 같은 규칙) → 읽지 못함 → 5MB / test and secret files (the server's rules), then unreadable, then 5 MB
+      const skip = depFileWhy(x.rel) || (x.size < 0 ? '읽지 못함' : (x.size > DEP_FILE_MAX ? '5MB 초과' : ''));
+      list.push({ path: x.rel, bytes: Math.max(0, x.size), skip: skip, suggested: false });
+      if (skip) continue;
+      handles[x.rel] = x.h;
+      if ((depIsInstr(x.rel) || depIsSkill(x.rel)) && x.size <= 1024 * 1024) {   // 추천에 쓰는 글(100,000자까지) / the texts the suggestion uses (100,000 characters each)
+        try { texts[x.rel] = String((await fsRead(root, { path: x.rel })).text || '').slice(0, 100000); } catch (e) { if (fsDenied(e)) throw fsMap(e); }
+      }
+      if (!live()) return false;
+    }
+    if (st.capped) depWarn(dep, ['파일이 많아 2,000개까지만 살펴봤습니다']);
+    if (!list.some(function (x) { return depIsInstr(x.path) && !x.skip; })) depWarn(dep, [DEP_NO_INSTR]);
+    let test = null;
+    try { test = JSON.parse(testText || 'null'); } catch (e) { test = null; }
+    dep.test = test && typeof test === 'object' && !Array.isArray(test) ? test : null;
+    const prev = link && Array.isArray(link.include) ? link.include.map(String).filter(Boolean).slice(0, 2000) : [];
+    const paths = list.filter(function (x) { return !x.skip; }).map(function (x) { return x.path; });
+    let suggested = null;
+    try {
+      const r = await api(AGENTS + '/suggest', 'POST', withActing({ paths: paths, texts: texts, include: prev }));
+      suggested = r && Array.isArray(r.suggested) ? r.suggested.map(String) : [];
+    } catch (e) {
+      if (!live()) return false;
+      depWarn(dep, ['추천을 받지 못했습니다. 넣을 파일을 직접 고르세요']);
+      suggested = [];
+    }
+    if (!live()) return false;
+    const sg = {};
+    suggested.forEach(function (p) { sg[p] = true; });
+    list.forEach(function (x) { x.suggested = !x.skip && !!sg[x.path]; });
+    dep.pick = pickModel(list, depLimits(null), handles);
+    return true;
+  }
+  // 고르기 모델: 경로 정리 · 나무 · 처음 고른 것(추천) · 처음 펼침 · 지시문 파일 / the pick model: paths, the tree, the first selection (suggested), the first open folders, the instruction file
+  function pickModel(raw, limits, handles) {
+    const files = [], by = {};
+    (Array.isArray(raw) ? raw : []).forEach(function (x) {
+      if (!x || typeof x !== 'object') return;
+      const path = String(x.path || '').replace(/\\/g, '/').replace(/^(\.\/)+/, '');
+      if (!path || by[path] || path.toLowerCase() === DEP_LINK_FILE) return;
+      const skip = String(x.skip || ''), dir = /\/$/.test(path);
+      const e = { path: path, bytes: Math.max(0, Number(x.bytes) || 0), skip: dir && !skip ? '제외 폴더' : skip, suggested: x.suggested === true && !skip && !dir, dir: dir };
+      files.push(e); by[path] = e;
+    });
+    const cmp = function (a, b) { const p = a.toLowerCase(), q = b.toLowerCase(); return p < q ? -1 : (p > q ? 1 : 0); };
+    const root = { name: '', path: '', dirs: {}, files: [], skips: [], all: [], count: 0 }, dirs = { '': root };
+    const dirOf = function (path) {   // 'a/b/' → 그 노드(없으면 만든다) / that node (made when missing)
+      if (dirs[path]) return dirs[path];
+      const parts = path.replace(/\/$/, '').split('/'), name = parts.pop(), parent = dirOf(parts.length ? parts.join('/') + '/' : '');
+      const n = { name: name, path: path, dirs: {}, files: [], skips: [], all: [], count: 0, parent: parent };
+      parent.dirs[name] = n; dirs[path] = n;
+      return n;
+    };
+    files.slice().sort(function (a, b) { return cmp(a.path, b.path); }).forEach(function (e) {
+      const cut = e.path.replace(/\/$/, ''), i = cut.lastIndexOf('/'), parent = dirOf(i >= 0 ? cut.slice(0, i + 1) : '');
+      if (e.dir) { parent.skips.push(e); return; }
+      parent.files.push(e);
+      for (let n = parent; n; n = n.parent) { n.count += 1; if (!e.skip) n.all.push(e.path); }
+    });
+    const sel = {}, open = {};
+    files.forEach(function (e) { if (e.suggested) sel[e.path] = true; });
+    const small = root.count <= 80;
+    Object.keys(dirs).forEach(function (p) {
+      const n = dirs[p];
+      if (p && (small || n.all.some(function (x) { return sel[x]; }))) open[p] = true;
+    });
+    const instr = DEP_INSTR.map(function (k) { return files.filter(function (e) { return !e.skip && !e.dir && e.path.toLowerCase() === k; })[0]; }).filter(Boolean)[0];
+    return { files: files, by: by, dirs: dirs, root: root, sel: sel, open: open, limits: limits, handles: handles || null, instr: instr ? instr.path : '' };
+  }
+  // 지금 고른 것: 경로 · 수 · 크기 · 막는 이유(없으면 '') · 지시문이 빠졌나 / the current choice: paths, count, size, the blocking reason ('' when none), a missing instruction file
+  function pickSum(pk) {
+    const paths = Object.keys(pk.sel).filter(function (p) { return pk.sel[p] && pk.by[p] && !pk.by[p].skip && !pk.by[p].dir; });
+    const bytes = paths.reduce(function (s, p) { return s + pk.by[p].bytes; }, 0), L = pk.limits;
+    let block = '';
+    if (!paths.length) block = T('넣을 파일을 하나 이상 고르세요');
+    else if (paths.length > L.files) block = fmtT('파일이 너무 많습니다({n}개, {max}개까지)', { n: paths.length, max: L.files });
+    else if (bytes > L.bytes) block = fmtT('전체 크기가 너무 큽니다({size}, {max}까지)', { size: fmtSize(bytes), max: fmtSize(L.bytes) });
+    return { paths: paths, n: paths.length, bytes: bytes, block: block, noInstr: !!(pk.instr && !pk.sel[pk.instr]) };
+  }
+  function pickNodeHtml(pk, node, depth) {
+    const pad = ' style="padding-left:' + (2 + depth * 18) + 'px"';
+    const names = function (o) { return Object.keys(o).sort(function (a, b) { const p = a.toLowerCase(), q = b.toLowerCase(); return p < q ? -1 : (p > q ? 1 : 0); }); };
+    let h = '<ul>';
+    names(node.dirs).forEach(function (k) {
+      const n = node.dirs[k], open = !!pk.open[n.path];
+      h += '<li><div class="ai365-ag-prow dir"' + pad + '>'
+        + '<button type="button" class="tg" data-ag-pt="' + E(n.path) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="' + E(fmtT(open ? '{name} 접기' : '{name} 펼치기', { name: n.name })) + '">' + IC.chevR + '</button>'
+        + '<label><input type="checkbox" class="ai365-ag-chk" data-ag-pd="' + E(n.path) + '"' + (n.all.length ? '' : ' disabled') + '>' + IC.folder
+        + '<span class="nm" data-i18n-skip title="' + E(n.path) + '">' + E(n.name) + '/</span></label>'
+        + '<span class="sz" data-i18n-skip>' + E(isEn() ? n.count + (n.count === 1 ? ' file' : ' files') : n.count + '개') + '</span></div>'
+        + (open ? pickNodeHtml(pk, n, depth + 1) : '') + '</li>';
+    });
+    node.skips.forEach(function (e) {   // 들어가지 않은 폴더(제외 · 비밀 · 시험 결과) / folders never entered (excluded, secret, test outputs)
+      const name = e.path.replace(/\/$/, '').split('/').pop();
+      h += '<li><div class="ai365-ag-prow dir skip" data-ag-pskip="' + E(e.path) + '"' + pad + '><span class="tg"></span>'
+        + '<label><input type="checkbox" class="ai365-ag-chk" disabled aria-label="' + E(name) + '">' + IC.folder + '<span class="nm" data-i18n-skip title="' + E(e.path) + '">' + E(name) + '/</span></label>'
+        + '<span class="why" data-i18n-skip>' + E(T(e.skip)) + '</span></div></li>';
+    });
+    node.files.forEach(function (e) {
+      const name = e.path.slice(e.path.lastIndexOf('/') + 1);
+      h += '<li><div class="ai365-ag-prow file' + (e.skip ? ' skip' : '') + '"' + (e.skip ? ' data-ag-pskip="' + E(e.path) + '"' : '') + pad + '><span class="tg"></span>'
+        + '<label><input type="checkbox" class="ai365-ag-chk" data-ag-pf="' + E(e.path) + '"' + (e.skip ? ' disabled' : (pk.sel[e.path] ? ' checked' : '')) + '>' + IC.file
+        + '<span class="nm" data-i18n-skip title="' + E(e.path) + '">' + E(name) + '</span></label>'
+        + (e.suggested ? '<span class="ai365-ag-psg">' + E(T('추천')) + '</span>' : '')
+        + (e.skip ? '<span class="why" data-i18n-skip title="' + E(T(e.skip)) + '">' + E(T(e.skip)) + '</span>' : '<span class="sz" data-i18n-skip>' + E(fmtSize(e.bytes) || '0 B') + '</span>')
+        + '</div></li>';
+    });
+    return h + '</ul>';
+  }
+  function depPickHtml(dep) {
+    const pk = dep.pick;
+    const warn = function (w, attr, hide) { return '<div class="ai365-ag-dwarn" role="status" ' + attr + (hide ? ' hidden' : '') + '>' + IC.alert + '<span data-i18n-skip>' + E(noteT(w)) + '</span></div>'; };
+    return dep.warnings.map(function (w) { return warn(w, 'data-ag-dwarn', false); }).join('')
+      + warn(pk.instr ? fmtT('지시문 파일({path})이 선택에 없습니다. 에이전트가 할 일을 알 수 없습니다', { path: pk.instr }) : '', 'data-ag-pinstr', true)
+      + '<div class="ai365-ag-pbar">'
+      + '<button type="button" class="ai365-ag-btn sm" data-ag="pick-sugg">' + E(T('추천대로')) + '</button>'
+      + '<button type="button" class="ai365-ag-btn sm" data-ag="pick-all">' + E(T('모두 선택')) + '</button>'
+      + '<button type="button" class="ai365-ag-btn sm" data-ag="pick-none">' + E(T('모두 해제')) + '</button>'
+      + '<span class="tot" data-ag-ptot role="status" aria-live="polite" data-i18n-skip></span></div>'
+      + '<div class="ai365-ag-ptree" data-ag-ptree>' + (pk.files.length ? pickNodeHtml(pk, pk.root, 0) : '<div class="ai365-ag-none">' + E(T('빈 폴더')) + '</div>') + '</div>'
+      + '<div class="ai365-ag-plim" data-ag-plim role="alert" hidden data-i18n-skip></div>';
+  }
+  // 체크 상자 · 합계 · 경고 · [다음]을 제자리에서 맞춘다(다시 그리지 않아 스크롤 · 초점이 그대로) / sync checkboxes, the total, the
+  // warning and [Next] in place (no repaint, so scroll and focus stay)
+  function pickSync() {
+    const dep = S.dep, d = S.dlg, pk = dep && dep.pick;
+    if (!pk || !d || dep.step !== 'pick') return;
+    const box = d.el;
+    box.querySelectorAll('[data-ag-pf]').forEach(function (el) { el.checked = !!pk.sel[el.getAttribute('data-ag-pf')]; });
+    box.querySelectorAll('[data-ag-pd]').forEach(function (el) {
+      const n = pk.dirs[el.getAttribute('data-ag-pd')], all = n ? n.all.length : 0;
+      const k = n ? n.all.filter(function (p) { return pk.sel[p]; }).length : 0;
+      el.checked = all > 0 && k === all;
+      el.indeterminate = k > 0 && k < all;
+    });
+    const s = pickSum(pk);
+    const tot = box.querySelector('[data-ag-ptot]');
+    if (tot) tot.textContent = fmtT('파일 {n}개 · {size}', { n: s.n, size: fmtSize(s.bytes) || '0 B' });
+    const lim = box.querySelector('[data-ag-plim]');
+    if (lim) { lim.hidden = !s.block; lim.textContent = s.block; }
+    const ins = box.querySelector('[data-ag-pinstr]');
+    if (ins) ins.hidden = !s.noInstr;
+    const next = box.querySelector('[data-ag="pick-next"]');
+    if (next) { next.disabled = !!s.block || !!d.busy; next.title = s.block; }
+  }
+  function pickSet(paths, on) { const pk = S.dep && S.dep.pick; if (!pk) return; paths.forEach(function (p) { if (on) pk.sel[p] = true; else delete pk.sel[p]; }); pickSync(); }
+  // 펼침을 바꾸면 나무만 다시 그린다(나무의 스크롤 · 그 단추의 초점은 지킨다) / toggling a folder redraws the tree only (its scroll and the button's focus stay)
+  function pickToggle(path) {
+    const dep = S.dep, d = S.dlg, pk = dep && dep.pick, tree = d && d.el.querySelector('[data-ag-ptree]');
+    if (!pk || !tree) return;
+    if (pk.open[path]) delete pk.open[path]; else pk.open[path] = true;
+    const top = tree.scrollTop;
+    tree.innerHTML = pickNodeHtml(pk, pk.root, 0);
+    tree.scrollTop = top;
+    pickSync();
+    const b = tree.querySelector('[data-ag-pt="' + cssq(path) + '"]');
+    if (b) { try { b.focus(); } catch (e) { /* 무시 / ignore */ } }
+  }
+  function depNext() {
+    const dep = S.dep, d = S.dlg, pk = dep && dep.pick;
+    if (!pk || !d || d.busy || dep.step !== 'pick') return;
+    const s = pickSum(pk);
+    if (s.block) { pickSync(); return; }
+    dep.include = s.paths.slice().sort();
+    depBundle();
+  }
+  // ② → ①: 고른 것 · 고친 양식은 둔다, 만든 묶음은 버린다(다음에 새로) / step 2 → 1: the choice and the edited form stay, the bundle is dropped (made anew next time)
+  function depBack() {
+    const dep = S.dep, d = S.dlg;
+    if (!dep || !d || d.busy || !dep.pick) return;
+    dep.upGen += 1;
+    dep.step = 'pick'; dep.bundle = null; dep.included = null; dep.err = ''; dep.confirm = null; dep.showSkip = false; dep.showInc = false;
+    depPaint();
+    depFocus('[data-ag="pick-next"]');
+  }
+  // ② 위의 시험 결과 한 줄(알림일 뿐 배포를 막지 않는다) / the test result line above step 2 (a notice only, it never blocks a deploy)
+  function depTestHtml(t) {
+    let text = T('아직 시험하지 않았습니다'), kind = 'none';
+    const s = t && typeof t === 'object' && Array.isArray(t.tests) && t.tests.length ? testSummary(t.tests) : null;
+    if (s) {
+      const when = depWhen(t.at);
+      text = s[0] + (when ? ' · ' + when.slice(5) : '');
+      kind = s[1] === 'ok' ? 'pass' : (s[1] === 'bad' ? 'fail' : 'part');
+    }
+    const tip = t && t.model ? ' title="' + E(modelLabel(t.model)) + '"' : '';
+    return '<div class="ai365-ag-dtest" data-ag-dtest="' + kind + '" role="status"' + tip + '>' + (kind === 'pass' ? IC.check : (kind === 'none' ? IC.test : IC.alert))
+      + '<span data-i18n-skip>' + E(text) + '</span></div>';
+  }
+
+  /* 그리기: 본문(.ai365-ag-dscroll)은 스크롤되고 발치(.acts)는 아래에 붙는다(E3) / drawing: the body scrolls, the footer stays at the bottom (E3) */
+  function depPaint() {
+    const dep = S.dep, d = S.dlg;
+    if (!dep || !d || d.kind !== 'deploy') return;
+    const box = d.el.querySelector('[data-ag-dep]');
+    if (!box) return;
+    const keep = depKeep(box), sc = box.querySelector('.ai365-ag-dscroll'), top = sc ? sc.scrollTop : 0;
+    const tr = box.querySelector('[data-ag-ptree]'), ttop = tr ? tr.scrollTop : 0;   // 6차: 나무의 스크롤 / phase 6: the tree's scroll
+    box.innerHTML = depHtml(dep);
+    const sc2 = box.querySelector('.ai365-ag-dscroll');
+    if (sc2 && top) sc2.scrollTop = top;   // 다시 그려도 읽던 자리 / keep the reading position across a repaint
+    const tr2 = box.querySelector('[data-ag-ptree]');
+    if (tr2 && ttop) tr2.scrollTop = ttop;
+    if (dep.step === 'pick') pickSync();   // 6차: 중간 상태 · 합계 · [다음](속성이 아니라 그린 뒤에 맞춘다) / phase 6: mixed state, total and [Next] (set after drawing, not as attributes)
+    depRestore(box, keep);
+    if (d.busy) dlgBusy(d, true);
+  }
+  // 다시 그려도 초점 · 글자 위치를 같은 칸에 / keep the focus and caret on the same field across a repaint
+  function depKeep(box) {
+    const a = document.activeElement;
+    if (!a || !box.contains(a) || !a.getAttribute) return null;
+    let sel = '';
+    ['data-ag-df', 'data-ag-dt', 'data-ag-dconn', 'data-ag-dtab', 'data-ag-bmv', 'data-ag-bdel', 'data-ag-drb', 'data-ag-pf', 'data-ag-pd', 'data-ag-pt', 'data-ag'].forEach(function (k) {
+      if (!sel && a.hasAttribute(k)) sel = '[' + k + '="' + cssq(a.getAttribute(k)) + '"]';
+    });
+    if (sel && a.hasAttribute('data-i')) sel += '[data-i="' + cssq(a.getAttribute('data-i')) + '"]';
+    if (a.name === 'ai365AgDepFolder') sel = 'input[name="ai365AgDepFolder"][value="' + cssq(a.value) + '"]';
+    if (!sel) return null;
+    const text = a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search)?$/.test(a.getAttribute('type') || ''));
+    return { sel: sel, s: text ? a.selectionStart : null, e: text ? a.selectionEnd : null };
+  }
+  function depRestore(box, k) {
+    if (!k) return;
+    const el = box.querySelector(k.sel);
+    if (!el) return;
+    try { el.focus(); if (k.s !== null && typeof el.setSelectionRange === 'function') el.setSelectionRange(k.s, k.e); } catch (e) { /* 무시 / ignore */ }
+  }
+  function depBadge(L) {
+    const n = Number(L.current_version) || 0, st = L.status;
+    const kind = n && st === 'published' ? 'published' : (n && st === 'unpublished' ? 'unpublished' : 'draft');
+    const txt = kind === 'published' ? fmtT('지금 {n}판 · 배포 중', { n: n }) : (kind === 'unpublished' ? fmtT('지금 {n}판 · 내림', { n: n }) : T('아직 배포 전'));
+    return '<span class="ai365-ag-dst ' + kind + '" data-ag-dstat="' + kind + '">' + E(txt) + '</span>';
+  }
+  function depHtml(dep) {
+    const L = dep.linked, tabs = !!(L && dep.step === 'form');
+    let h = '<h3 id="ai365AgDlgT">' + E(T('에이전트 배포')) + '</h3>'
+      + '<p class="ds">' + E(T('이 폴더를 에이전트로 묶어 AI Agent 에 배포합니다. 배포한 판은 고정되고, 다시 배포해야 바뀝니다.')) + '</p>';
+    if (L) h += '<div class="ai365-ag-dhd" data-ag-dlinked="' + E(L.id) + '"><span class="nm" data-i18n-skip title="' + E(L.name || dep.title) + '">' + E(L.name || dep.title) + '</span>' + depBadge(L) + '</div>';
+    if (tabs) h += '<div class="ai365-ag-dtabs" role="tablist" aria-label="' + E(T('에이전트 배포')) + '">' + depTabBtn(dep, 'deploy', '배포', '배포 탭') + depTabBtn(dep, 'versions', '버전', '버전 탭') + '</div>';
+    // 6차 F: 두 단계면 지금 단계 표시(버전 탭 · 끝 화면 · 오류는 빼고) / phase 6 F: with two steps, the current step (not on the versions tab, the done screen or an error)
+    const stepNo = !dep.wizard || dep.step === 'done' || dep.step === 'error' || (tabs && dep.tab === 'versions') ? 0 : (dep.step === 'scan' || dep.step === 'pick' ? 1 : 2);
+    if (stepNo) h += '<div class="ai365-ag-dstep" data-ag-dstep="' + stepNo + '">' + E(T(stepNo === 1 ? '1단계: 넣을 파일 고르기' : '2단계: 양식')) + '</div>';
+    const close = function (label) { return '<button type="button" class="ai365-ag-btn" data-ag-dlg="cancel">' + E(T(label)) + '</button>'; };
+    const wrap = function (body, acts) { return '<div class="ai365-ag-dscroll">' + h + body + '</div><div class="acts">' + acts + '</div>'; };
+    const derr = '<div class="ai365-ag-derr" role="alert" hidden></div>';
+    if (dep.step === 'scan' || dep.step === 'bundle' || dep.step === 'draft') return wrap(depWaitHtml(dep) + derr, close('취소'));
+    if (dep.step === 'pick') {   // 6차 F ① / phase 6 F, step 1
+      return wrap(depPickHtml(dep) + derr, close('취소') + '<button type="button" class="ai365-ag-btn pri" data-ag="pick-next">' + E(T('다음')) + '</button>');
+    }
+    if (dep.step === 'error') {
+      const fsa = dep.errFs && FS_BAR[dep.errFs];
+      return wrap('<div class="ai365-ag-derr" role="alert" data-i18n-skip>' + E(errT(dep.err)) + '</div>', close('닫기')
+        + (fsa ? '<button type="button" class="ai365-ag-btn pri" data-ag="dep-fs">' + E(T(fsa[1])) + '</button>'
+          : (dep.errFs === 'off' ? '' : '<button type="button" class="ai365-ag-btn pri" data-ag="dep-retry">' + IC.retry + E(T('다시 시도')) + '</button>')));
+    }
+    if (dep.step === 'done') return depDoneHtml(dep, wrap);
+    if (tabs && dep.tab === 'versions') return wrap('<div role="tabpanel" aria-label="' + E(T('버전 탭')) + '">' + depVersionsHtml(dep) + '</div>' + derr, close('닫기'));
+    const spin = function (k) { return dep.busy === k ? '<span class="ai365-ag-spin sm" aria-hidden="true"></span>' : ''; };
+    // 6차 F: ② 위의 시험 결과 한 줄(깃발 agent_test 와 함께) · [이전 단계] / phase 6 F: the test line above step 2 (with the agent_test flag) and [Back]
+    const testLine = dep.wizard && feat('agent_test') ? depTestHtml(dep.test) : '';
+    return wrap((tabs ? '<div role="tabpanel" aria-label="' + E(T('배포 탭')) + '">' : '') + testLine + depFormHtml(dep) + (tabs ? '</div>' : '') + derr,
+      (dep.wizard && dep.pick ? '<button type="button" class="ai365-ag-btn" data-ag="pick-back">' + IC.left + E(T('이전 단계')) + '</button><span class="sp"></span>' : '')
+      + close('취소')
+      + '<button type="button" class="ai365-ag-btn" data-ag="deploy-try">' + spin('try') + E(T('써 보기')) + '</button>'
+      + '<button type="button" class="ai365-ag-btn pri" data-ag="deploy-go">' + spin('go') + E(T('배포')) + '</button>');
+  }
+  function depTabBtn(dep, k, label, aria) {
+    return '<button type="button" class="ai365-ag-dtab" role="tab" data-ag-dtab="' + k + '" aria-selected="' + (dep.tab === k ? 'true' : 'false') + '" aria-label="' + E(T(aria)) + '">' + E(T(label)) + '</button>';
+  }
+  function depWaitHtml(dep) {
+    const up = dep.step === 'bundle' ? dep.up : null, done = up ? Math.min(up.done, up.total) : 0, pct = up && up.total ? Math.round(done * 100 / up.total) : 0;
+    return '<div class="ai365-ag-dwait" role="status" aria-live="polite"' + (up ? ' data-ag-dprog' : '') + '>'
+      + '<div class="ln"><span class="ai365-ag-spin" aria-hidden="true"></span><span class="tx">'
+      + E(up ? fmtT('파일 {done} / {total}', { done: done, total: up.total }) : T(dep.step === 'draft' ? '양식을 채우는 중…' : (dep.step === 'scan' ? '파일을 살펴보는 중…' : '묶음을 만드는 중…'))) + '</span></div>'
+      + (up ? '<div class="ai365-ag-dbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="' + E(T('묶음을 만드는 중…')) + '"><i style="width:' + pct + '%"></i></div>' : '')
+      + '</div>';
+  }
+  function depFormHtml(dep) {
+    const f = dep.form, b = dep.bundle || { files: 0, bytes: 0, skipped: [] }, skips = b.skipped || [], inc = dep.included || [];
+    const re = !!(dep.linked && dep.linked.current_version > 0);
+    let h = dep.warnings.map(function (w) {   // 경고 줄(지시문 파일이 없다 등, 배포는 막지 않는다, X1) / warning lines (a missing instruction file and the like; deploying is not blocked, X1)
+      return '<div class="ai365-ag-dwarn" role="status" data-ag-dwarn>' + IC.alert + '<span data-i18n-skip>' + E(noteT(w)) + '</span></div>';   // 6차 마무리: '고른 파일 n개를 넣지 못했습니다' 등 / phase 6 wrap-up: 'n chosen files could not go in' and the like
+    }).join('');
+    h += '<div class="ai365-ag-dsum" data-ag-dsum><span data-i18n-skip>' + E(fmtT('파일 {n}개 · {size}', { n: b.files, size: fmtSize(b.bytes) || '0 B' })) + '</span>'
+      + (inc.length ? '<button type="button" class="ai365-ag-link" data-ag="dep-inc" aria-expanded="' + (dep.showInc ? 'true' : 'false') + '">' + E(T(dep.showInc ? '들어가는 파일 접기' : '들어가는 파일 보기')) + '</button>' : '')
+      + (skips.length ? '<span class="warn" data-i18n-skip>' + E(fmtT('거른 파일 {n}개', { n: skips.length })) + '</span>'
+        + '<button type="button" class="ai365-ag-link" data-ag="dep-skip" aria-expanded="' + (dep.showSkip ? 'true' : 'false') + '">' + E(T(dep.showSkip ? '거른 파일 접기' : '거른 파일 보기')) + '</button>' : '')
+      + '</div>';
+    if (inc.length && dep.showInc) {
+      h += '<div class="ai365-ag-dskip" data-ag-dinc>' + inc.map(function (x) {
+        return '<div class="r"><span class="p" data-i18n-skip title="' + E(x.path) + '">' + E(x.path) + '</span><span class="w" data-i18n-skip>' + E(fmtSize(x.bytes) || '0 B') + '</span></div>';
+      }).join('') + '</div>';
+    }
+    if (skips.length && dep.showSkip) {
+      h += '<div class="ai365-ag-dskip" data-ag-dskip>' + skips.slice(0, DEP_SKIP_ROWS).map(function (s) {
+        return '<div class="r"><span class="p" data-i18n-skip title="' + E(s.path) + '">' + E(s.path || '…') + '</span><span class="w" data-i18n-skip>' + E(depReason(s)) + '</span></div>';
+      }).join('') + (skips.length > DEP_SKIP_ROWS ? '<div class="r"><span class="w">…</span></div>' : '') + '</div>';
+    }
+    // textarea 여는 태그 바로 뒤 줄바꿈 하나는 파서가 버리므로 하나를 먼저 넣는다(글 첫 줄바꿈 보존) / the parser drops one newline right after the tag, so one goes first
+    return h + '<div class="ai365-ag-dform">'
+      + '<label class="ai365-ag-fld"><span>' + E(T('이름')) + '</span><input class="ai365-ag-in" data-ag-df="name" maxlength="' + DEP_NAME_MAX + '" value="' + E(f.name) + '" autocomplete="off" spellcheck="false" data-i18n-skip></label>'
+      + '<label class="ai365-ag-fld"><span>' + E(T('설명')) + '</span><textarea class="ai365-ag-in sm" data-ag-df="description" maxlength="' + DEP_DESC_MAX + '" rows="2" data-i18n-skip>\n' + E(f.description) + '</textarea></label>'
+      + depButtonsHtml(f) + depToolsHtml(dep)
+      + (re ? '<label class="ai365-ag-fld"><span>' + E(T('변경 메모')) + '</span><input class="ai365-ag-in" data-ag-df="note" maxlength="' + DEP_NOTE_MAX + '" value="' + E(dep.note) + '" placeholder="' + E(T('이번 판에서 바뀐 점')) + '" autocomplete="off" data-i18n-skip></label>' : '')
+      + '</div>';
+  }
+  function depButtonsHtml(f) {
+    const n = f.buttons.length;
+    return '<div class="ai365-ag-fld" role="group" aria-labelledby="ai365AgDepBtns"><div class="ai365-ag-fldh"><span id="ai365AgDepBtns">' + E(T('자주 쓰는 요청 버튼')) + '</span>'
+      + '<span class="mu" data-i18n-skip>' + n + ' / ' + DEP_BTN_MAX + '</span></div><div class="ai365-ag-dbtns" data-ag-dbtns>'
+      + f.buttons.map(function (b, i) {
+        const k = i + 1;
+        return '<div class="ai365-ag-dbtn" data-ag-brow="' + i + '">'
+          + '<input class="ai365-ag-in" data-ag-df="label" data-i="' + i + '" maxlength="' + DEP_LABEL_MAX + '" value="' + E(b.label) + '" placeholder="' + E(T('버튼 이름')) + '" aria-label="' + E(T('버튼 이름') + ' ' + k) + '" autocomplete="off" data-i18n-skip>'
+          + '<textarea class="ai365-ag-in sm" data-ag-df="prompt" data-i="' + i + '" maxlength="' + DEP_PROMPT_MAX + '" rows="2" placeholder="' + E(T('누르면 보낼 요청')) + '" aria-label="' + E(T('누르면 보낼 요청') + ' ' + k) + '" data-i18n-skip>\n' + E(b.prompt) + '</textarea>'
+          + '<div class="ops">'
+          + '<button type="button" class="ai365-ag-ib" data-ag-bmv="up" data-i="' + i + '" aria-label="' + E(fmtT('버튼 {i} 위로', { i: k })) + '" title="' + E(T('위로')) + '"' + (i === 0 ? ' disabled' : '') + '>' + IC.up + '</button>'
+          + '<button type="button" class="ai365-ag-ib" data-ag-bmv="down" data-i="' + i + '" aria-label="' + E(fmtT('버튼 {i} 아래로', { i: k })) + '" title="' + E(T('아래로')) + '"' + (i === n - 1 ? ' disabled' : '') + '>' + IC.down + '</button>'
+          + '<button type="button" class="ai365-ag-ib danger" data-ag-bdel="' + i + '" aria-label="' + E(fmtT('버튼 {i} 삭제', { i: k })) + '" title="' + E(T('삭제')) + '">' + IC.trash + '</button>'
+          + '</div></div>';
+      }).join('')
+      + '<button type="button" class="ai365-ag-btn sm" data-ag="dep-badd"' + (n >= DEP_BTN_MAX ? ' disabled' : '') + '>' + IC.plus + '<span>' + E(T('버튼 추가')) + '</span></button></div></div>';
+  }
+  function depToolsHtml(dep) {
+    const f = dep.form, t = f.tools, codeOk = feat('code_run'), list = dep.conns;
+    const on = {}, shown = {};
+    t.connectors.forEach(function (id) { on[id] = true; });
+    (list || []).forEach(function (c) { shown[String(c.id)] = true; });
+    const chk = function (key, label, note, checked, off) {
+      return '<label class="ai365-ag-dtool' + (off ? ' off' : '') + '"><input type="checkbox" class="ai365-ag-chk" data-ag-dt="' + key + '"' + (checked ? ' checked' : '') + (off ? ' disabled' : '') + '>'
+        + '<span><span>' + E(T(label)) + '</span>' + (note ? '<span class="mu">' + E(T(note)) + '</span>' : '') + '</span></label>';
+    };
+    const seg = '<div class="ai365-ag-seg" role="radiogroup" aria-label="' + E(T('폴더가 필요한가요')) + '">' + DEP_FOLDER.map(function (v) {
+      return '<label><input type="radio" name="ai365AgDepFolder" value="' + v + '" data-ag-dfold' + (f.folder === v ? ' checked' : '') + (t.files ? '' : ' disabled') + '><span>' + E(T(DEP_FOLDER_LABEL[v])) + '</span></label>';
+    }).join('') + '</div>';
+    const rows = (list || []).map(function (c) {
+      const id = String(c.id), act = c.kind === 'action';
+      return '<label class="ai365-ag-conn" title="' + E(c.description || '') + '"><input type="checkbox" data-ag-dconn="' + E(id) + '"' + (on[id] ? ' checked' : '') + '>'
+        + '<span class="tx"><span class="nm" data-i18n-skip>' + E(c.name || id) + '</span><span class="ai365-ag-kd' + (act ? ' action' : '') + '">' + E(T(act ? '외부 실행' : '읽기 전용')) + '</span>'
+        + (c.server_name || c.tool ? '<span class="sv" data-i18n-skip>' + E([c.server_name, c.tool].filter(Boolean).join(' · ')) + '</span>' : '') + '</span></label>';
+    }).concat(list ? t.connectors.filter(function (id) { return !shown[id]; }).map(function (id) {   // 목록에 없는 id 는 남겨 두고 체크를 풀면 뺀다 / ids missing from the list stay until unchecked
+      return '<label class="ai365-ag-conn gone"><input type="checkbox" data-ag-dconn="' + E(id) + '" checked><span class="tx"><span class="nm" data-i18n-skip>' + E(id) + '</span>'
+        + '<span class="ai365-ag-kd gone">' + E(T('사용할 수 없음')) + '</span></span></label>';
+    }) : []).join('');
+    const connBody = !list ? '<div class="ai365-ag-none">' + E(T('연결 도구를 불러오지 못했습니다')) + '</div>'
+      : (rows || '<div class="ai365-ag-none">' + E(T('관리 센터 › API · MCP 연결에 등록된 MCP 도구가 없습니다')) + '</div>');
+    return '<fieldset class="ai365-ag-dtools"><legend>' + E(T('쓸 도구')) + '</legend>'
+      + chk('web', '웹 검색', '웹 검색과 웹 페이지 읽기', t.web, false)
+      + chk('files', '내 폴더', '쓰는 사람이 연 폴더의 파일을 읽고 씁니다', t.files, false) + seg
+      + '<div class="ai365-ag-dtool"><span><span>' + E(T('연결 도구')) + '</span></span></div>'
+      + '<div class="ai365-ag-dconns" data-ag-dconns>' + connBody + '</div>'
+      // 서버에 격리 실행이 없으면 바꿀 수 없다(값은 그대로 보낸다: 저장은 되고 도구만 선언되지 않는다, 계약 B) / without an isolated runtime it cannot change (the value goes out as is: stored, just not declared, contract B)
+      + chk('code', '코드 실행', codeOk ? '격리된 실행 환경에서 코드를 실행합니다' : '서버에 격리 실행 환경이 없습니다', t.code, !codeOk)
+      + '</fieldset>';
+  }
+  function depWhen(ts) { const s = String(ts || ''); return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) ? s.slice(0, 10) + ' ' + s.slice(11, 16) : s; }
+  // 판 목록: 지금 판보다 새 판 = [이 판으로 바꾸기], 옛 판 = [이 판으로 되돌리기], 메모가 빈 판 = '(메모 없음)'(E4)
+  // The version list: newer than the current one = [Switch to this version], older = [Roll back to this version], an empty note = '(no note)' (E4)
+  function depVersionsHtml(dep) {
+    const L = dep.linked, n = Number(L.current_version) || 0;
+    let h = '';
+    if (dep.vLoading && !dep.versions) h += '<div class="ai365-ag-dwait"><div class="ln"><span class="ai365-ag-spin" aria-hidden="true"></span><span>' + E(T('불러오는 중…')) + '</span></div></div>';
+    else if (!dep.versions) h += '<div class="ai365-ag-none" data-i18n-skip>' + E(errT(dep.vErr) || T('버전을 불러오지 못했습니다')) + '</div>';
+    else if (!dep.versions.length) h += '<div class="ai365-ag-none">' + E(T('배포한 판이 없습니다')) + '</div>';
+    else {
+      h += '<div class="ai365-ag-dvers" role="list">' + dep.versions.map(function (v) {
+        const vn = Number(v.n) || 0, cur = v.current === true || vn === n, lb = vn > n ? '이 판으로 바꾸기' : '이 판으로 되돌리기';
+        return '<div class="ai365-ag-dver' + (cur ? ' cur' : '') + '" role="listitem" data-ag-dver="' + vn + '"><span class="n" data-i18n-skip>' + E(fmtT('{n}판', { n: vn })) + '</span>'
+          + '<span class="tm" data-i18n-skip>' + E(depWhen(v.created)) + '</span>'
+          + (v.note ? '<span class="nt" data-i18n-skip title="' + E(v.note) + '">' + E(v.note) + '</span>' : '<span class="nt mu">' + E(T('(메모 없음)')) + '</span>')
+          + (cur ? '<span class="ai365-ag-dst published">' + E(T('현재')) + '</span>'
+            : '<button type="button" class="ai365-ag-btn sm" data-ag-drb="' + vn + '" aria-label="' + E(T(lb) + ' ' + fmtT('{n}판', { n: vn })) + '">' + E(T(lb)) + '</button>') + '</div>';
+      }).join('') + '</div>';
+    }
+    const c = dep.confirm;
+    if (c && c.kind === 'rollback') {
+      const q = fmtT(c.up ? '{n}판으로 바꿀까요?' : '{n}판으로 되돌릴까요?', { n: c.n });
+      h += '<div class="ai365-ag-dconf" role="group" aria-label="' + E(q) + '"><b>' + E(q) + '</b>'
+        + '<span>' + E(T('새 대화부터 이 판을 씁니다. 이미 시작한 대화는 그 판 그대로입니다.')) + '</span>'
+        + '<div class="acts"><button type="button" class="ai365-ag-btn" data-ag="dep-cno">' + E(T('취소')) + '</button>'
+        + '<button type="button" class="ai365-ag-btn pri" data-ag="dep-cyes" data-i18n-skip>' + E(word(c.up ? DEP_WORD.fwd : DEP_WORD.back)) + '</button></div></div>';
+    }
+    if (n > 0) h += '<div class="ai365-ag-dacts2">' + (L.status === 'published'
+      ? '<button type="button" class="ai365-ag-btn" data-ag="dep-unpub">' + E(T('배포 내리기')) + '</button>'
+      : '<button type="button" class="ai365-ag-btn" data-ag="dep-pub">' + E(T('다시 올리기')) + '</button>') + '</div>';
+    return h;
+  }
+  function depDoneHtml(dep, wrap) {
+    const a = dep.result || {}, n = Number(a.current_version !== undefined && a.current_version !== null ? a.current_version : a.version) || 0;
+    return wrap('<div class="ai365-ag-ddone" role="status"><span class="ic">' + IC.check + '</span><span data-i18n-skip>'
+      + E(fmtT("'{name}' {n}판을 배포했습니다. 이제 AI Agent 에서 모두가 쓸 수 있습니다.", { name: a.name || (dep.form && dep.form.name) || '', n: n })) + '</span></div>',
+    '<button type="button" class="ai365-ag-btn" data-ag-dlg="cancel">' + E(T('닫기')) + '</button>'
+      + '<button type="button" class="ai365-ag-btn pri" data-ag="dep-view">' + E(T('AI Agent 에서 보기')) + '</button>');
+  }
+
+  /* 입력 · 클릭: 양식을 고치면 dirty(닫을 때 확인, L3) / input and clicks: an edit marks the form dirty (closing asks, L3) */
+  function depInput(e) {
+    const dep = S.dep, t = e.target;
+    // 6차 F ①: 파일 · 폴더 체크(폴더 = 아래 전부: 다 골라져 있으면 모두 빼고, 아니면 모두 넣는다) / phase 6 F step 1: file and folder
+    // checkboxes (a folder covers everything below: when all are chosen it clears them, else it chooses them all)
+    if (dep && dep.pick && dep.step === 'pick' && t && t.matches && e.type === 'change') {
+      const pk = dep.pick;
+      if (t.matches('[data-ag-pf]')) { pickSet([t.getAttribute('data-ag-pf')], t.checked); return; }
+      if (t.matches('[data-ag-pd]')) {
+        const n = pk.dirs[t.getAttribute('data-ag-pd')];
+        if (n) pickSet(n.all, !n.all.every(function (p) { return pk.sel[p]; }));
+        return;
+      }
+    }
+    if (!dep || !dep.form || !t || !t.matches) return;
+    const f = dep.form;
+    if (t.matches('[data-ag-df]')) {
+      const k = t.getAttribute('data-ag-df'), i = Number(t.getAttribute('data-i'));
+      if (k === 'name' || k === 'description') f[k] = t.value;
+      else if (k === 'note') dep.note = t.value;
+      else if ((k === 'label' || k === 'prompt') && f.buttons[i]) f.buttons[i][k] = t.value;
+      dep.dirty = true;
+      return;
+    }
+    if (e.type !== 'change') return;
+    if (t.matches('[data-ag-dt]')) {
+      const k = t.getAttribute('data-ag-dt');
+      if (!(k in f.tools)) return;
+      f.tools[k] = !!t.checked; dep.dirty = true;
+      if (k === 'files') { f.folder = t.checked ? (f.folder === 'none' ? 'optional' : f.folder) : 'none'; depPaint(); }   // 내 폴더를 끄면 폴더는 '필요 없음'으로 고정 / without files the folder is fixed to none
+      return;
+    }
+    if (t.matches('[data-ag-dfold]')) { if (t.checked && DEP_FOLDER.indexOf(t.value) >= 0) { f.folder = t.value; dep.dirty = true; } return; }
+    if (t.matches('[data-ag-dconn]')) {
+      const id = t.getAttribute('data-ag-dconn'), at = f.tools.connectors.indexOf(id);
+      if (t.checked && at < 0) f.tools.connectors.push(id); else if (!t.checked && at >= 0) f.tools.connectors.splice(at, 1);
+      dep.dirty = true;
+    }
+  }
+  function depClick(e, d) {
+    const dep = S.dep;
+    if (!dep || S.dlg !== d) return;
+    const t = e.target.closest('[data-ag], [data-ag-dtab], [data-ag-bmv], [data-ag-bdel], [data-ag-drb], [data-ag-pt]');
+    if (!t || t.disabled || d.busy) return;
+    const f = dep.form;
+    if (t.hasAttribute('data-ag-pt')) { pickToggle(t.getAttribute('data-ag-pt')); return; }   // 6차 F: 폴더 펼치기 · 접기 / phase 6 F: expand or fold a folder
+    const pk = dep.pick, pag = t.getAttribute('data-ag');
+    if (pk && dep.step === 'pick') {   // 6차 F ① 단추 / phase 6 F step-1 buttons
+      if (pag === 'pick-sugg') { pk.sel = {}; pk.files.forEach(function (x) { if (x.suggested) pk.sel[x.path] = true; }); pickSync(); return; }
+      if (pag === 'pick-all') { pk.sel = {}; pk.root.all.forEach(function (p) { pk.sel[p] = true; }); pickSync(); return; }
+      if (pag === 'pick-none') { pk.sel = {}; pickSync(); return; }
+      if (pag === 'pick-next') { depNext(); return; }
+    }
+    if (pag === 'pick-back') { depBack(); return; }
+    if (t.hasAttribute('data-ag-dtab')) {
+      const k = t.getAttribute('data-ag-dtab');
+      if (dep.tab === k) return;
+      dep.tab = k; dep.confirm = null;
+      depPaint(); depFocus('[data-ag-dtab="' + k + '"]');
+      if (k === 'versions' && !dep.vLoading) depLoadVersions();
+      return;
+    }
+    if (t.hasAttribute('data-ag-bmv') && f) {   // 위 · 아래로 옮기고 초점은 옮긴 줄의 같은 버튼(끝이면 반대 버튼) / move; focus follows the row's same button (the other one at an edge)
+      const i = Number(t.getAttribute('data-i')), dir = t.getAttribute('data-ag-bmv') === 'up' ? -1 : 1, j = i + dir;
+      if (j < 0 || j >= f.buttons.length) return;
+      const x = f.buttons[i]; f.buttons[i] = f.buttons[j]; f.buttons[j] = x;
+      dep.dirty = true;
+      depPaint();
+      const same = S.dlg.el.querySelector('[data-ag-bmv="' + (dir < 0 ? 'up' : 'down') + '"][data-i="' + j + '"]');
+      depFocus(same && !same.disabled ? '[data-ag-bmv="' + (dir < 0 ? 'up' : 'down') + '"][data-i="' + j + '"]' : '[data-ag-bmv="' + (dir < 0 ? 'down' : 'up') + '"][data-i="' + j + '"]');
+      return;
+    }
+    if (t.hasAttribute('data-ag-bdel') && f) {
+      const i = Number(t.getAttribute('data-ag-bdel'));
+      f.buttons.splice(i, 1);
+      dep.dirty = true;
+      depPaint();
+      depFocus(f.buttons.length ? '[data-ag-df="label"][data-i="' + Math.min(i, f.buttons.length - 1) + '"]' : '[data-ag="dep-badd"]');
+      return;
+    }
+    if (t.hasAttribute('data-ag-drb')) {
+      const vn = Number(t.getAttribute('data-ag-drb'));
+      dep.confirm = { kind: 'rollback', n: vn, up: !!(dep.linked && vn > (Number(dep.linked.current_version) || 0)) };
+      depPaint(); depFocus('[data-ag="dep-cyes"]');
+      return;
+    }
+    const ag = t.getAttribute('data-ag');
+    if (ag === 'dep-badd' && f) {
+      if (f.buttons.length >= DEP_BTN_MAX) return;
+      f.buttons.push({ label: '', prompt: '' });
+      dep.dirty = true;
+      depPaint(); depFocus('[data-ag-df="label"][data-i="' + (f.buttons.length - 1) + '"]');
+    } else if (ag === 'dep-skip') { dep.showSkip = !dep.showSkip; depPaint(); depFocus('[data-ag="dep-skip"]'); }
+    else if (ag === 'dep-inc') { dep.showInc = !dep.showInc; depPaint(); depFocus('[data-ag="dep-inc"]'); }
+    else if (ag === 'deploy-try') depSubmit('try');
+    else if (ag === 'deploy-go') depSubmit('go');
+    else if (ag === 'dep-retry') depResume();   // 6차: 훑기 · 묶음 · 양식 중 실패한 곳부터 / phase 6: from the failed step (scan, bundle or form)
+    else if (ag === 'dep-fs') depFsFix(dep, d);   // 선택 창 · 권한 창은 이 클릭 안에서 / the picker or prompt opens inside this click
+    else if (ag === 'dep-cno') { dep.confirm = null; depPaint(); depFocus('[data-ag-drb]'); }
+    else if (ag === 'dep-cyes') depRollback();
+    else if (ag === 'dep-unpub') depStatus('unpublished');
+    else if (ag === 'dep-pub') depStatus('published');
+    else if (ag === 'dep-view') { const a = dep.result; closeDialog(); depGo({ agent: a && a.id ? String(a.id) : '' }); }
+  }
+
   /* ── 내 컴퓨터 폴더(브라우저) 세션(2026-10-20, 계약 F) / browser-folder sessions (2026-10-20, contract F) ──
      핸들 저장(IndexedDB) · 권한 · 선택 창 · 세션 만들기 · 서버의 도구 요청 실행(원시 op, 계약 B2) · 안내 줄 · 파일 트리와 뷰어.
      선택 창(showDirectoryPicker)과 권한 창(requestPermission)은 사용자 제스처 안에서만 열리므로 클릭 처리기에서 await 없이 바로 부른다.
@@ -4039,10 +6357,7 @@
     if (!f || !f.handle) return ['no', '연결 안 됨'];
     return f.perm === 'granted' ? ['ok', '연결됨'] : ['ask', '허용 필요'];
   }
-  function fsWaiting() {
-    const sid = S.cur ? S.cur.id : '';
-    return Object.keys(S.fsReq).filter(function (k) { const q = S.fsReq[k]; return q.sid === sid && !q.running; }).length;
-  }
+  function fsWaiting() { return S.cur ? FQ.waiting(S.cur.id) : 0; }
   // 사전 문구의 {name} · {n} 등을 한 번에 채운다(넣은 값 안의 {…}는 다시 바꾸지 않는다) / fill {name}, {n} and the like in one pass (inserted values are not rescanned)
   function fmtT(ko, vars) {
     vars = vars || {};
@@ -4056,9 +6371,7 @@
     if (!bar) return;
     if (!st) { bar.hidden = true; bar.removeAttribute('data-state'); bar.innerHTML = ''; return; }
     const name = (S.cur && S.cur.folder) || '', n = fsWaiting(), can = fsAvail();
-    const spec = !can ? [S.fsOk ? FS_OFF : FS_NO, '', '']
-      : (st === 'nohandle' ? ["이 세션의 폴더 '{name}' 을(를) 이 브라우저에서 다시 열어 주세요", '폴더 열기', 'fsrelink']
-        : (st === 'prompt' ? ["폴더 '{name}' 접근을 허용해 주세요", '허용', 'fsgrant'] : ['폴더 접근이 거부되었습니다', '다시 시도', 'fsgrant']));
+    const spec = !can ? [S.fsOk ? FS_OFF : FS_NO, '', ''] : (FS_BAR[st] || FS_BAR.denied);
     const key = st + (can ? '' : '!');
     if (bar.getAttribute('data-state') !== st || bar.getAttribute('data-key') !== key || !bar.querySelector('.tx')) {
       bar.setAttribute('data-state', st);
@@ -4066,7 +6379,7 @@
       bar.innerHTML = '<span class="ic">' + IC.laptop + '</span><span class="tx" data-i18n-skip></span>'
         + (spec[2] ? '<button type="button" class="ai365-ag-btn sm pri" data-ag="' + spec[2] + '"></button>' : '');
     }
-    bar.querySelector('.tx').textContent = fmtT(spec[0], { name: name }) + (n ? ' · ' + fmtT('에이전트가 폴더를 기다리고 있습니다({n})', { n: n }) : '');
+    bar.querySelector('.tx').textContent = fmtT(spec[0], { name: name }) + (n ? ' · ' + fmtT(FS_WAIT, { n: n }) : '');
     const b = bar.querySelector('button');
     if (b) { b.textContent = T(spec[1]); b.disabled = S.fsBusy; }
     bar.hidden = false;
@@ -4132,7 +6445,7 @@
       throw err;
     });
   }
-  function fsPickErr() { say(T('폴더 선택 창을 열지 못했습니다')); }
+  function fsPickErr() { say(T(FS_PICK_ERR)); }
   function fsDefaults() {
     const st = S.settings || {};
     return { model: st.default_model || (S.models[0] && S.models[0].id) || '',
@@ -4237,17 +6550,18 @@
   // 2026-10-20, 종전 계약 F4 의 토스트 대신), 저장 이름은 실제 폴더 이름(세션 제목 · 폴더 이름은 그대로)
   // The menu's 'Reconnect folder…' and the bar's [Open folder]: picker; a folder named unlike the session folder connects only after
   // a window.confirm (review 2026-10-20, replacing contract F4's toast), stored under its real name (the session title and folder stay)
+  // 끝나면 풀리는 약속을 돌려준다(배포 대화 상자가 연결된 뒤 이어서 한다, 5차) / returns a promise settled when done (the deploy dialog continues after it, phase 5)
   function fsRelink() {
     const c = S.cur;
-    if (!c || !isBrowser(c) || !fsAvail() || S.fsBusy) return;
+    if (!c || !isBrowser(c) || !fsAvail() || S.fsBusy) return Promise.resolve(null);
     const sid = c.id;
     S.fsBusy = true;
     const picked = fsPick();   // 제스처 안 / inside the gesture
     paintFsBar();
-    picked.then(function (h) {
+    return picked.then(function (h) {
       S.fsBusy = false;
       if (!h) { paintFsBar(); return null; }   // 취소 / cancelled
-      if (h.name !== c.folder && !window.confirm(fmtT("세션 폴더 '{folder}' 과 이름이 다른 폴더입니다: {name}. 이 폴더를 연결할까요?", { folder: c.folder, name: h.name }))) {
+      if (h.name !== c.folder && !window.confirm(fmtT(FS_RELINK, { folder: c.folder, name: h.name }))) {
         paintFsBar();
         return null;
       }
@@ -4263,12 +6577,12 @@
   // 안내 줄 [허용] · [다시 시도]: 제스처 안에서 requestPermission / the bar's [Allow] and [Retry]: requestPermission inside the gesture
   function fsGrant() {
     const c = S.cur, f = c && S.fs[c.id];
-    if (!f || !f.handle || S.fsBusy) return;
+    if (!f || !f.handle || S.fsBusy) return Promise.resolve(null);
     const sid = c.id, h = f.handle;
     S.fsBusy = true;
     const asked = fsPerm(h, true);   // 제스처 안 / inside the gesture
     paintFsBar();
-    asked.then(function (perm) {
+    return asked.then(function (perm) {
       S.fsBusy = false;
       const g = S.fs[sid];
       if (g && g.handle === h) g.perm = perm;
@@ -4279,95 +6593,132 @@
   /* 도구 요청(계약 F3): 스트림의 tool_request · GET …/tool-requests 로 받아 핸들이 준비되면 실행하고 POST …/tool-results 로 답한다.
      409(다른 탭이 먼저 답함) · 404(이미 끝남)는 무시한다. Tool requests (contract F3): received from the stream's tool_request and
      GET …/tool-requests, run once the handle is ready and answered with POST …/tool-results; 409 (another tab answered first)
-     and 404 (already finished) are ignored. */
-  function fsAdd(sid, r) {
-    const id = String(r.request_id);
-    if (S.fsReq[id] || S.fsSeen[id]) return false;
-    S.fsReq[id] = { id: id, sid: sid, op: String(r.op || ''), args: (r.args && typeof r.args === 'object') ? r.args : {}, at: Date.now(), running: false };
-    return true;
+     and 404 (already finished) are ignored.
+     5차(2026-12-26, 계약 5 G): AI Agent 화면(static/ai_agent.js)도 같은 대기열을 쓰도록 공장 함수 fsQueue(host)로 묶었다(복사본 없음).
+     host = { ready(sid) → 그 세션의 허용된 폴더 핸들 | null, changed() → 대기 수를 보이는 곳을 다시 그림, denied(sid) → 권한 다시 확인 }.
+     셸은 FQ 하나를 만들어 아래 얇은 함수들(onToolRequest · fsSync · fsPump · fsDropWaiting · fsWaiting)로 쓴다.
+     Phase 5 (2026-12-26, contract 5 G): bundled into the factory fsQueue(host) so the AI Agent view (static/ai_agent.js) uses the same
+     queue (no copy). host = { ready(sid) → that session's granted folder handle | null, changed() → repaint what shows the waiting
+     count, denied(sid) → re-check the permission }. The shell makes one FQ and uses it through the thin functions below. */
+  /* 답 보내기(적대 검토 2026-10-20 MEDIUM): 2xx · 404(모름) · 409(이미 끝남) · 그 밖 4xx 면 끝, HTTP 상태가 없는 실패(네트워크 ·
+     서버 재시작)와 5xx 는 답을 보관하고 1 · 2 · 4 · 4초 뒤 다시(모두 5번). 그래도 못 보내면 보관해 두고 재접속(sync) 때 먼저 다시 보낸다.
+     Sending an answer (review 2026-10-20, MEDIUM): 2xx, 404 (unknown), 409 (finished) and other 4xx settle it; a failure without
+     an HTTP status (network, server restart) and 5xx keep the answer and retry after 1, 2, 4 and 4 s (five tries in all). Still
+     undelivered, it stays stored and goes out first on the next reconnect (sync). */
+  const FS_SEND_TRIES = 5, FS_SEND_WAIT = [1000, 2000, 4000, 4000];
+  function fsQueue(host) {
+    const req = {}, seen = {}, out = {};   // request_id → 요청 · 답했거나 끝난 id · 보내지 못한 답 / requests, answered or finished ids, undelivered answers
+    function add(sid, r) {
+      const id = String(r.request_id);
+      if (req[id] || seen[id]) return false;
+      req[id] = { id: id, sid: sid, op: String(r.op || ''), args: (r.args && typeof r.args === 'object') ? r.args : {}, at: Date.now(), running: false };
+      return true;
+    }
+    // 스트림의 tool_request 하나: done = 누군가 답했거나 시간 초과 · 중단 · 삭제로 끝났다, 아니면 sid 세션의 새 요청('' = 받지 않음)
+    // One stream tool_request: done = answered by someone or ended by a timeout, stop or delete; otherwise a new request of session sid ('' = not taken)
+    function take(sid, p) {
+      if (!p || !p.request_id) return;
+      const id = String(p.request_id);
+      if (p.done) {
+        seen[id] = true;
+        if (out[id]) settle(id);   // 아직 보내던 답은 그만 보낸다 / stop retrying an undelivered answer
+        else if (req[id] && !req[id].running) delete req[id];
+        host.changed();
+        return;
+      }
+      if (sid && add(sid, p)) { host.changed(); pump(sid); }
+    }
+    // 대기 요청을 서버 목록과 맞춘다: 새것은 넣고, 이 GET 보다 먼저 받았는데 목록에 없는 것은 끝난 것이라 뺀다(stale() = 화면이 바뀌어 버릴 답)
+    // Sync with the server's list: add new ones; ones received before this GET but missing from the list are finished and dropped (stale() = an answer to discard)
+    function sync(sid, stale) {
+      const t0 = Date.now();
+      resend(sid);   // 보관한 답 먼저 / the stored answers first
+      api(sessUrl(sid, '/tool-requests') + qs()).then(function (d) {
+        if (stale && stale()) return;
+        const live = {};
+        ((d && Array.isArray(d.requests)) ? d.requests : []).forEach(function (r) { if (r && r.request_id) { live[String(r.request_id)] = true; add(sid, r); } });
+        Object.keys(req).forEach(function (k) { const q = req[k]; if (q.sid === sid && !q.running && q.at < t0 && !live[k]) delete req[k]; });
+        host.changed(); pump(sid);
+      }).catch(noop);   // 다음 접속 때 다시 / retried on the next connect
+    }
+    function pump(sid) {
+      const h = sid ? host.ready(sid) : null;
+      if (!h) { host.changed(); return; }
+      Object.keys(req).forEach(function (k) { const q = req[k]; if (q.sid === sid && !q.running) run(q, h); });
+    }
+    function run(q, h) {
+      q.running = true;
+      fsExec(h, q.op, q.args).then(function (result) { return { ok: true, result: result, error: '', code: '' }; }, function (err) {
+        const e = fsMap(err, 'exec', (q.args || {}).path);
+        const ans = { ok: false, result: null, error: e.message, code: e.fsCode };
+        // too_big 은 크기도 싣는다(계약 5 덧붙임 X4: 맨 위 size, 같은 값을 result 에도) / too_big carries the size (addendum X4: top-level size, mirrored in result)
+        if (typeof e.size === 'number') { ans.size = e.size; ans.result = { size: e.size }; }
+        return ans;
+      }).then(function (ans) {
+        if (ans.code === 'denied') host.denied(q.sid);
+        send(q, withActing(Object.assign({ request_id: q.id }, ans)));
+      });
+    }
+    function send(q, body) {
+      const o = out[q.id] || (out[q.id] = { q: q, body: body, tries: 0, timer: null, busy: false });
+      if (o.busy) return;
+      clearTimeout(o.timer); o.timer = null;
+      o.busy = true; o.tries += 1;
+      api(sessUrl(q.sid, '/tool-results'), 'POST', o.body).then(function () { settle(q.id); }, function (err) {
+        o.busy = false;
+        if (out[q.id] !== o) return;   // 그사이 done 으로 끝났다 / finished meanwhile by a done notice
+        if (err && err.status && err.status < 500) { settle(q.id); return; }
+        if (o.tries < FS_SEND_TRIES) o.timer = setTimeout(function () { send(q, o.body); }, FS_SEND_WAIT[Math.min(o.tries, FS_SEND_WAIT.length) - 1]);
+      });
+    }
+    // 끝난 요청: 보관한 답 · 대기 줄을 걷고 다시 받지 않는다 / a finished request: drop the stored answer and the entry, never take it again
+    function settle(id) {
+      const o = out[id];
+      if (o) { clearTimeout(o.timer); delete out[id]; }
+      delete req[id];
+      seen[id] = true;
+      host.changed();
+    }
+    // 재접속 때 보관한 답을 먼저 보낸다(시도 횟수는 새로) / on a reconnect, send the stored answers first (tries start over)
+    function resend(sid) {
+      Object.keys(out).forEach(function (k) { const o = out[k]; if (o.q.sid === sid && !o.busy) { o.tries = 0; send(o.q, o.body); } });
+    }
+    // 턴이 끝나면(서버가 남은 요청을 정리했다) 기다리던 것을 걷는다 / at the end of a turn (the server dropped what was left) clear the waiting ones
+    function drop(sid) {
+      let n = 0;
+      Object.keys(req).forEach(function (k) { const q = req[k]; if (q.sid === sid && !q.running) { delete req[k]; n += 1; } });
+      if (n) host.changed();
+      return n;
+    }
+    function waiting(sid) { return Object.keys(req).filter(function (k) { const q = req[k]; return q.sid === sid && !q.running; }).length; }
+    // 다른 세션으로 · 떠날 때: 기다리던 것만 걷는다(답하던 것은 끝까지 보낸다), clearSeen = 끝난 id 기억도 새로
+    // Switching sessions or leaving: drop the waiting ones only (ones in flight still answer); clearSeen also forgets the finished ids
+    function forget(clearSeen) {
+      if (clearSeen) Object.keys(seen).forEach(function (k) { delete seen[k]; });
+      Object.keys(req).forEach(function (k) { if (!req[k].running) delete req[k]; });
+    }
+    function counts() { return { running: Object.keys(req).filter(function (k) { return req[k].running; }).length, unsent: Object.keys(out).length }; }
+    return { take: take, sync: sync, pump: pump, drop: drop, waiting: waiting, forget: forget, counts: counts };
   }
+  // 셸의 대기열 / the shell's queue
+  const FQ = fsQueue({
+    ready: function (sid) { const f = S.fs[sid]; return (S.cur && S.cur.id === sid && fsReady() && f) ? f.handle : null; },
+    changed: function () { paintFsBar(); },
+    denied: function (sid) { fsRecheck(sid); },
+  });
   function onToolRequest(p) {
     if (!p || !p.request_id || !S.cur) return;
-    const id = String(p.request_id);
-    if (p.done) {   // 누군가 답했거나 시간 초과 · 중단 · 삭제로 끝났다 / answered by someone, or ended by a timeout, stop or delete
-      S.fsSeen[id] = true;
-      if (S.fsOut[id]) fsSettle(id);   // 아직 보내던 답은 그만 보낸다 / stop retrying an undelivered answer
-      else if (S.fsReq[id] && !S.fsReq[id].running) delete S.fsReq[id];
-      paintFsBar();
-      return;
-    }
-    if (!isBrowser() || (p.session_id && String(p.session_id) !== S.cur.id)) return;
-    if (fsAdd(S.cur.id, p)) { paintFsBar(); fsPump(); }
+    if (!p.done && (!isBrowser() || (p.session_id && String(p.session_id) !== S.cur.id))) return;
+    FQ.take(S.cur.id, p);
   }
-  // 대기 요청을 서버 목록과 맞춘다: 새것은 넣고, 이 GET 보다 먼저 받았는데 목록에 없는 것은 끝난 것이라 뺀다
-  // Sync with the server's list: add new ones; ones received before this GET but missing from the list are finished and dropped
   function fsSync() {
     const c = S.cur;
     if (!S.on || !c || !isBrowser(c)) return;
-    const sid = c.id, tok = S.openTok, t0 = Date.now();
-    fsResend(sid);   // 보관한 답 먼저 / the stored answers first
-    api(sessUrl(sid, '/tool-requests') + qs()).then(function (d) {
-      if (tok !== S.openTok) return;
-      const live = {};
-      ((d && Array.isArray(d.requests)) ? d.requests : []).forEach(function (r) { if (r && r.request_id) { live[String(r.request_id)] = true; fsAdd(sid, r); } });
-      Object.keys(S.fsReq).forEach(function (k) { const q = S.fsReq[k]; if (q.sid === sid && !q.running && q.at < t0 && !live[k]) delete S.fsReq[k]; });
-      paintFsBar(); fsPump();
-    }).catch(noop);   // 다음 접속 때 다시 / retried on the next connect
+    const tok = S.openTok;
+    FQ.sync(c.id, function () { return tok !== S.openTok; });
   }
-  function fsPump() {
-    if (!S.cur || !fsReady()) { paintFsBar(); return; }
-    const sid = S.cur.id;
-    Object.keys(S.fsReq).forEach(function (k) { const q = S.fsReq[k]; if (q.sid === sid && !q.running) fsRun(q); });
-  }
-  function fsRun(q) {
-    const f = S.fs[q.sid];
-    if (!f || !f.handle) return;
-    q.running = true;
-    fsExec(f.handle, q.op, q.args).then(function (result) { return { ok: true, result: result, error: '', code: '' }; }, function (err) {
-      const e = fsMap(err, 'exec', (q.args || {}).path);
-      return { ok: false, result: null, error: e.message, code: e.fsCode };
-    }).then(function (ans) {
-      if (ans.code === 'denied') fsRecheck(q.sid);
-      fsSend(q, withActing(Object.assign({ request_id: q.id }, ans)));
-    });
-  }
-  /* 답 보내기(적대 검토 2026-10-20 MEDIUM): 2xx · 404(모름) · 409(이미 끝남) · 그 밖 4xx 면 끝, HTTP 상태가 없는 실패(네트워크 ·
-     서버 재시작)와 5xx 는 답을 보관하고 1 · 2 · 4 · 4초 뒤 다시(모두 5번). 그래도 못 보내면 보관해 두고 재접속(fsSync) 때 먼저 다시 보낸다.
-     Sending an answer (review 2026-10-20, MEDIUM): 2xx, 404 (unknown), 409 (finished) and other 4xx settle it; a failure without
-     an HTTP status (network, server restart) and 5xx keep the answer and retry after 1, 2, 4 and 4 s (five tries in all). Still
-     undelivered, it stays stored and goes out first on the next reconnect (fsSync). */
-  const FS_SEND_TRIES = 5, FS_SEND_WAIT = [1000, 2000, 4000, 4000];
-  function fsSend(q, body) {
-    const o = S.fsOut[q.id] || (S.fsOut[q.id] = { q: q, body: body, tries: 0, timer: null, busy: false });
-    if (o.busy) return;
-    clearTimeout(o.timer); o.timer = null;
-    o.busy = true; o.tries += 1;
-    api(sessUrl(q.sid, '/tool-results'), 'POST', o.body).then(function () { fsSettle(q.id); }, function (err) {
-      o.busy = false;
-      if (S.fsOut[q.id] !== o) return;   // 그사이 done 으로 끝났다 / finished meanwhile by a done notice
-      if (err && err.status && err.status < 500) { fsSettle(q.id); return; }
-      if (o.tries < FS_SEND_TRIES) o.timer = setTimeout(function () { fsSend(q, o.body); }, FS_SEND_WAIT[Math.min(o.tries, FS_SEND_WAIT.length) - 1]);
-    });
-  }
-  // 끝난 요청: 보관한 답 · 대기 줄을 걷고 다시 받지 않는다 / a finished request: drop the stored answer and the entry, never take it again
-  function fsSettle(id) {
-    const o = S.fsOut[id];
-    if (o) { clearTimeout(o.timer); delete S.fsOut[id]; }
-    delete S.fsReq[id];
-    S.fsSeen[id] = true;
-    paintFsBar();
-  }
-  // 재접속 때 보관한 답을 먼저 보낸다(시도 횟수는 새로) / on a reconnect, send the stored answers first (tries start over)
-  function fsResend(sid) {
-    Object.keys(S.fsOut).forEach(function (k) { const o = S.fsOut[k]; if (o.q.sid === sid && !o.busy) { o.tries = 0; fsSend(o.q, o.body); } });
-  }
-  // 턴이 끝나면(서버가 남은 요청을 정리했다) 기다리던 것을 걷는다 / at the end of a turn (the server dropped what was left) clear the waiting ones
-  function fsDropWaiting() {
-    const sid = S.cur ? S.cur.id : '';
-    let n = 0;
-    Object.keys(S.fsReq).forEach(function (k) { const q = S.fsReq[k]; if (q.sid === sid && !q.running) { delete S.fsReq[k]; n += 1; } });
-    if (n) paintFsBar();
-  }
+  function fsPump() { FQ.pump(S.cur ? S.cur.id : ''); }
+  function fsDropWaiting() { FQ.drop(S.cur ? S.cur.id : ''); }
 
   /* 원시 op(계약 B2): 경로는 폴더 기준 상대('/' 구분, '' = 폴더). 오류 = fsErr(code): outside · notfound · isdir · notdir · toolarge ·
      denied · exec. 결과 모양 · 상한은 서버 LocalExecutor 와 같게 맞춘다(목록 500 · 훑기 50,000 · 검색 파일당 5MB · 줄 300자).
@@ -4506,10 +6857,63 @@
       });
     }, function () { throw fsErr('exec', '문서 본문을 읽지 못했습니다(네트워크 오류)'); });
   }
+  // 모르는 op = unsupported(옛 화면 호환: 서버가 '새로고침해 주세요'로 바꾼다, 계약 5 덧붙임 X4) / an unknown op = unsupported (addendum X4)
   function fsExec(root, op, args) {
-    const fn = { list: fsList, read: fsRead, write: fsWrite, walk: fsWalk, grep: fsGrep }[op];
-    if (!fn) return Promise.reject(fsErr('exec', '알 수 없는 요청입니다: ' + op));
+    const fn = { list: fsList, read: fsRead, write: fsWrite, walk: fsWalk, grep: fsGrep, read_b64: fsReadB64, write_b64: fsWriteB64 }[op];
+    if (!fn) return Promise.reject(fsErr('unsupported', '알 수 없는 요청입니다: ' + op));
     return Promise.resolve().then(function () { return fn(root, args && typeof args === 'object' ? args : {}); });
+  }
+  /* 5차 덧붙임 X4(2026-12-27): 글이 아닌 파일(xlsx · png · pdf 등)의 바이트를 base64 로 오간다(work_put · work_get), 한 파일 5MB.
+     read_b64 {path, max_bytes} → {b64, size}(크면 too_big + size), write_b64 {path, b64, create_only?} → {bytes, created}.
+     Addendum X4 (2026-12-27): bytes of non-text files (xlsx, png, pdf, …) travel as base64 (work_put, work_get), 5 MB per file. */
+  const FS_B64_MAX = 5 * 1024 * 1024;
+  function b64Of(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function bytesOfB64(b64) {
+    let bin;
+    try { bin = atob(String(b64 || '').replace(/\s+/g, '')); } catch (e) { throw fsErr('exec', 'base64 가 올바르지 않습니다'); }
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function tooBig(size) { const e = fsErr('too_big', '파일이 너무 큽니다(5MB 초과)'); e.size = size; return e; }
+  async function fsReadB64(root, args) {
+    const path = String(args.path || ''), parts = fsParts(args.path);
+    if (!parts.length) throw fsErr('isdir', '폴더입니다: ' + path);
+    const fh = await fsFileAt(root, parts, path);
+    let file;
+    try { file = await fh.getFile(); } catch (e) { throw fsMap(e, 'file', path); }
+    const max = Math.min(FS_B64_MAX, Number(args.max_bytes) > 0 ? Number(args.max_bytes) : FS_B64_MAX);
+    if (file.size > max) throw tooBig(file.size);
+    let buf;
+    try { buf = new Uint8Array(await file.arrayBuffer()); } catch (e) { throw fsMap(e, 'file', path); }
+    return { b64: b64Of(buf), size: buf.length };
+  }
+  async function fsWriteB64(root, args) {
+    const path = String(args.path || ''), parts = fsParts(args.path);
+    if (!parts.length) throw fsErr('isdir', '폴더입니다: ' + path);
+    const data = bytesOfB64(args.b64);
+    if (data.length > FS_B64_MAX) throw tooBig(data.length);
+    const dir = await fsDir(root, parts.slice(0, -1), true, 'mkdir', path), leaf = parts[parts.length - 1];
+    let fh = null, created = false, w = null;
+    try { fh = await dir.getFileHandle(leaf); } catch (e) {
+      if (!e || e.name !== 'NotFoundError') throw fsMap(e, 'file', path);
+      created = true;
+    }
+    if (fh && args.create_only) throw fsErr('exists', '이미 있는 파일입니다: ' + path);
+    if (!fh) { try { fh = await dir.getFileHandle(leaf, { create: true }); } catch (e) { throw fsMap(e, 'file', path); } }
+    try {
+      w = await fh.createWritable();
+      await w.write(data);
+      await w.close();
+    } catch (e) {
+      if (w && typeof w.abort === 'function') { try { await w.abort(); } catch (x) { /* 이미 닫힘 / already closed */ } }
+      throw fsMap(e, 'file', path);
+    }
+    return { bytes: data.length, created: created };
   }
   // list {path} → {entries:[{name, type, size, mtime}], truncated, total}: 폴더 먼저 · 이름순 500개(정렬은 서버도 한다)
   // list → the first 500 entries, folders first then by name (the server sorts too)
@@ -4587,6 +6991,9 @@
       if (!e || e.name !== 'NotFoundError') throw fsMap(e, 'file', path);
       created = true;
     }
+    // create_only(5차 덧붙임 X4): 서버가 '새 파일'로 보고 승인 없이 쓰는 요청 → 그사이 생겼으면 쓰지 않고 exists(서버가 덮어쓰기 승인을 묻는다)
+    // create_only (addendum X4): the server judged it a new file and writes unasked → if it appeared meanwhile, nothing is written (exists; the server asks for overwrite)
+    if (fh && args.create_only) throw fsErr('exists', '이미 있는 파일입니다: ' + path);
     if (fh) {
       try {
         const f = await fh.getFile();
@@ -4800,6 +7207,7 @@
     if (ag === 'back') goHist(-1);
     else if (ag === 'fwd') goHist(1);
     else if (ag === 'title') setMenu(!S.menu);
+    else if (ag === 'deploy') { if (!t.disabled) depOpen(); }   // 5차 F / phase 5 F
   }
   function onShellClick(e) {
     let t;
@@ -4841,6 +7249,30 @@
       if (!t.disabled) { const op = t.getAttribute('data-ag-output'); openFile(isBrowser() ? fsOutRel(op) : op); }
       return;
     }
+    // 6차 / phase 6
+    if ((t = e.target.closest('[data-q-opt]'))) {   // 질문의 선택지 / a question option
+      const card = t.closest('[data-ag-question]');
+      if (card && !t.disabled) answerQ(card.getAttribute('data-ag-question'), Number(t.getAttribute('data-q-opt')), null);
+      return;
+    }
+    if ((t = e.target.closest('[data-q-send]'))) {   // 직접 입력 [보내기] / [Send] for the own answer
+      const card = t.closest('[data-ag-question]'), inp = card && card.querySelector('[data-q-in]');
+      if (card && inp && !t.disabled && inp.value.trim()) answerQ(card.getAttribute('data-ag-question'), null, inp.value);
+      return;
+    }
+    if ((t = e.target.closest('[data-imgx]'))) {   // 그림 빼기 → 초점은 다음 칩, 없으면 입력줄 / remove an image → focus the next chip, else the composer
+      const id = t.getAttribute('data-imgx'), chips = R.imgs ? Array.prototype.slice.call(R.imgs.querySelectorAll('[data-imgx]')) : [];
+      const at = chips.indexOf(t);
+      S.tray.remove(id);
+      const next = R.imgs && R.imgs.querySelectorAll('[data-imgx]')[Math.min(at, S.tray.count() - 1)];
+      try { (next || R.input).focus(); } catch (x) { /* 무시 / ignore */ }
+      return;
+    }
+    if ((t = e.target.closest('[data-ag-tfile]'))) {   // 시험이 만든 파일(폴더 기준 경로) / a file a test made (folder-relative)
+      const rel = t.getAttribute('data-ag-tfile');
+      if (S.cur && rel) openFile(isBrowser() ? rel : joinPath(S.cur.folder, rel.replace(/\//g, /\\/.test(S.cur.folder || '') ? '\\' : '/')));
+      return;
+    }
     if ((t = e.target.closest('[data-ag]'))) {
       const ag = t.getAttribute('data-ag');
       if (ag === 'send') send();
@@ -4857,6 +7289,8 @@
       else if (ag === 'plan-stay') planStay(Number(t.getAttribute('data-seq')));
       else if (ag === 'checkpoint') createCheckpoint();
       else if (ag === 'commit') openCommitDialog();
+      else if (ag === 'attach') { if (!t.disabled) pickImages(); }   // 6차 L2: 고르기 창은 이 클릭 안에서 / phase 6 L2: the picker opens inside this click
+      else if (ag === 'todo-toggle') { S.todoOpen = !todoOpenNow(); paintTodo(); }   // 6차 M / phase 6 M
     }
   }
   // 슬래시 팝업을 눌러도 입력줄이 포커스를 잃지 않게 / keep the composer focused while the slash popup is clicked
@@ -4866,6 +7300,10 @@
     else if (e.target.matches('[data-ag-model]')) patchComposer({ model: e.target.value });
     else if (e.target.matches('[data-ag="effort"]')) { if (feat('effort')) patchComposer({ effort: e.target.value }); }   // 4차 E: 바꾸면 바로 / phase 4 E: at once
     else if (e.target.matches('[data-ag-conn]')) toggleConn();
+    else if (e.target.matches('[data-ag="imgfile"]')) {   // 6차 L2: [+] 로 고른 그림(목록을 먼저 옮긴 뒤 칸을 비운다) / phase 6 L2: images picked with [+] (copied before the input is reset)
+      if (canAttach()) S.tray.add(e.target.files);
+      try { e.target.value = ''; } catch (x) { /* 무시 / ignore */ }
+    }
   }
   function onInputKey(e) {
     if (slashKey(e)) return;   // 슬래시 팝업이 먼저 / the slash popup first
@@ -4882,7 +7320,7 @@
   document.addEventListener('keydown', function (e) {
     if (!S.on || e.key !== 'Escape') return;
     if (S.browse) { e.preventDefault(); closeBrowse(); return; }   // 위에 겹친 탐색기부터 / the explorer on top first
-    if (S.dlg) { e.preventDefault(); closeDialog(); return; }
+    if (S.dlg) { e.preventDefault(); userClose('esc'); return; }
     if (S.slash) { closeSlash(); return; }
     if (S.menu) { setMenu(false); return; }
     if (S.viewer) closeViewer();
@@ -4897,7 +7335,7 @@
     // 문서에서 떨어질 수 있으므로 전달 시점의 경로(composedPath)로 찾는다(2026-10-20 DEV 정렬의 새 토글 모양)
     // Language toggle: re-render instead of a dictionary round trip. The toggle repaints its inner label ("KO ˅") during the click,
     // which can detach e.target, so it is looked up in the dispatch-time path (composedPath; the 2026-10-20 DEV-aligned toggle)
-    if (fromLangToggle(e)) setTimeout(function () { if (S.on) renderAll(); }, 80);
+    if (fromLangToggle(e)) setTimeout(function () { if (S.on) { renderAll(); depPaint(); } }, 80);   // depPaint = 5차 배포 대화 상자 / phase 5 deploy dialog
     // 뷰애즈로 사용자가 바뀌면(세션은 소유자 것만 보인다) 목록부터 다시 / a view-as user switch reloads from the list (sessions are per owner)
     setTimeout(function () {
       if (!S.on || S.actor === undefined || S.actor === acting()) return;
@@ -4910,6 +7348,56 @@
       load();
     }, 150);
   });
+
+  /* ── 5차(2026-12-26, 계약 5 G): AI Agent 화면(static/ai_agent.js)에 내놓는 것 / what the AI Agent view (static/ai_agent.js) uses ──
+     agentic.js 는 Agentic 권한과 무관하게 모든 사용자의 페이지에 실린다(app/main.py 가 파일이 있으면 늘 붙이고, 셸만 메뉴 권한 m_agentic 으로
+     숨는다). 그래서 요청 함수(4차 오류 문구) · 마크다운 · diff 그리기 · 내 컴퓨터 폴더 실행(선택 창 · 권한 · 핸들 보관 · 원시 op · 도구 요청
+     대기열)을 여기서 내놓고 AI Agent 는 이것을 쓴다(복사해 두 벌로 만들지 않는다). 함수는 셸 상태(S)를 건드리지 않는 것만 내놓는다.
+     agentic.js loads on every user's page whatever the Agentic permission (app/main.py always adds it when the file exists; only the
+     shell hides behind the m_agentic menu permission). So the request function (phase-4 error wording), the markdown renderer, the diff
+     renderer and the browser-folder execution (picker, permission, handle storage, primitive ops, the tool-request queue) are exposed here
+     and the AI Agent view uses them instead of a copy. Only functions that never touch the shell state (S) are exposed. */
+  window.AI365_agenticUi = {
+    api: api,              // (url, method, body) → JSON 약속, 오류는 4차 문구 / → a JSON promise; errors carry the phase-4 wording
+    apiBytes: apiBytes,    // (url, method, blob) → JSON 약속 / → a JSON promise
+    errT: errT,            // 저장해 둔 api() 문구를 그리는 때의 언어로 / an api() phrase stored earlier, in the language of the moment
+    md: md,                // 마크다운(이스케이프 포함) / markdown (escaping included)
+    diffHtml: diffHtml, diffStat: diffStat,
+    previewBlock: previewBlock,   // (preview, pending, open, boxAttr, btnAttr) → 승인 카드의 편집 미리보기 / the approval card's edit preview
+    argsSummary: argsSummary,     // 도구 인자 한 줄 요약 / a one-line tool-argument summary
+    fmtDur: fmtDur, fmtSize: fmtSize, ago: ago, parseTs: parseTs, fmtT: fmtT,
+    icon: function (name) { return IC[name] || ''; },
+    text: { NET_FAIL: NET_FAIL, NO_ROUTE: NO_ROUTE, SERVER_FAIL: SERVER_FAIL },
+    // 6차(계약 6 · 덧붙임): 질문 카드 · 끝내기 전 확인 줄 · 모델 글 · 썸네일 · 보기 · PDF 요약 · 할 일 목록 · 그림 쟁반(셸 상태 S 를 바꾸지 않는다)
+    // Phase 6: the question card, the check line, the model wording, thumbnails, the view and PDF summaries, the to-do list and the
+    // image tray (none of them change the shell state S)
+    questionHtml: questionHtml, qDone: qDone, qPending: qPending, qAnswerLabel: qAnswerLabel,
+    checkLineHtml: checkLineHtml, modelInfo: modelInfo, thumbsHtml: thumbsHtml, imgSrc: imgSrc,
+    viewSummary: viewSummary, pdfSummary: pdfSummary, todoItems: todoItems, todoCount: todoCount, todoListHtml: todoListHtml,
+    imageTray: imageTray, imgFilesOf: imgFilesOf, IMG_MAX: IMG_MAX,
+    // 6차 마무리: 서버 글의 EN(그리는 때, KO 화면은 그대로) / phase 6 wrap-up: English for server text (when drawn; the Korean screen keeps it)
+    srvT: srvT,    // 오류 줄 · 실패한 도구 결과(SRV 의 서버 글만) / error lines and failed tool results (server text in SRV only)
+    noteT: noteT,  // 중단 줄 note(사전 전체 + 서버 글) / stop-marker notes (the whole dictionary plus server text)
+    ansT: ansT,    // 답 말풍선(서버가 모델 대신 낸 글만) / answer bubbles (the server's stand-in texts only)
+  };
+  window.AI365_agenticFs = {
+    supported: function () { return typeof window.showDirectoryPicker === 'function'; },
+    pick: fsPick,          // 사용자 제스처 안에서 → 핸들 | null(취소), 창을 못 열면 거절 / inside a user gesture → a handle | null (cancel); rejects when no window opens
+    perm: fsPerm,          // (handle, ask) → 'granted' | 'prompt' | 'denied'
+    handleOk: fsHandleOk,
+    save: fsSave,          // (key, name, handle) → IndexedDB ai365_agentic_fs / handles(key = 세션 id / the session id)
+    find: function (key) {   // key 의 핸들(IndexedDB, 없으면 null) / the handle stored under key (IndexedDB, null when none)
+      return idbRun('readonly', function (st) { return st.get(String(key)); }).then(function (rec) { return rec && fsHandleOk(rec.handle) ? rec.handle : null; });
+    },
+    forget: idbDel,        // (key)
+    exec: fsExec,          // (root, op, args) → 계약 B2 의 원시 op 결과 / the contract-B2 primitive op result
+    mapErr: fsMap,
+    queue: fsQueue,        // (host) → 도구 요청 대기열(위 fsQueue 주석) / the tool-request queue (see fsQueue above)
+    // 안내 문구(한국어 키, 그리는 때 번역): 지원 안 함 · 서버가 끔 · 안내 줄 상태별 [글, 버튼] · 기다리는 요청 · 다른 이름 확인 · 선택 창 실패
+    // Notes (Korean keys, translated when drawn): unsupported, turned off, [text, button] per bar state, waiting requests, the different-name confirm, picker failure
+    text: { NO: FS_NO, OFF: FS_OFF, WAIT: FS_WAIT, RELINK: FS_RELINK, PICK_ERR: FS_PICK_ERR,
+      bar: { nohandle: FS_BAR.nohandle.slice(0, 2), prompt: FS_BAR.prompt.slice(0, 2), denied: FS_BAR.denied.slice(0, 2) } },
+  };
 
   window.AI365_agentic = {
     mount: mount,
@@ -4932,10 +7420,18 @@
         // 내 컴퓨터 폴더: 지원 · 안내 줄 · 핸들 · 그 실제 폴더 이름 · 권한 · 기다리는 요청 수 · 처리 중 요청 수 · 아직 못 보낸 답 수 · 원격 · 서버가 껐나
         // Browser folders: support, bar, handle, its real folder name, permission, waiting and running requests, undelivered answers, remote, turned off
         fs: (function () {
-          const f = S.cur ? S.fs[S.cur.id] : null, ids = Object.keys(S.fsReq);
+          const f = S.cur ? S.fs[S.cur.id] : null, n = FQ.counts();
           return { ok: S.fsOk, bar: S.fsBar, handle: !!(f && f.handle), name: (f && f.name) || '', perm: (f && f.perm) || '', waiting: fsWaiting(),
-            running: ids.filter(function (k) { return S.fsReq[k].running; }).length, unsent: Object.keys(S.fsOut).length, remote: S.remote, off: S.bfOff };
-        })() };
+            running: n.running, unsent: n.unsent, remote: S.remote, off: S.bfOff };
+        })(),
+        // 5차: 배포 대화 상자의 단계(없으면 '') / phase 5: the deploy dialog's step ('' when closed)
+        deploy: S.dep ? S.dep.step : '',
+        // 6차: 기다리는 질문 수 · 할 일(끝남 / 전체 · 펼침) · 붙인 그림 수 · 배포 ① 에서 고른 수 / phase 6: waiting questions, to-dos
+        // (done / total, open), attached images, the count chosen in deploy step 1
+        questions: Object.keys(S.questions).filter(function (k) { return qPending(S.questions[k]); }).length,
+        todo: S.todo ? (function () { const n = todoCount(S.todo.items); return { done: n.done, total: n.total, open: todoOpenNow() }; })() : null,
+        images: S.tray ? S.tray.count() : 0,
+        picked: S.dep && S.dep.pick ? pickSum(S.dep.pick).n : 0 };
     },
   };
   // 채팅 컴포저 + 메뉴의 [내 컴퓨터 폴더 열기](adapter G 절)가 부른다: 제스처 안에서 선택 창 → Agentic 화면 → 세션 생성 · 열기(계약 F2)

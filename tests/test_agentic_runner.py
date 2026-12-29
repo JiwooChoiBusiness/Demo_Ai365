@@ -101,6 +101,12 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
         self.gates: list[threading.Event] = []
         self.stack.enter_context(patch("app.llm.generate_grounded_meta", side_effect=AssertionError("unexpected web")))
         self.stack.enter_context(patch("app.llm.stream", stream_via_calls))   # 맨 위 루프의 스트림(4차) / the top-level stream
+        # 6차 O': 혼잡하면 기다렸다 다시(기본 180초)는 이 파일의 '바로 오류' 시험과 맞지 않아 끈다(기다림은 test_agentic_phase6_models 가 본다)
+        # Phase 6 O': the busy wait (180 s by default) is off here, where tests expect an error at once (phase6_models tests the wait)
+        self.stack.enter_context(patch("app.settings.AGENTIC_BUSY_WAIT_SEC", 0.0))
+        # 2B 수정 라운드: 턴 끝 검사의 판정 층(가벼운 모델)은 실제로 부르지 않는다(이 파일은 llm.generate 를 막지 않는다)
+        # 2B fix round: the turn-end judge layer (light model) is never really called here (this file does not stub llm.generate)
+        self.stack.enter_context(patch("app.agentic_judge.ask", return_value=None))
 
     async def asyncTearDown(self):
         for g in self.gates:

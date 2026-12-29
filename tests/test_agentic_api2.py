@@ -588,18 +588,22 @@ class ListApiTests(Api2Case):
         tasks = (await self.req("GET", f"/api/agentic/sessions/{s['id']}/tasks?acting_user_id=")).json()["tasks"]
         self.assertEqual([(t["kind"], t["label"], t["status"]) for t in tasks], [("subagent", "README 요약", "done")])
         t = (await self.req("GET", f"/api/agentic/sessions/{s['id']}/tasks/{tasks[0]['id']}?acting_user_id=")).json()["task"]
-        self.assertEqual(t["output"], "README 요약: 데모")
+        # 6차 C(2B): 서브에이전트 결과 글은 서버가 붙인 근거 줄로 시작한다(이 자식은 도구를 부르지 않았다)
+        # Phase 6 C (2B): a subagent's result starts with the server's evidence line (this child called no tools)
+        self.assertEqual(t["output"], "[근거: 도구 0회 · 내용 있음 0 · 출력 없음 0 · 실패 0]\nREADME 요약: 데모")
 
     async def test_new_endpoints_need_the_permission_and_the_owner(self):
         s = await self.make()
         base = f"/api/agentic/sessions/{s['id']}"
+        # 권한 없는 사람이 남의 세션 id 를 부르면 404(2026-12-26 에이전트 배포 수정 라운드 X7: 있는지 알 수 없다, 종전 403)
+        # Someone without the permission calling a foreign session id gets 404 (2026-12-26 agent-deployment fix round X7; was 403)
         for method, path, body in (("GET", f"{base}/commands?acting_user_id=8", None),
                                    ("POST", f"{base}/seen", {"acting_user_id": "8", "seq": 1}),
                                    ("GET", f"{base}/checkpoints?acting_user_id=8", None),
                                    ("GET", f"{base}/outputs?acting_user_id=8", None),
                                    ("GET", f"{base}/changes?acting_user_id=8", None),
                                    ("POST", f"{base}/commit", {"acting_user_id": "8", "message": "x"})):
-            self.assertEqual((await self.req(method, path, body)).status_code, 403, path)
+            self.assertEqual((await self.req(method, path, body)).status_code, 404, path)
         for method, path, body in (("GET", f"{base}/commands?acting_user_id=7", None),
                                    ("GET", f"{base}/checkpoints?acting_user_id=7", None),
                                    ("POST", f"{base}/checkpoints", {"acting_user_id": "7"}),

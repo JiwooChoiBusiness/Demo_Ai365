@@ -2,21 +2,24 @@
 // 2026-12-26 사용자 지시 "Build칸은 아예 삭제, AI agent 칸은 비워줘 … 연결된 권한도 다 삭제하고 다시 시작하자":
 // (a) 홈 알약은 Chat | Agentic 둘뿐이고 #viewBuild 가 없다. 모드는 저장하지 않아 다시 열면 늘 Chat 이다.
 // (b) 홈 빠른 실행의 [AI Agent] 아이콘은 권한 없이 모두에게 보이고 열린다(메뉴 권한이 하나도 없는 보기 사용자 포함).
-// (c) 그 화면 #viewAgentPlat = 머리줄(‹ 홈으로 · AI Agent) + 빈 본문: iframe 없음, /agent-platform · /api/agent-platform 요청 0건.
+// (c) 옛 서버(GET /api/agents 404 · 깃발 features.agents 없음)에서 그 화면 #viewAgentPlat = 머리줄(‹ 홈으로 · AI Agent) + 빈 본문:
+//     iframe 없음, /agent-platform · /api/agent-platform 요청 0건, 화면을 열 때마다 GET /api/agents 한 번뿐(같은 날 계약 5 J: AI Agent 모듈
+//     static/ai_agent.js 가 실려 있어도 서버가 알리지 않으면 아무것도 그리지 않는다).
 // (d) 뒤로 버튼으로 홈에 돌아가고, 들어가도 사이드바를 접지 않는다.
 // (e) 관리 센터 › 접근 권한 설정 편집기 · 그룹 상세 · 실효 권한 조회에 'AI Agent 플랫폼' 카드 · 탭 · 칩 · 줄이 없다. 옛 m_aplat 메뉴가 남은 그룹을
 //     저장하면 메뉴에서 빠지고 다른 부여는 그대로다.
-// 목업 + 어댑터를 가짜 원점에 올린 격리 브라우저(네트워크 없음, API 는 스텁).
+// 목업 + 어댑터 + agentic.js + ai_agent.js 를 가짜 원점에 올린 격리 브라우저(네트워크 없음, API 는 스텁).
 // Run with Playwright on NODE_PATH: node --test tests/test_ai_agent_blank_ui.cjs
 // User request 2026-12-26 (delete Build, empty the AI Agent view, drop its permissions and start again):
 // (a) the home pill is Chat | Agentic only and there is no #viewBuild; the mode is never stored, so a reload starts in Chat.
 // (b) the home [AI Agent] icon shows and opens for everyone, a view-as user without any menu permission included.
-// (c) its view #viewAgentPlat is a header (‹ back home, AI Agent) over an empty body: no iframe and no /agent-platform or
-//     /api/agent-platform request.
+// (c) on an older server (GET /api/agents answers 404 or carries no features.agents) its view #viewAgentPlat is a header (‹ back home,
+//     AI Agent) over an empty body: no iframe, no /agent-platform or /api/agent-platform request, and one GET /api/agents per opening
+//     (contract 5 J, same day: with the AI Agent module static/ai_agent.js loaded, nothing is drawn unless the server announces it).
 // (d) the back button returns home, and entering never collapses the sidebar.
 // (e) the access editor, the group detail and the effective-permission preview carry no 'AI Agent platform' card, tab, chip or row;
 //     saving a group with a leftover m_aplat menu drops it and keeps the other grants.
-// The mockup and adapter run on a fake origin with every API stubbed (no network).
+// The mockup, adapter, agentic.js and ai_agent.js run on a fake origin with every API stubbed (no network).
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -26,8 +29,12 @@ const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..');
 const mockup = fs.readFileSync(path.join(ROOT, 'frontend/ai365-mockup.html'), 'utf8').replace(/\r\n/g, '\n');
 const adapter = fs.readFileSync(path.join(ROOT, 'static/adapter.js'), 'utf8').replace(/\r\n/g, '\n');
+const agentic = fs.readFileSync(path.join(ROOT, 'static/agentic.js'), 'utf8').replace(/\r\n/g, '\n');
+const aiAgent = fs.readFileSync(path.join(ROOT, 'static/ai_agent.js'), 'utf8').replace(/\r\n/g, '\n');
 const ORIGIN = 'http://blank.test';
-const HTML = mockup.replace('</body>', '<script src="/static/adapter.js"></script></body>');
+// app/main.py 처럼 adapter → agentic → ai_agent 순서로 싣는다 / loaded in app/main.py's order: adapter, agentic, ai_agent
+const HTML = mockup.replace('</body>', '<script src="/static/adapter.js"></script><script src="/static/agentic.js"></script><script src="/static/ai_agent.js"></script></body>');
+const SHOTS = process.env.AI365_SHOTS || '';
 // 지금 카탈로그 모양(app/catalog.build_pv_tree, 플랫폼 메뉴 없음) / the current catalog shape (no platform menu)
 const PVTREE = [
   { id: 'm_home', label: '홈', kind: 'menu' }, { id: 'm_chat', label: '채팅', kind: 'menu' }, { id: 'm_coll', label: '컬렉션', kind: 'menu' },
@@ -54,6 +61,7 @@ before(async () => { browser = await chromium.launch({ channel: 'msedge', headle
 after(async () => { if (browser) await browser.close(); });
 async function until(f, what) { for (let i = 0; i < 400; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 30)); } assert.fail('timed out: ' + (what || '')); }
 
+// opts.agents: GET /api/agents 의 답(없으면 404 = 옛 서버) / the GET /api/agents answer (404 = an older server when missing)
 async function open(t, opts) {
   const o = Object.assign({ groups: [] }, opts || {});
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
@@ -65,9 +73,13 @@ async function open(t, opts) {
   await page.route('**/*', route => {
     const req = route.request(), u = new URL(req.url()), p = decodeURIComponent(u.pathname), method = req.method();
     const json = (d, status) => route.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(d) });
+    const js = body => route.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', body });
     if (u.origin !== ORIGIN) return route.abort();
     if (p === '/') return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: HTML });
-    if (p === '/static/adapter.js') return route.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', body: adapter });
+    if (p === '/static/adapter.js') return js(adapter);
+    if (p === '/static/agentic.js') return js(agentic);
+    if (p === '/static/ai_agent.js') return js(aiAgent);
+    if (p === '/api/agents' && o.agents) return json(o.agents);
     if (p === '/api/access/bootstrap') return json({ pvtree: PVTREE, groups: o.groups, members: MEMBERS, teams: ['인사총무', 'PMO파트'] });
     if (p === '/api/access/groups' && method === 'PUT') { puts.push(JSON.parse(req.postData())); return json({ ok: true }); }
     if (p === '/api/access/preview') return json(PREVIEW);
@@ -83,6 +95,9 @@ async function open(t, opts) {
 }
 const active = page => page.$$eval('main.main > .view.active', vs => vs.map(v => v.id));
 const platformCalls = requests => requests.filter(u => /\/agent-platform|\/api\/agent-platform/.test(new URL(u).pathname));
+const agentsCalls = requests => requests.filter(u => new URL(u).pathname === '/api/agents');
+// 새 주소(/api/agents/… · 에이전트 대화)는 옛 서버에서 부르지 않는다 / new addresses (/api/agents/…) are never called on an older server
+const deepCalls = requests => requests.filter(u => new URL(u).pathname.indexOf('/api/agents/') === 0);
 const pillState = page => page.evaluate(() => ({
   labels: [...document.querySelectorAll('#viewHome .ai365-ca [data-ca]')].map(b => b.textContent),
   on: [...document.querySelectorAll('#viewHome .ai365-ca [data-ca].on')].map(b => b.dataset.ca),
@@ -121,11 +136,14 @@ test('(b) the [AI Agent] icon shows and opens for the super admin and for a view
   assert.deepEqual(await active(page), ['viewAgentPlat']);
 });
 
-test('(c)(d) the view is a header over an empty body with no frame and no platform request; back returns home and the sidebar is left alone', async t => {
+test('(c)(d) on an older server the view is a header over an empty body with no frame and no platform request; back returns home and the sidebar is left alone', async t => {
   const { page, requests } = await open(t);
   const sidebar = () => page.$eval('#sidebar', s => s.classList.contains('collapsed'));
   const before = await sidebar();
   await page.click('#viewHome .quick-action[data-qa="agentplat"]');
+  // AI Agent 모듈이 한 번 물어보고(404) 아무것도 그리지 않은 뒤에 본다 / look after the module asked once (404) and drew nothing
+  await until(() => agentsCalls(requests).length === 1, 'GET /api/agents');
+  await until(() => page.evaluate(() => !!(window.AI365_aiAgent && window.AI365_aiAgent.state().off)), 'module off');
   const s = await page.evaluate(() => {
     const v = document.getElementById('viewAgentPlat'), body = v.querySelector('.ai365-ap-body'), nav = v.querySelector('.ai365-ap-crumbs');
     return { kids: [...v.children].map(c => c.className), head: [...v.querySelector('.ai365-ap-head').children].map(c => c.tagName.toLowerCase() + '.' + c.className),
@@ -137,10 +155,13 @@ test('(c)(d) the view is a header over an empty body with no frame and no platfo
     text: 'AI Agent', back: '홈으로', nav: '위치', body: 0, bodyText: '', frames: 0 });
   assert.equal(await page.$('iframe[src*="agent-platform"]'), null);
   assert.equal(await sidebar(), before);                                              // 사이드바를 접지 않는다 / the sidebar is not collapsed
-  await page.waitForTimeout(300);
+  // 표시는 위의 off(그 응답을 처리한 뒤로는 부를 길이 없다) / the marker is off above (nothing can be called after that answer)
   assert.deepEqual(platformCalls(requests), []);
+  assert.deepEqual([agentsCalls(requests).length, deepCalls(requests)], [1, []]);   // 한 번만, 새 주소 없음 / once, no new addresses
+  if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'ai_agent_9_old_server_blank.png') }); }
   await page.click('#viewAgentPlat [data-ap-back]');
   assert.deepEqual([await active(page), await sidebar()], [['viewHome'], before]);
+  assert.equal(await page.evaluate(() => window.AI365_aiAgent.state().on), false);   // 떠나면 해제 / unmounted on leaving
   // 영어: 'AI Agent' 는 그대로, 뒤로 버튼 · 위치 이름표는 영어 / English: 'AI Agent' stays, the back and nav labels turn English
   await page.click('#ai365-lang-toggle');
   await page.waitForFunction(() => document.getElementById('homeInput').placeholder === 'How can I help you?');
@@ -149,6 +170,19 @@ test('(c)(d) the view is a header over an empty body with no frame and no platfo
     document.querySelector('#viewAgentPlat [data-ap-back]').getAttribute('aria-label'), document.querySelector('#viewAgentPlat .ai365-ap-crumbs').getAttribute('aria-label'),
     document.querySelector('#viewHome .quick-action[data-qa="agentplat"]').textContent.trim()]), ['AI Agent', 'Back to Home', 'Location', 'AI Agent']);
   assert.deepEqual(platformCalls(requests), []);
+  // 다시 열어도 한 번씩만 묻고 본문은 비어 있다 / opening again asks once more and the body stays empty
+  await until(() => agentsCalls(requests).length === 2, 'second GET /api/agents');
+  // 표시: 다시 마운트하면 off 가 꺼졌다가 그 404 를 처리하며 다시 켜진다 / marker: a remount clears off and the 404 sets it again
+  await until(() => page.evaluate(() => { const s = window.AI365_aiAgent.state(); return s.on && s.off; }), 'module off again');
+  assert.deepEqual([agentsCalls(requests).length, await page.$eval('#viewAgentPlat .ai365-ap-body', b => b.childNodes.length), deepCalls(requests)], [2, 0, []]);
+});
+
+test('(c2) a server that answers GET /api/agents without features.agents is an older server too: the body stays empty and nothing else is asked', async t => {
+  const { page, requests } = await open(t, { agents: { agents: [{ id: 'agt_0000000001', name: '보이면 안 됨', status: 'published', version: 1 }] } });
+  await page.click('#viewHome .quick-action[data-qa="agentplat"]');
+  await until(() => page.evaluate(() => !!(window.AI365_aiAgent && window.AI365_aiAgent.state().off)), 'module off');   // 표시 / the marker
+  assert.deepEqual([await page.$eval('#viewAgentPlat .ai365-ap-body', b => [b.childNodes.length, b.className]), agentsCalls(requests).length, deepCalls(requests)],
+    [[0, 'ai365-ap-body'], 1, []]);
 });
 
 test('(e) no AI Agent platform card, tab, chip or row in the access settings, and saving a group with a leftover m_aplat menu drops it', async t => {

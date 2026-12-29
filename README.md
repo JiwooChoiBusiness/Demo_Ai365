@@ -36,15 +36,35 @@ Turn a chat answer's data into one HTML page holding a dashboard and a report (P
 
 ### Agentic 모드 / Agentic mode
 
-로컬이나 브라우저에서 고른 폴더를 세션에 연결하면 에이전트가 파일을 찾아 읽고 고칩니다. 서브에이전트, 계획, 승인, Git 체크포인트와 되돌리기를 지원합니다. 답은 받는 대로 흘러나오고, 실패하거나 끊긴 턴은 다시 시도할 수 있으며, 앞 턴에서 읽은 파일과 명령 결과를 다음 턴이 이어받습니다. 생각 깊이를 고를 수 있고, 파일을 고치는 승인에는 바뀔 내용이 미리 보입니다. 코드를 실행하는 명령은 자동 모드에서도 승인을 거칩니다.
+로컬이나 브라우저에서 고른 폴더를 세션에 연결하면 에이전트가 파일을 찾아 읽고 고칩니다. 서브에이전트, 계획, 승인, Git 체크포인트와 되돌리기를 지원합니다. 답은 받는 대로 흘러나오고, 실패하거나 끊긴 턴은 다시 시도할 수 있습니다.
 
-Connect a folder picked locally or in the browser; the agent finds, reads and edits files, with sub-agents, plans, approvals, Git checkpoints and undo. Answers stream as they arrive, a failed or interrupted turn can be retried, and the next turn keeps the files and command results of earlier turns. You can pick a thinking depth, approvals for file edits preview the change, and commands that execute code ask for approval even in Auto mode.
+- **명령과 문서**: Windows 에서는 Git Bash 로 명령을 실행해 여러 줄 명령과 heredoc 이 그대로 돕니다. PDF · 워드 · 엑셀 · 파워포인트의 글을 읽고, 그림과 PDF 쪽을 그림으로 보고, HTML · 마크다운을 PDF 로 저장합니다. 메시지에 그림을 붙일 수 있습니다.
+- **기억**: 앞 턴의 도구 결과를 원래 모양대로 다음 턴에 다시 싣고, 길어지면 오래된 턴부터 요약으로 접습니다.
+- **끝내기 전 확인**: 약속만 하고 끝내는 답, 만들지 않은 파일을 만들었다고 하는 답, 빈 결과로 지어낸 답, 남은 할 일을 끝내기 직전에 잡아 모델에 되돌립니다. 애매한 말투는 가벼운 모델이 판정하고 근거 문장은 코드가 확인합니다. 요청의 조건(조회 · 분석 · 변경 · 시험 · 발송)을 실제 도구 결과와 대조해 완료 · 부분 완료 · 검증 미완료를 구분합니다.
+- **되묻기와 할 일 목록**: 사용자만 아는 것은 선택지와 함께 묻고, 여러 단계의 일은 할 일 목록으로 진행을 보입니다.
+- **안전**: 코드를 실행하는 명령은 자동 모드에서도 승인을 거칩니다. 승인 없이 도는 git 읽기 명령은 저장소 설정을 먼저 확인하고, 확인되지 않은 설정이 있으면 승인을 묻습니다.
+- **모델**: 어떤 모델이 답했는지 턴마다 남기고, 할당량이 소진되면 다음 모델로 내려가며 그 사실을 알립니다.
+
+Connect a folder picked locally or in the browser; the agent finds, reads and edits files, with sub-agents, plans, approvals, Git checkpoints and undo. Answers stream as they arrive and a failed or interrupted turn can be retried.
+
+- **Commands and documents**: on Windows commands run in Git Bash, so multi-line commands and heredocs work as written. The agent reads text from PDF, Word, Excel and PowerPoint files, views images and PDF pages as images, and saves HTML or Markdown as PDF. Images can be attached to a message.
+- **Memory**: tool results from earlier turns are replayed in their original shape, and older turns fold into a summary when the conversation grows.
+- **Checks before finishing**: promise-only answers, files claimed but never written, answers built on empty results and unfinished to-dos are caught before the turn ends and sent back to the model. A light model judges ambiguous wording and the code verifies the quoted sentence. The request's conditions (read, analyze, change, test, send) are compared with actual tool results to tell completed, partial and unverified apart.
+- **Questions and to-dos**: the agent asks with choices when only the user knows, and shows progress on multi-step work as a to-do list.
+- **Safety**: commands that execute code ask for approval even in Auto mode. Git read commands that run without approval check the repository config first and ask when it has unverified entries.
+- **Models**: each turn records which model answered; when a quota is spent the next model takes over and says so.
 
 ### AI Agent 화면 / AI Agent view
 
-홈의 [AI Agent] 아이콘은 지금 빈 화면을 엽니다. 예전의 AI Agent 플랫폼 데모는 지웠고, 이 자리에는 Agentic 모드에서 만든 에이전트를 배포해 쓰는 기능이 들어올 예정입니다.
+Agentic 모드에서 만든 에이전트를 배포해 쓰는 화면입니다. 에이전트는 지시문(`.ai365/agent.md`)과 스킬, 참고 자료로 이루어지고, 배포할 때 넣을 파일을 고릅니다. 쓰는 사람은 자기 PC 의 폴더를 열어 대화하거나 자주 쓰는 요청 버튼을 누릅니다. 배포본은 고정되고 새 판은 새 대화부터 적용됩니다.
 
-The home [AI Agent] icon opens an empty view for now. The earlier AI Agent platform demo was removed; agents built in Agentic mode will be deployed here.
+- **만들기 절차와 시험**: `/agent` 명령이나 "에이전트를 만들어 줘" 요청은 내장 절차(자료 읽기 → 지시문 → 시험 정하기 → 시험 실행 → 고치기 → 보고)를 따릅니다. 시험은 지금 폴더의 지시문으로 에이전트를 배포된 대화와 같은 조건으로 돌리고, 기대 항목마다 통과 · 실패 · 알 수 없음을 근거와 함께 채점합니다. 시험에서는 웹과 연결 도구에 접속하지 않고, 묻기 모드에서는 시험을 돌리기 전에 승인을 묻습니다.
+- **예시 에이전트**: 서버가 처음 켜질 때 예시 여섯 개(회의록 정리 · 문서 검토 · 매출 브리핑 · 자료 조사 · 주간 보고 · 문서 다듬기와 번역)를 넣습니다.
+
+This view runs agents built in Agentic mode. An agent is its instructions (`.ai365/agent.md`), skills and reference material, and you pick the files to include when deploying. People open a folder on their own PC and chat, or press a button for a frequent request. A deployed version is pinned; a new version applies from the next conversation.
+
+- **Building procedure and tests**: the `/agent` command or a "build me an agent" request follows a built-in procedure (read the material, write instructions, define tests, run them, fix, report). A test runs the agent from the folder's current instructions under deployed-chat conditions and grades each expectation as pass, fail or unknown with evidence. Tests never reach the web or connectors, and in ask mode an approval is asked before they run.
+- **Sample agents**: six samples are added on first start (meeting minutes, document review, sales briefing, research, weekly report, polish and translate).
 
 ### 파일 창 / File shell
 

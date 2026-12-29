@@ -11,6 +11,9 @@
 - front matter = 맨 앞 '---' 블록 안의 'key: value' 줄만(YAML 라이브러리 없이, 여러 줄 값은 없다. 키는 소문자로).
 - 이름 규칙 ^[a-z0-9][a-z0-9_-]{0,39}$, 50개 · 본문 20,000자 상한. 폴더 밖을 가리키는 링크 파일은 읽지 않는다.
 - 이 모듈은 agentic_store 를 import 하지 않는다(저장소가 설정 검증에 이 모듈을 부른다). agentic_exec 도 함수 안에서 부른다.
+- 6차 G(2026-12-27): 내장 스킬 = 서버에 들어 있는 스킬(app/builtin_skills/<이름>/SKILL.md, 지금은 agent-builder). 찾기 · 스킬 목록 프롬프트에서
+  폴더 · 전역 스킬보다 먼저이고 같은 이름의 폴더 · 전역 스킬은 덮지 못한다(목록 · 찾기에서 빼고, 전역 저장 때 거절). 슬래시 목록(list_all)에는
+  싣지 않는다(내장 명령 /agent 가 그 입구다). 내장 명령 /agent <요청> = agent-builder 본문 + 요청으로 여는 턴(agent_prompt).
 """
 # Agentic mode slash commands and skills (2026-10-19, phase 3): the built-in command list, splitting '/name args',
 # loading, validating and expanding folder and global commands and skills, the skills prompt and the /help text.
@@ -28,6 +31,10 @@
 # - Names match ^[a-z0-9][a-z0-9_-]{0,39}$; 50 items and 20,000-char bodies at most; link files pointing outside the
 #   folder are never read.
 # - This module never imports agentic_store (the store calls it to validate settings); agentic_exec is imported lazily.
+# - Phase 6 G (2026-12-27): built-in skills are skills shipped with the server (app/builtin_skills/<name>/SKILL.md, agent-builder for
+#   now). Lookups and the skills prompt put them before folder and global skills, which can never shadow them (left out of lists and
+#   lookups, refused when saving global ones). The slash list (list_all) leaves them out (the built-in command /agent is the way in).
+#   The built-in command /agent <request> opens a turn with agent-builder's body plus the request (agent_prompt).
 
 from __future__ import annotations
 
@@ -64,8 +71,18 @@ BUILTINS = [
     {"name": "skills", "description": "쓸 수 있는 스킬 목록을 봅니다", "args": ""},
     {"name": "hooks", "description": "적용 중인 훅 목록을 봅니다", "args": ""},
     {"name": "connectors", "description": "이 세션에 연결된 도구 목록을 봅니다", "args": ""},
+    # 6차 G: 에이전트 만들기 절차(내장 스킬 agent-builder)로 여는 턴 / phase 6 G: a turn opened with the agent-builder procedure
+    {"name": "agent", "description": "에이전트를 만들거나 고칩니다", "args": "<요청>"},
 ]
 BUILTIN_NAMES = frozenset(b["name"] for b in BUILTINS)
+
+# ── 내장 스킬(6차 G, 2026-12-27): app/builtin_skills/<이름>/SKILL.md, 모듈을 읽을 때 한 번 불러온다 ──
+# Built-in skills (phase 6 G): app/builtin_skills/<name>/SKILL.md, loaded once at import
+BUILTIN_SKILLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "builtin_skills")
+AGENT_SKILL = "agent-builder"
+AGENT_NO_REQUEST = ("(요청이 비어 있다) 다른 일을 하기 전에 ask_user 로 어떤 에이전트를 만들지 묻는다: 무엇을 받아서 무엇을 내놓는 "
+                    "에이전트인가.")
+AGENT_ALREADY_READ = "(이 절차는 아래에 이미 펼쳐 두었다. skill 도구로 agent-builder 를 다시 읽지 않는다)"
 
 # '/' 다음 첫 글자는 공백 · '/' 가 아니다(경로 · '//' 주석은 명령이 아니다) / no space or '/' right after the slash
 _SLASH_RE = re.compile(r"^\s*/([^\s/]\S*)(?:\s+(.*))?$", re.DOTALL)
@@ -148,6 +165,31 @@ def _args_hint(meta: dict, body: str) -> str:
     return hint or ("[인자]" if "$ARGUMENTS" in body else "")
 
 
+def _load_builtin_skills() -> list[dict]:
+    """내장 스킬(6차 G): app/builtin_skills/<이름>/SKILL.md → [{"name", "description", "body", "dir": "", "files": [], "source":
+    "builtin"}](이름순). 이름 = front matter 의 name(규칙에 맞을 때) 또는 폴더 이름. 읽지 못하거나 빈 것은 건너뛴다
+    Built-in skills (phase 6 G): app/builtin_skills/<name>/SKILL.md → the skill dicts by name; name = the front-matter name when
+    valid, else the folder name; unreadable or empty ones are skipped"""
+    out, seen = [], set()
+    for entry in _listdir(BUILTIN_SKILLS_DIR):
+        p = os.path.join(BUILTIN_SKILLS_DIR, entry, SKILL_FILE)
+        try:
+            with open(p, "rb") as f:
+                text = f.read(FILE_MAX_BYTES).decode("utf-8-sig")
+        except (OSError, UnicodeDecodeError):
+            continue
+        meta, body = parse_front_matter(text)
+        name = str(meta.get("name") or "").strip().lower()
+        if not NAME_RE.match(name):
+            name = entry.lower()
+        if not body.strip() or not NAME_RE.match(name) or name in seen or name in BUILTIN_NAMES:
+            continue
+        seen.add(name)
+        out.append({"name": name, "description": _describe(meta, body), "body": body[:MAX_BODY], "dir": "", "files": [],
+                    "source": "builtin"})
+    return out
+
+
 # ────────────────────────────────────────────────────────
 # 폴더에서 불러오기 / loading from the folder
 # ────────────────────────────────────────────────────────
@@ -181,6 +223,27 @@ def _listdir(path: str) -> list[str]:
         return sorted(os.listdir(path))
     except OSError:
         return []
+
+
+BUILTIN_SKILLS = _load_builtin_skills()
+BUILTIN_SKILL_NAMES = frozenset(s["name"] for s in BUILTIN_SKILLS)
+
+
+def builtin_skill(name) -> dict | None:
+    """내장 스킬 하나(없으면 None) / one built-in skill or None"""
+    n = str(name or "").strip().lower()
+    return next((dict(s) for s in BUILTIN_SKILLS if s["name"] == n), None)
+
+
+def agent_prompt(args) -> str:
+    """/agent <요청> 의 모델 글: agent-builder 본문 + 요청(비면 무엇을 만들지 먼저 묻게 한다). 내장 스킬이 없으면 요청만
+    The model text of /agent <request>: agent-builder's body plus the request (empty: ask first what to build); the request alone
+    when the built-in skill is missing"""
+    req = str(args if args is not None else "").strip()
+    sk = builtin_skill(AGENT_SKILL)
+    if sk is None:
+        return req or AGENT_NO_REQUEST
+    return f"[스킬 '{AGENT_SKILL}'] {AGENT_ALREADY_READ}\n{sk['body']}\n\n[요청]\n{req or AGENT_NO_REQUEST}"
 
 
 def load_folder_commands(folder) -> list[dict]:
@@ -296,6 +359,8 @@ def _item(item, i: int, label: str) -> dict:
         raise ValueError(f"{label} {i}: 이름은 영문 소문자 · 숫자 · _ · - 로 1~40자이고 영문 소문자나 숫자로 시작합니다")
     if name in BUILTIN_NAMES:
         raise ValueError(f"{label} {i}: 내장 명령과 같은 이름은 쓸 수 없습니다: {name}")
+    if name in BUILTIN_SKILL_NAMES:   # 6차 G: 내장 스킬은 덮을 수 없다 / phase 6 G: built-in skills cannot be shadowed
+        raise ValueError(f"{label} {i}: 내장 스킬과 같은 이름은 쓸 수 없습니다: {name}")
     desc = item.get("description")
     if desc is None:
         desc = ""
@@ -374,13 +439,16 @@ def _commands(folder, settings) -> dict:
     return merged
 
 
-def _skills(folder, settings) -> dict:
-    """스킬 = 전역 위에 폴더(같은 이름은 폴더), 내장 이름 제외 / skills, the folder over the global ones"""
-    merged = {}
+def _skills(folder, settings, builtin: bool = True) -> dict:
+    """스킬 = (내장 먼저) + 전역 위에 폴더(같은 이름은 폴더), 내장 명령 · 내장 스킬 이름은 폴더 · 전역이 쓸 수 없다(6차 G). builtin=False 면
+    내장 스킬은 빼고(슬래시 목록) / skills: built-ins first, then the folder over the global ones; folder and global items can never
+    take a built-in command or built-in skill name (phase 6 G); builtin=False leaves the built-in skills out (the slash list)"""
+    merged = {s["name"]: dict(s) for s in BUILTIN_SKILLS} if builtin else {}
     for s in _lenient((settings or {}).get("skills"), "스킬"):
-        merged[s["name"]] = {**s, "dir": "", "files": [], "source": "global"}
+        if s["name"] not in BUILTIN_SKILL_NAMES:
+            merged[s["name"]] = {**s, "dir": "", "files": [], "source": "global"}
     for s in load_folder_skills(folder):
-        if s["name"] not in BUILTIN_NAMES:
+        if s["name"] not in BUILTIN_NAMES and s["name"] not in BUILTIN_SKILL_NAMES:
             merged[s["name"]] = s
     return merged
 
@@ -410,9 +478,10 @@ def list_all(folder, settings, connectors_count=0) -> list[dict]:
     """/commands 목록 [{"name", "description", "source": builtin|folder|global|skill, "args"}]: 내장 먼저(이름순) 다음 사용자
     명령과 스킬(이름순). 내장과 겹치는 사용자 이름은 빼고, 명령과 겹치는 스킬도 뺀다(/이름 은 명령이 이긴다).
     The /commands list: built-ins first (by name), then user commands and skills (by name). User names clashing with a
-    built-in are left out, and so are skills clashing with a command (/name runs the command)."""
+    built-in are left out, and so are skills clashing with a command (/name runs the command).
+    6차 G: 내장 스킬(agent-builder)은 싣지 않는다(내장 명령 /agent 가 입구다) / phase 6 G: built-in skills are not listed (/agent is the way in)"""
     cmds = _commands(folder, settings)
-    skills = [s for s in _skills(folder, settings).values() if s["name"] not in cmds]   # 명령이 이긴다 / commands win
+    skills = [s for s in _skills(folder, settings, builtin=False).values() if s["name"] not in cmds]   # 명령이 이긴다 / commands win
     try:
         n_conn = int(connectors_count or 0)
     except (TypeError, ValueError):
@@ -447,13 +516,16 @@ def expand(body, args) -> str:
 
 
 def skills_prompt(folder, settings) -> str:
-    """시스템 프롬프트용 스킬 목록 "[사용 가능한 스킬]\\n- name: description"(이름순 30개), 스킬이 없으면 ""
-    The skills list for the system prompt (30 by name), "" without skills"""
-    skills = sorted(_skills(folder, settings).values(), key=lambda s: s["name"])
+    """시스템 프롬프트용 스킬 목록 "[사용 가능한 스킬]\\n- name: description": 내장 스킬 먼저(6차 G), 그다음 폴더 · 전역 스킬 이름순 30개.
+    스킬이 없으면 "" / the skills list for the system prompt: built-in skills first (phase 6 G), then folder and global ones, 30 by
+    name; "" without skills"""
+    every = _skills(folder, settings)
+    skills = [every[s["name"]] for s in BUILTIN_SKILLS if s["name"] in every]
+    skills += sorted((s for s in every.values() if s.get("source") != "builtin"), key=lambda s: s["name"])[:SKILLS_PROMPT_MAX]
     if not skills:
         return ""
     lines = ["[사용 가능한 스킬]"]
-    for s in skills[:SKILLS_PROMPT_MAX]:
+    for s in skills:
         d = _one_line(s.get("description"), 200)
         lines.append(f"- {s['name']}: {d}" if d else f"- {s['name']}")
     return "\n".join(lines)

@@ -544,8 +544,9 @@ test('tool requests from the stream run in the folder: list, read (text, documen
   assert.deepEqual(res('doc'), { text: '문서 본문', size: 8, binary: false, extracted: true, truncated: false });
   assert.deepEqual(db.extracts, [{ q: { acting_user_id: '' }, filename: 'report.docx', acting: '' }]);   // multipart file + acting_user_id 폼 필드 / form field
   assert.deepEqual(res('bin'), { text: '', size: 12, binary: true, extracted: false, truncated: false });
+  // 모르는 op = unsupported(계약 5 덧붙임 X4, 2026-12-27; 종전 exec) / an unknown op = unsupported (contract 5 addendum X4, 2026-12-27; exec before)
   assert.deepEqual([code('up'), code('abs'), code('root'), code('missing'), code('dir'), code('notdir'), code('nolist'), code('big'), code('odd')],
-    [[false, 'outside'], [false, 'outside'], [false, 'outside'], [false, 'notfound'], [false, 'isdir'], [false, 'notdir'], [false, 'notfound'], [false, 'toolarge'], [false, 'exec']]);
+    [[false, 'outside'], [false, 'outside'], [false, 'outside'], [false, 'notfound'], [false, 'isdir'], [false, 'notdir'], [false, 'notfound'], [false, 'toolarge'], [false, 'unsupported']]);
   assert.deepEqual([A('up').result, A('missing').error, A('nolist').error, A('odd').error], [null, '파일이 없습니다: nope.txt', '폴더가 없습니다: nope', '알 수 없는 요청입니다: rename']);
 
   // 쓰기(먼저 끝낸 뒤 훑기 · 검색) / writes first, then walk and grep

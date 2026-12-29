@@ -161,9 +161,22 @@ def _cap(s: str) -> str:
     return s[:DETAIL_MAX - len(note)] + note
 
 
-def call(connector_id, inputs_json) -> tuple[bool, str, str, dict]:
+def call_observed(connector_id, inputs_json, expected_kind=None):
+    # Select the adapter signature before dispatch. Never try the operation twice on TypeError.
+    import inspect
+    if "observe" not in inspect.signature(call).parameters:
+        return call(connector_id, inputs_json or "")
+    return call(connector_id, inputs_json, data=True, observe=True, expected_kind=expected_kind)
+
+
+def call(connector_id, inputs_json, data: bool = False, *, observe: bool = False,
+         expected_kind=None) -> tuple[bool, str, str, dict]:
     """MCP 도구 1회 호출 → (ok, summary "결과 n자" | 오류 요약, detail = 결과 글(6,000자) | 오류, {}). 예외를 올리지 않는다.
-    One MCP tool call → (ok, summary, detail, {}); never raises."""
+    data=True(에이전트 대화, 2026-12-27): 도구가 요약 글과 구조화 결과(structuredContent)를 함께 주면 그 JSON 도 '[구조화 결과]' 로
+    덧붙인다. observe=True 는 Agentic 작업 판단에 쓸 잘림·빈 결과·후속 페이지·업무 오류도 반환한다.
+    One MCP tool call → (ok, summary, detail, {}); never raises. data=True (agent chats, 2026-12-27) appends the structured result
+    as '[구조화 결과]' when the tool returns both a summary text and structuredContent (the text alone drops per-branch figures
+    and item lists). observe=True additionally returns status and pagination hints."""
     cid = str(connector_id if connector_id is not None else "").strip()
     if not cid:
         return False, "connector_id 없음", "connector_id 인자가 필요합니다", {}
@@ -172,6 +185,8 @@ def call(connector_id, inputs_json) -> tuple[bool, str, str, dict]:
         return False, "없는 도구", f"연결된 도구를 찾을 수 없습니다: {cid}", {}
     if not c.get("enabled"):
         return False, "꺼진 도구", f"관리 센터에서 꺼 둔 도구입니다: {c.get('name') or cid}", {}
+    if expected_kind is not None and expected_kind != ("read" if c.get("kind") == "read" else "action"):
+        return False, "도구 변경", "연결 도구의 실행 유형이 변경되었습니다. 도구를 다시 확인하세요.", {"refused": True}
     inputs, err = _parse_inputs(inputs_json)
     if err:
         return False, "입력 JSON 오류", err, {}
@@ -187,6 +202,32 @@ def call(connector_id, inputs_json) -> tuple[bool, str, str, dict]:
                 text = json.dumps(r["json"], ensure_ascii=False)
             except (TypeError, ValueError, RecursionError):   # 이상하거나 너무 깊은 결과 / odd or too deep
                 text = "(결과를 글로 바꾸지 못했습니다)"
-        return True, f"결과 {len(text):,}자", _cap(text) if text else "(결과 없음)", {}
+        elif data and text and r.get("json") is not None:
+            try:
+                blob = json.dumps(r["json"], ensure_ascii=False)
+            except (TypeError, ValueError, RecursionError):
+                blob = ""
+            if blob and blob not in text:   # 글이 곧 JSON 이면 겹쳐 싣지 않는다 / never doubled when the text is the JSON
+                text = f"{text}\n[구조화 결과]\n{blob}"
+                if observe and len(text) > DETAIL_MAX:
+                    text = f"[구조화 결과]\n{blob}\n[요약]\n{r['result_text']}"
+        meta = {}
+        if observe:
+            obj = r.get("json")
+            if obj is None and len(text) <= 100_000 and text.lstrip().startswith(("{", "[")):
+                try:
+                    obj = json.loads(text)
+                except (ValueError, RecursionError):
+                    pass
+            d = obj if isinstance(obj, dict) else {}
+            rows = next((d[k] for k in ("rows", "items", "data", "results", "value") if isinstance(d.get(k), list)), obj)
+            meta = {"truncated": len(text) > DETAIL_MAX, "empty": not text.strip() or rows == [] or obj == {},
+                    "more": any(d.get(k) for k in ("has_more", "hasMore", "next", "next_cursor", "nextCursor", "@odata.nextLink")),
+                    "rejected": d.get("success") is False or d.get("ok") is False or d.get("sent") is False or bool(d.get("error"))
+                                or str(d.get("status")).lower() in ("failed", "error", "rejected"),
+                    "pending": str(d.get("status")).lower() in ("pending", "queued", "running", "accepted", "processing"),
+                    "confirmed": d.get("success") is True or d.get("ok") is True or d.get("sent") is True
+                                 or str(d.get("status")).lower() in ("sent", "succeeded", "success", "completed", "delivered")}
+        return True, f"결과 {len(text):,}자", _cap(text) if text else "(결과 없음)", meta
     msg = str(r.get("error") or "도구 호출에 실패했습니다")
     return False, _one_line(msg, 80), _cap(msg), {}

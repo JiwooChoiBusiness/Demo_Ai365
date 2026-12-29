@@ -18,6 +18,7 @@ turns (rules file, bash refused, no hooks, no checkpoints, /clear, /commit refus
 tool-requests, extract (422 for txt, docx text, 413 over 20 MB), files 409, outputs/download 409 and the stream sending
 transient events as event: tool_request. No real LLM, real DB or network (temp DB, fake model, fake browser)."""
 import asyncio
+import base64
 import io
 import json
 import os
@@ -154,9 +155,12 @@ class FakeBrowser:
     def run(self, op: str, a: dict):
         if self.force is not None:
             return False, None, self.force[0], self.force[1]
+        fn = getattr(self, "op_" + op, None)
+        if fn is None:   # 모르는 op = unsupported(2026-12-26 수정 라운드 X4) / an unknown op is unsupported (fix round X4)
+            return False, None, "unsupported", ""
         try:
             rel = self.norm(a.get("path"))
-            return True, getattr(self, "op_" + op)(rel, a), "", ""
+            return True, fn(rel, a), "", ""
         except _Err as e:
             return False, None, e.code, e.msg
 
@@ -204,11 +208,34 @@ class FakeBrowser:
             raise _Err("isdir")
         old = None
         existed = rel in self.files
+        if existed and a.get("create_only"):   # X4: 새 파일로만 쓰라는데 있다 / create_only hit an existing file
+            raise _Err("exists")
         if existed and b"\x00" not in self.files[rel][:8192]:
             old = self.files[rel].decode("utf-8", errors="replace")
         text = str(a.get("text") or "")
         self.put(rel, text)
         return {"created": not existed, "bytes": len(text.encode("utf-8")), "old_text": old}
+
+    # X4(2026-12-26 수정 라운드): 바이트 그대로 읽고 쓰기 / byte-for-byte read and write (fix round X4)
+    def op_read_b64(self, rel, a):
+        if self.isdir(rel):
+            raise _Err("isdir")
+        if rel not in self.files:
+            raise _Err("notfound")
+        data = self.files[rel]
+        if len(data) > int(a.get("max_bytes") or 0):
+            raise _Err("too_big")
+        return {"b64": base64.b64encode(data).decode("ascii"), "size": len(data)}
+
+    def op_write_b64(self, rel, a):
+        if not rel or self.isdir(rel):
+            raise _Err("isdir")
+        existed = rel in self.files
+        if existed and a.get("create_only"):
+            raise _Err("exists")
+        data = base64.b64decode(str(a.get("b64") or ""))
+        self.put(rel, data)
+        return {"bytes": len(data), "created": not existed}
 
     def op_walk(self, rel, a):
         if rel in self.files:
@@ -454,16 +481,23 @@ class ToolsTests(BrowserCase):
         s = agentic_store.get_session(self.sid)
         st = agentic_store.get_settings()
         top = self.names(agentic_tools.specs_for(s, st))
-        self.assertEqual(top, ["read_file", "list_dir", "glob", "grep", "write_file", "edit_file", "web_search", "fetch_page",
-                               "task"])
+        # 6차(2026-12-27): save_pdf 도 내 컴퓨터 폴더에서 된다(read · write_b64) / phase 6: save_pdf works in browser folders too
+        # 6차 D · M(2B): 내 컴퓨터 폴더에서도 ask_user · todo_write(플랜 모드는 ask_user 만) / phase 6: both here too, plan mode ask_user only
+        # 6차 G(3단계): 내장 스킬 agent-builder 로 skill 이 늘 있고 agent_test 가 끝에 붙는다(내 컴퓨터 폴더도) / phase 6 G: skill
+        # through the built-in agent-builder and agent_test at the end, browser folders included
+        self.assertEqual(top, ["read_file", "view_file", "list_dir", "glob", "grep", "write_file", "edit_file", "save_pdf", "web_search",
+                               "fetch_page", "skill", "task", "ask_user", "todo_write", "agent_test"])
         self.assertNotIn("bash", self.names(agentic_tools.specs_for(s, st, "reviewer")))
         self.assertNotIn("task_output", self.names(agentic_tools.specs_for(s, st, "worker")))
         self.assertEqual(self.names(agentic_tools.specs_for({**s, "perm_mode": "plan"}, st)),
-                         ["read_file", "list_dir", "glob", "grep", "web_search", "fetch_page", "task"])
+                         ["read_file", "view_file", "list_dir", "glob", "grep", "web_search", "fetch_page", "skill", "task",
+                          "ask_user"])
         self.assertIn("bash", agentic_tools.TOOL_NAMES)                              # 이름 목록은 그대로 / names unchanged
-        # 전역 스킬만 센다(폴더 이름을 서버 경로로 보지 않는다) / global skills only
-        self.assertFalse(agentic_tools.has_skills(s, st))
-        self.assertTrue(agentic_tools.has_skills(s, {**st, "skills": [{"name": "style", "description": "d", "body": "b"}]}))
+        # 전역 스킬만 센다(폴더 이름을 서버 경로로 보지 않는다, 내장 스킬을 빼고 본다) / global skills only (built-in left out)
+        self.assertFalse(agentic_tools.has_skills(s, st, builtin=False))
+        self.assertTrue(agentic_tools.has_skills(s, st))   # 내장 스킬(6차 G) / the built-in skill (phase 6 G)
+        self.assertTrue(agentic_tools.has_skills(s, {**st, "skills": [{"name": "style", "description": "d", "body": "b"}]},
+                                                 builtin=False))
         self.assertIsInstance(agentic_tools.make_executor(s, st), ab.BrowserExecutor)
         self.assertEqual(agentic_tools.allowed_roots(s, st), [])
 

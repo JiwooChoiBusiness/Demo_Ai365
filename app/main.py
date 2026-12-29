@@ -16,7 +16,7 @@ if __package__ in (None, ""):
 
 load_dotenv()
 
-from app import access, access_api, actions_api, agent_connections, agentic_api, agentic_store, analytics, boards, boards_api, boards_migrate, browse, chats_api, collections_api, collections_store, connectors, connectors_api, data_api, db, docgen, docgen_api, edu_agent, edu_api, flow_api_call, flows, flows_api, groupware, groupware_api, gw_work_api, home_widgets, home_widgets_api, kb, kb_log, knowledge_agents, knowledge_agents_api, live_api, live_usage, mcmail, mcmail_api, mcp_api, mcp_servers, mock_apis, mock_kagent, mock_mcosmetic, mock_mcosmetic_mcp, mock_mcp, model_settings, myfiles, report_dash, reports, reports_api, resources_api, runs, schedules, schedules_api, security_api, security_store, skill_files, smart_actions, smart_actions_api, upload_guard, work_agents, work_agents_api  # noqa: E402
+from app import access, access_api, actions_api, agent_connections, agent_samples, agentic_api, agentic_store, agents_api, analytics, boards, boards_api, boards_migrate, browse, chats_api, collections_api, collections_store, connectors, connectors_api, data_api, db, docgen, docgen_api, edu_agent, edu_api, flow_api_call, flows, flows_api, groupware, groupware_api, gw_work_api, home_widgets, home_widgets_api, kb, kb_log, knowledge_agents, knowledge_agents_api, live_api, live_usage, mcmail, mcmail_api, mcp_api, mcp_servers, mock_apis, mock_kagent, mock_mcosmetic, mock_mcosmetic_mcp, mock_mcp, model_settings, myfiles, report_dash, reports, reports_api, resources_api, runs, schedules, schedules_api, security_api, security_store, skill_files, smart_actions, smart_actions_api, upload_guard, work_agents, work_agents_api  # noqa: E402
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 MOCKUP_PATH = BASE_DIR / "frontend" / "ai365-mockup.html"
@@ -112,6 +112,7 @@ kb_log.init_kb_log()  # AI Batch Log(2026-09-16): 인덱싱 처리 이력 테이
 upload_guard.init_upload_guard()  # 업로드 검증(2026-10-01, 관리 센터 › 로컬 설정): 키워드 · 사용 토글, 처음 1회 키워드 10개 · 켬 / upload validation keywords and switch, ten seeded once with validation on
 live_usage.init()  # 채팅 위젯(2026-10-06): 구글 지도 · 장소 월 사용량 카운터(무료량의 90%에서 멈춤) / monthly Google Maps usage counters, stopping at 90% of the free tier
 agentic_store.init_agentic()  # Agentic 모드(2026-10-19): 세션 · 이벤트 · 작업 · 설정 테이블, 기동 때 running · waiting 세션 → stopped / tables, and leftover running or waiting sessions become stopped on boot
+agent_samples.seed()  # 예시 에이전트(2026-12-27, docs/agent-deploy.md): AI Agent 기본 예시 여섯 개, 예시마다 한 번만, AGENT_SAMPLES=0 이면 끔 / six sample agents, once each
 home_widgets.init_home_widgets()  # 홈 대시보드(2026-11-13, docs/widget-agent.md): 사람별 배치(home_dash_config) · 만든 위젯(home_widgets) 표 / per-person layout and made-widget tables
 agent_connections.init_agent_connections()  # 위젯 에이전트 연결 · 비밀 보관소 · 관리자 승인(2026-12-02 · 12-04, docs/widget-agent.md 16 · 17절) / widget-agent connections, vault and admin approval
 kb.index_all_background()  # data/knowledge/ 변경 자동 감지(증분 인덱싱)
@@ -235,6 +236,7 @@ app.include_router(schedules_api.router_global)  # 예약 작업(사이드바 �
 app.include_router(schedules_api.router)  # 컬렉션 예약 — CRUD·지금 실행(실행은 schedules.lifespan 루프)
 # Collection schedules — CRUD & run-now (execution rides the schedules.lifespan loop)
 app.include_router(agentic_api.router)  # Agentic 모드(2026-10-19): 세션 · 메시지 · 승인 · 이벤트 SSE · 파일 · 작업 · 설정 / sessions, messages, approvals, event SSE, files, tasks, settings
+app.include_router(agents_api.router)  # 배포된 에이전트(2026-12-26, docs/agent-deploy.md): 묶음 · 배포 · 판 · 대화(/api/agents) / deployed agents: bundles, deploys, versions, chats
 app.include_router(home_widgets_api.router)  # 홈 대시보드(2026-11-13): 배치 저장 · 만든 위젯 만들기 · 고치기 · 지우기 · 데이터(/api/home) / home dashboard layout and made widgets
 
 
@@ -281,6 +283,11 @@ def index() -> str:
     agentic_js = STATIC_DIR / "agentic.js"
     if agentic_js.exists():
         tag += f'<script src="/static/agentic.js?v={int(agentic_js.stat().st_mtime)}"></script>'
+    # AI Agent 화면(2026-12-26, docs/agent-deploy.md): 배포된 에이전트 목록 · 대화, agentic.js 뒤(그 폴더 실행기를 빌려 쓴다), 파일이 있을 때만
+    # The AI Agent screen (2026-12-26): deployed agents and their chats, after agentic.js (it borrows its folder executor), only when the file exists
+    ai_agent_js = STATIC_DIR / "ai_agent.js"
+    if ai_agent_js.exists():
+        tag += f'<script src="/static/ai_agent.js?v={int(ai_agent_js.stat().st_mtime)}"></script>'
     # 리소스 선택 대화 상자(2026-10-28, Dev 원본 정렬 명세 1.1): 입력 카드 "리소스 센터" 칩 → Dev "리소스 선택" 대화 상자 · 칩 모양 · 홈 코치 툴팁.
     # adapter.js 뒤에 둔다(AI365_SMF_HOOKS 와 ai365SelectionSnapshot 을 감싼다), 파일이 있을 때만
     # Resource picker (2026-10-28, Dev-original alignment spec 1.1): the composer "Resource Center" chip opens the Dev "Select

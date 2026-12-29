@@ -28,7 +28,13 @@ from app import agentic_api, agentic_exec, agentic_runner as runner, agentic_sto
 from app import settings as app_settings
 
 MODELS = ["gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
-FEATURES = {"stream": True, "retry": True, "effort": True, "preview": True, "rules": True}
+# agents · code_run(2026-12-26, 에이전트 배포 계약 H): 격리 실행은 setUp 이 끈다 / agents and code_run; setUp switches the runner off
+# 6차(2026-12-27): pdf = save_pdf 를 쓸 수 있다 / phase 6: pdf = save_pdf is available
+FEATURES = {"stream": True, "retry": True, "effort": True, "preview": True, "rules": True, "agents": True, "code_run": False,
+            "pdf": True, "file_pick": True,   # file_pick: 6차 F 배포 ① 파일 고르기 / phase 6 F, deploy step 1
+            "view": True, "attach_images": True,   # 6차 L · L2(2A): 그림으로 보기 · 그림 붙이기 / phase 6 L, L2: viewing and attaching
+            "ask": True, "checks": True, "todo": True,   # 6차 D · C · M(2B): 되묻기 · 턴 끝 검사 · 할 일 / phase 6 D, C, M
+            "agent_test": True}   # 6차 G(3단계): 에이전트 시험 / phase 6 G (stage 3): the agent test
 LONG = "앞부분이 사십 자를 넘겨 바로 화면으로 보내지는 조각입니다. 정말 길어요."   # DELTA_CHARS(40) 이상 / at least 40 chars
 
 
@@ -155,6 +161,8 @@ class P4Case(unittest.IsolatedAsyncioTestCase):
             f.write("# 데모\nThis is teh demo.\n")
         agentic_store.put_settings({"allowed_folders": [self.root], "deny_commands": [r"\bdanger_word\b"]})
         self.sid = agentic_store.create_session("", self.folder)["id"]
+        # 격리 실행(2026-12-26)은 이 PC 의 docker 와 무관하게 꺼 둔다(깃발 code_run 이 늘 false) / the isolated runner is off here
+        self.stack.enter_context(patch.object(app_settings, "SANDBOX_ENGINE", "none", create=True))
         runner.REGISTRY.clear()
         runner.SUBS.clear()
         runner._BUSY.clear()
@@ -164,6 +172,9 @@ class P4Case(unittest.IsolatedAsyncioTestCase):
         self.stack.enter_context(patch("app.llm.generate_grounded_meta", side_effect=AssertionError("unexpected web")))
         self.stack.enter_context(patch("app.llm.generate_calls", side_effect=AssertionError("unexpected generate_calls")))
         self.stack.enter_context(patch("app.notify.send_mail", side_effect=AssertionError("unexpected mail")))
+        # 6차 O': 혼잡하면 기다렸다 다시(기본 180초)는 이 파일의 '바로 오류' 시험과 맞지 않아 끈다(기다림은 test_agentic_phase6_models 가 본다)
+        # Phase 6 O': the busy wait (180 s by default) is off here, where tests expect an error at once (phase6_models tests the wait)
+        self.stack.enter_context(patch.object(app_settings, "AGENTIC_BUSY_WAIT_SEC", 0.0))
         self.app = FastAPI()
         self.app.include_router(agentic_api.router)
 
@@ -407,7 +418,8 @@ class StreamTests(P4Case):
         answer = self.of("assistant")[-1]
         self.assertEqual(answer["text"], "비스트림 답")
         self.assertRegex(answer["rid"], r"^r[0-9a-f]{7}$")
-        self.assertEqual(seen, [{}])                                                  # 생각 설정 · 첫 응답 제한 없음 / no extras
+        # 생각 설정 · 첫 응답 제한 없음(6차: trace · floor · halt(2A 수정)만 더해진다) / no thinking or limit (phase 6 adds trace, floor, halt)
+        self.assertEqual([{k: v for k, v in kw.items() if k not in ("trace", "floor", "halt")} for kw in seen], [{}])
         got = (await self.req("GET", "/api/agentic/settings?acting_user_id=")).json()
         self.assertEqual(got["features"], {**FEATURES, "stream": False})
 
@@ -485,7 +497,10 @@ class EffortTests(P4Case):
         self.stack.enter_context(patch("app.llm.generate_calls", side_effect=calls))
         runner.start_turn(self.sid, "맡겨")
         await self.finish()
-        self.assertEqual(child, [{}])
+        # 생각 설정 · 첫 응답 제한 · 모델 바닥이 없다(6차: 답한 모델 기록 trace 와 중단 표시 halt(2A 수정)만 더해진다)
+        # No thinking, limit or floor (phase 6: only trace and, since the stage-2A fix, the stop flag halt)
+        self.assertEqual([{k: v for k, v in kw.items() if k not in ("trace", "halt")} for kw in child], [{}])
+        self.assertIsInstance(child[0]["trace"], llm.CallTrace)
         self.assertEqual([s["thinking"] for s in fake.seen], ["high", "high"])
 
     async def test_a_refused_thinking_level_is_retried_once_without_it(self):
@@ -508,7 +523,11 @@ class EffortTests(P4Case):
         self.stack.enter_context(patch("app.llm.generate_calls", side_effect=calls))
         runner.start_turn(self.sid, "또")
         await self.finish()
-        self.assertEqual(seen, [{"thinking": "medium"}, {}])
+        # 6차 E · O': 맨 위 루프는 trace(답한 모델 기록) · floor(모델 바닥)도 받는다, 2A 수정: halt(중단 표시)도
+        # Phase 6: the top level also gets trace and floor; stage-2A fix: halt (the stop flag) too
+        self.assertEqual([{k: v for k, v in kw.items() if k not in ("trace", "floor", "halt")} for kw in seen],
+                         [{"thinking": "medium"}, {}])
+        self.assertEqual([kw.get("floor") for kw in seen], [app_settings.AGENTIC_MAIN_FLOOR] * 2)
         self.assertEqual(self.of("assistant")[-1]["text"], "비스트림도 됩니다")
 
     async def test_effort_is_checked_on_create_and_patch_and_reset_on_a_model_change(self):
@@ -689,26 +708,35 @@ class HistoryTests(P4Case):
                          [("user", "옛 요청", []), ("assistant", "먼저 봅니다.", ["read_file"]), ("assistant", "", ["glob"]),
                           ("assistant", "옛 답", [])])
 
-    def test_only_recent_turns_within_the_budget_carry_rounds(self):
-        for n in range(3):
+    def test_every_turn_carries_its_rounds_without_turn_or_char_caps(self):
+        # 6차 K: 4차의 최근 6턴 · 12만 자 상한(HISTORY_TOOL_TURNS · HISTORY_TOOL_CHARS)은 없앴다. 압축 지점 뒤의 모든 턴이 원래 모양으로 실리고
+        # 예산은 턴 시작의 압축이 맡는다(test_agentic_phase6_memory) / Phase 6 K: phase 4's 6-turn and 120,000-char caps are gone; every
+        # turn after the compaction point rides in its original shape and the turn-start compaction keeps the budget (phase6_memory)
+        for n in range(8):
             self.rec(("user", {"text": f"요청{n}"}), self.call(f"c{n}", "read_file", {"path": f"f{n}.txt"}, rid=f"r{n}"),
                      self.result(f"c{n}", "read_file", "y" * 300), ("assistant", {"text": f"답{n}", "rid": f"z{n}"}))
-        with patch.object(runner, "HISTORY_TOOL_TURNS", 2):
-            hist = runner._history(self.sid, 1 << 62)
-        self.assertEqual([m["role"] for m in hist], ["user", "assistant", "user", "assistant", "tool", "assistant", "user", "assistant",
-                                                     "tool", "assistant"])             # 맨 앞 턴은 글 한 쌍 / the oldest is a text pair
-        one = sum(runner._msg_chars(m) for m in hist[7:9])
-        with patch.object(runner, "HISTORY_TOOL_CHARS", one + 10):
-            hist = runner._history(self.sid, 1 << 62)
-        self.assertEqual([m["role"] for m in hist], ["user", "assistant", "user", "assistant", "user", "assistant", "tool", "assistant"])
-        self.assertEqual(hist[3], {"role": "assistant", "content": "답1"})             # 넘치는 턴부터 글 한 쌍 / text pairs from the overflow
+        hist = runner._history(self.sid, 1 << 62)
+        self.assertEqual([m["role"] for m in hist], ["user", "assistant", "tool", "assistant"] * 8)
+        self.assertEqual([m["content"] for m in hist[3::4]], [f"답{n}" for n in range(8)])
+        self.assertFalse(hasattr(runner, "HISTORY_TOOL_TURNS") or hasattr(runner, "HISTORY_TOOL_CHARS"))
 
-    def test_a_retried_turn_and_its_rounds_are_left_out(self):
-        self.rec(("user", {"text": "같은 요청"}), self.call("c1", "read_file", {"path": "a.txt"}, rid="r1"),
-                 self.result("c1", "read_file"), ("error", {"message": "x", "retryable": True}), ("status", {"state": "error"}),
+    def test_a_retried_turn_without_calls_is_left_out_and_one_with_calls_is_continued(self):
+        # 도구 결과가 없는 끊긴 턴은 4차처럼 뺀다(같은 요청이 두 번 들어가지 않게) / a cut-off turn without results goes, as in phase 4
+        self.rec(("user", {"text": "같은 요청"}), ("error", {"message": "x", "retryable": True}), ("status", {"state": "error"}),
                  ("user", {"text": "같은 요청", "retry_of": 1}), ("assistant", {"text": "다시 한 답", "rid": "r2"}))
         self.assertEqual(runner._history(self.sid, 1 << 62), [{"role": "user", "content": "같은 요청"},
                                                               {"role": "assistant", "content": "다시 한 답"}])
+        # 6차 K: 도구 결과가 있는 끊긴 턴은 남기고, 다시 시도 턴은 RETRY_NOTE 로 이어서 한다(이미 한 일을 되풀이하지 않게)
+        # Phase 6 K: a cut-off turn with results stays and the retry continues with RETRY_NOTE (no repeating finished work)
+        other = agentic_store.create_session("", self.folder)["id"]
+        agentic_store.record_events(other, [
+            ("user", {"text": "같은 요청"}), self.call("c1", "read_file", {"path": "a.txt"}, rid="r1"),
+            self.result("c1", "read_file"), ("error", {"message": "x", "retryable": True}), ("status", {"state": "error"}),
+            ("user", {"text": "같은 요청", "retry_of": 1}), ("assistant", {"text": "다시 한 답", "rid": "r2"})])
+        hist = runner._history(other, 1 << 62)
+        self.assertEqual([m["role"] for m in hist], ["user", "assistant", "tool", "user", "assistant"])
+        self.assertEqual((hist[0]["content"], hist[1]["calls"][0]["name"], hist[3]["content"], hist[4]["content"]),
+                         ("같은 요청", "read_file", runner.RETRY_NOTE, "다시 한 답"))
 
     def test_the_compaction_input_counts_the_rounds_too(self):
         self.rec(("user", {"text": "요청"}), self.call("c1", "read_file", {"path": "a.txt"}, rid="r1"),

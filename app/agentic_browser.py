@@ -21,6 +21,12 @@ API(showDirectoryPicker)로 사용자 PC 의 폴더를 열고(세션 kind = brow
   flags, \\A · \\Z · (?P<이름>) · (?P=이름) · {,n} · 맨 앞 ']' · \\a 번역, \\w · \\W 는 한글이 잡히게 넓힌 범위, JS 에 없는 구문
   (주석 · 원자 그룹 · 조건부 · 소유 수량자 · x · a · L 플래그 · \\U · \\N)은 거절. JS 식 (?<이름>) · \\k<이름> 도 받는다(py_pattern).
 - 이 모듈은 러너를 임포트하지 않는다(러너가 임포트 때 EMIT 을 건다, 순환 임포트 회피).
+- 6차(2026-12-27, 계약 B · N): read_b64 · write_b64 를 BrowserExecutor 로 옮겼다(Agentic 내 컴퓨터 폴더 세션도 쓴다). read_document = 문서를
+  read_b64(5MB)로 받아 서버의 agentic_docs 가 뽑는다(서버 폴더와 같은 결과 모양 · pages). 5MB 를 넘거나 화면이 옛 판(unsupported)이면
+  브라우저의 /extract 글로 줄 단위만(고지에 그 사정을 적는다), 10MB 를 넘으면 실패. save_pdf 용 read_source(글) · read_asset(같은 폴더의
+  그림 · CSS) · write_bytes(write_b64, 5MB)를 더했다.
+- 6차 G(2026-12-27): serve_locally(세션 id, fn) 로 건 세션은 request() 가 브라우저 대신 fn 에 묻는다(시험 실행 agent_test 의 서버 임시 작업
+  폴더, agentic_testfs.LocalFolder). 오류는 LocalOpError → 브라우저 답과 같은 문구의 BrowserOpError.
 """
 # Agentic mode browser executor (2026-10-20): the user's browser runs the file tools of a "folder on my computer" session.
 # On the deployed server (Azure) the server-side folder window (POST /pick-folder) cannot reach the user's computer, so the
@@ -47,11 +53,20 @@ API(showDirectoryPicker)로 사용자 PC 의 폴더를 열고(세션 kind = brow
 #   become ranges that match Korean; syntax JS lacks (comments, atomic groups, conditionals, possessive quantifiers, the
 #   x, a and L flags, \U, \N) is refused. JS-style (?<name>) and \k<name> are accepted too (py_pattern).
 # - This module never imports the runner (the runner sets EMIT at import, avoiding an import cycle).
+# - Phase 6 (2026-12-27, contract B, N): read_b64 and write_b64 moved to BrowserExecutor (Agentic browser-folder sessions use
+#   them too). read_document fetches a document with read_b64 (5 MB) and the server's agentic_docs extracts it (the server
+#   folder's result shape, pages included). Past 5 MB, or on an old screen (unsupported), the browser's /extract text is used
+#   by lines only (the notice says why); past 10 MB it fails. For save_pdf: read_source (text), read_asset (same-folder images
+#   and CSS) and write_bytes (write_b64, 5 MB).
+# - Phase 6 G (2026-12-27): for a session hooked with serve_locally(session id, fn), request() asks fn instead of a browser (the
+#   server temp folder of a test run, agent_test; agentic_testfs.LocalFolder). Errors are LocalOpError → BrowserOpError with the
+#   browser path's wording.
 
 from __future__ import annotations
 
 import asyncio
 import atexit
+import base64
 import logging
 import re
 import threading
@@ -61,7 +76,7 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Callable
 
-from app import agentic_exec, kst
+from app import agentic_docs, agentic_exec, kst
 from app.agentic_exec import ExecError, OutsideError, RefusedError
 
 logger = logging.getLogger("ai365.agentic")
@@ -81,10 +96,22 @@ BAD_REPLY_MSG = "브라우저의 답이 올바르지 않습니다"
 EXEC_FALLBACK_MSG = "브라우저에서 실행하지 못했습니다"
 RULE_FILES = ("AGENTS.md", "AI365.md")   # = agentic_runner.RULE_FILES (러너를 임포트하지 않는다 / the runner is not imported)
 RULES_CHARS = 20000                      # = agentic_runner.RULES_CHARS
-OPS = ("list", "read", "write", "walk", "grep")
+# read_b64 · write_b64(2026-12-26 수정 라운드 X4): 에이전트 대화의 work_put · work_get 이 글이 아닌 파일(xlsx · png · pdf)을 바이트
+# 그대로 옮긴다 / read_b64 and write_b64 (fix round X4): agent chats' work_put and work_get move non-text files byte for byte
+OPS = ("list", "read", "write", "walk", "grep", "read_b64", "write_b64")
 READ_ENCODINGS = ("utf-8", "utf-8-sig", "utf-16", "cp949")   # read 답의 encoding 으로 받는 값 / accepted read encodings
-ERROR_CODES = ("outside", "notfound", "isdir", "notdir", "binary", "toolarge", "denied", "exec")
-FINISHED_KEEP = 2000                     # 끝난 요청 id 를 기억하는 수(늦은 답 = done) / finished ids remembered (late answers → done)
+# exists = write 의 create_only 가 있는 파일에 닿음 · unsupported = 이 화면이 모르는 op · too_big = read_b64 의 max_bytes 초과(X4)
+# exists = a create_only write hit an existing file, unsupported = an op this screen does not know, too_big = past read_b64's max_bytes
+ERROR_CODES = ("outside", "notfound", "isdir", "notdir", "binary", "toolarge", "denied", "exec", "exists", "unsupported",
+               "too_big")
+# 모르는 op(옛 화면)의 문구. 아래 grep 정규식 거절 문구가 UNSUPPORTED_MSG 이름을 다시 써서(모듈을 읽고 나면 그 값) 이 문구는 따로 둔다
+# (6차에서 찾은 결함: 옛 화면의 'unsupported' 가 '정규식 오류' 로 보였다) / the unknown-op (old screen) wording; the grep regex refusal
+# below reuses the name UNSUPPORTED_MSG, so this one has its own (found in phase 6: 'unsupported' showed as a regex error)
+UNSUPPORTED_OP_MSG = "이 브라우저 화면이 그 작업을 지원하지 않습니다. 새로고침해 주세요"
+UNSUPPORTED_MSG = UNSUPPORTED_OP_MSG
+FINISHED_KEEP = 2000                    # 끝난 요청 id 를 기억하는 수(늦은 답 = done) / finished ids remembered (late answers → done)
+B64_MAX_BYTES = 5 * 1024 * 1024          # read_b64 · write_b64 파일 하나(화면 FS_B64_MAX 와 같다) / one file, = the screen's FS_B64_MAX
+NOT_TEXT_MSG = "글 파일이 아닙니다(PDF 로 만들 원본은 .html · .md · .txt 글 파일이어야 합니다)"
 
 # ── 레지스트리 / registry ──
 PENDING: dict[str, dict] = {}            # request_id → {id, session, op, args, created, ts, event, result, error, code, done}
@@ -105,9 +132,54 @@ class BrowserOpError(ExecError):
         self.code = str(code or "")
 
 
+# ── 서버 안에서 답하는 실행기(6차 G, 2026-12-27): 시험 실행(agent_test)의 합성 대화는 '쓰는 사람 폴더'가 서버 임시 작업 폴더다. 그 세션 id 에
+# fn(op, args) → 결과 dict 를 걸어 두면 request() 가 브라우저 대신 그 함수에 묻는다(실행기 · 판정 · 폴더 확인 코드는 그대로, 오류 문구도 같은
+# _message). 그 함수는 오류를 LocalOpError(code, error) 로 낸다(agentic_testfs.LocalFolder) ──
+# Executors answered inside the server (phase 6 G, 2026-12-27): a test run's synthetic chat (agent_test) has a server temp folder as the
+# user's folder. With fn(op, args) → result dict hooked to its session id, request() asks that function instead of a browser (the
+# executor, check and folder-probe code stays as it is; error wording comes from the same _message). The function raises
+# LocalOpError(code, error) on errors (agentic_testfs.LocalFolder)
+LOCAL: dict[str, Callable[[str, dict], dict]] = {}
+
+
+class LocalOpError(Exception):
+    """서버 안 실행기의 오류 코드(계약 B2 의 코드와 같다) / an error code of an in-server executor (contract B2's codes)"""
+
+    def __init__(self, code: str, error: str = ""):
+        super().__init__(error or code)
+        self.code = str(code or "") or "exec"
+        self.error = str(error or "")
+
+
+def serve_locally(session_id: str, fn: Callable[[str, dict], dict]) -> None:
+    """그 세션의 원시 op 를 fn 이 답하게 한다(시험 실행의 합성 대화) / route the session's primitive ops to fn (test runs)"""
+    with _LOCK:
+        LOCAL[str(session_id or "")] = fn
+
+
+def stop_serving(session_id: str) -> None:
+    with _LOCK:
+        LOCAL.pop(str(session_id or ""), None)
+
+
+def served_locally(session_id: str) -> bool:
+    """서버 안 실행기가 답하는 세션인가(화면 없이도 폴더 확인을 할 수 있다) / is the session served in the server"""
+    return str(session_id or "") in LOCAL
+
+
 def is_browser(session) -> bool:
-    """내 컴퓨터 폴더(브라우저) 세션인가 / is this a browser-folder session"""
-    return isinstance(session, dict) and session.get("kind") == "browser"
+    """내 컴퓨터 폴더(브라우저) 세션인가. 에이전트 대화(kind agent, 2026-12-26)도 참이다: 쓰는 사람 폴더는 브라우저가 다루고 그 folder 는
+    서버 경로가 아니므로, 서버 폴더를 쓰는 기능(규칙 파일 · 훅 · git · 체크포인트 · 명령 · 허용 폴더)은 모두 같은 자리에서 빠진다. 에이전트
+    대화만의 동작(묶음 · 도구 · 프롬프트)은 is_agent 로 따로 가른다.
+    Is this a browser-folder session? Agent chats (kind agent, 2026-12-26) count too: the user's folder is handled by the browser
+    and their folder is never a server path, so every server-folder feature (rules file, hooks, git, checkpoints, commands,
+    allowed folders) drops out at the same spots. What only agent chats do (bundle, tools, prompt) is split off with is_agent."""
+    return isinstance(session, dict) and session.get("kind") in ("browser", "agent")
+
+
+def is_agent(session) -> bool:
+    """에이전트 대화(배포된 에이전트, 2026-12-26)인가 / is this an agent chat (a deployed agent, 2026-12-26)"""
+    return isinstance(session, dict) and session.get("kind") == "agent"
 
 
 def server_folder(session):
@@ -170,6 +242,12 @@ def _message(op: str, args: dict, code, error) -> str:
         return "이진 파일은 읽을 수 없습니다"
     if c == "toolarge":
         return "파일이 너무 큽니다(10MB 초과)"
+    if c == "too_big":
+        return "파일이 너무 큽니다"
+    if c == "exists":
+        return f"파일이 이미 있습니다: {p}"
+    if c == "unsupported":
+        return UNSUPPORTED_OP_MSG
     if c == "denied":
         return "브라우저가 폴더 접근을 거부했습니다. 화면의 [허용] 을 누르세요"
     if c == "cancel":
@@ -193,8 +271,16 @@ def request(session_id: str, op: str, args: dict | None = None, timeout: float |
                            "browser requests cannot run on the event-loop thread")
     if op not in OPS:
         raise ValueError(f"모르는 op 입니다: {op}")
-    wait = BROWSER_TIMEOUT_SEC if timeout is None else timeout
     sid = str(session_id or "")
+    local = LOCAL.get(sid)
+    if local is not None:   # 6차 G: 서버 안 실행기(시험 실행) / phase 6 G: an in-server executor (test runs)
+        a = dict(args or {})
+        try:
+            res = local(op, a)
+        except LocalOpError as e:
+            raise BrowserOpError(_message(op, a, e.code, e.error), e.code) from None
+        return res if isinstance(res, dict) else {}
+    wait = BROWSER_TIMEOUT_SEC if timeout is None else timeout
     rid = "br" + uuid.uuid4().hex[:10]
     req = {"id": rid, "session": sid, "op": op, "args": dict(args or {}), "created": time.monotonic(),
            "ts": kst.now_iso(), "event": threading.Event(), "result": None, "error": None, "code": None, "done": False}
@@ -653,6 +739,108 @@ class BrowserExecutor(agentic_exec.Executor):
         return {"path": self._named(rel), "rel": rel, "replaced": replaced, "diff": diff, "added": added,
                 "removed": removed, "bytes": _int(w.get("bytes"), len(updated.encode("utf-8")))}
 
+    # ── 바이트 · 문서 · PDF(6차, 2026-12-27) / bytes, documents and PDFs (phase 6) ──
+    def read_b64(self, path, max_bytes: int = B64_MAX_BYTES) -> tuple[str, bytes]:
+        """폴더 파일을 바이트 그대로(read_b64, 5MB) → (rel, 바이트). 넘으면 브라우저가 too_big(BrowserOpError) / a file as bytes"""
+        rel = self.resolve(path)
+        if not rel:
+            raise ExecError("path 인자가 필요합니다")
+        r = self._req("read_b64", {"path": rel, "max_bytes": int(max_bytes)})
+        try:
+            data = base64.b64decode(str(r.get("b64") or ""), validate=True)
+        except ValueError as e:
+            raise ExecError(BAD_REPLY_MSG) from e
+        if len(data) > max_bytes:
+            raise ExecError("파일이 너무 큽니다")
+        return rel, data
+
+    def write_b64(self, path, data: bytes, create_only: bool = False) -> dict:
+        """바이트를 폴더 파일로(write_b64, 5MB) → {path, rel, bytes, created}. create_only 면 있는 파일에 exists(BrowserOpError)
+        Bytes into a folder file (write_b64, 5 MB); create_only raises exists for an existing file"""
+        rel = self.resolve(path)
+        if not rel:
+            raise ExecError("폴더입니다: .")
+        if _git_part(rel):
+            raise RefusedError(GIT_INTERNAL_MSG)
+        if len(data) > B64_MAX_BYTES:
+            raise ExecError(f"내 컴퓨터 폴더에는 파일 하나를 5MB 까지 쓸 수 있습니다(이 파일 {len(data) / 1024 / 1024:.1f}MB)")
+        args = {"path": rel, "b64": base64.b64encode(bytes(data)).decode("ascii")}
+        if create_only:
+            args["create_only"] = True
+        r = self._req("write_b64", args)
+        created = bool(r.get("created")) if "created" in r else bool(create_only)   # 화면이 알려 준 값 우선 / the screen's value first
+        return {"path": self._named(rel), "rel": rel, "bytes": _int(r.get("bytes"), len(data)), "created": created}
+
+    def read_document(self, path, pages=None, offset=None, limit=None, allow_outside: bool = False) -> dict:
+        """문서 → 서버 폴더와 같은 결과 모양(read_b64 로 받아 agentic_docs 가 뽑는다). 5MB 를 넘거나 화면이 옛 판이면 브라우저의 /extract
+        글로 줄 단위만(고지에 사정을 적는다) / a document in the server-folder result shape; past 5 MB or on an old screen, the
+        browser's /extract text by lines only (the notice says why)"""
+        rel = self.resolve(path)
+        if not rel:
+            raise ExecError("폴더입니다: .")
+        leaf = rel.rsplit("/", 1)[-1]
+        try:
+            _rel, data = self.read_b64(rel, max_bytes=min(B64_MAX_BYTES, agentic_exec.MAX_FILE_BYTES))
+        except BrowserOpError as e:
+            if e.code in ("too_big", "unsupported"):
+                return self._document_by_extract(rel, leaf, pages, offset, limit, e.code)
+            raise
+        try:
+            r = agentic_docs.read_document_safe(data=data, name=leaf, pages=pages, offset=offset, limit=limit,
+                                                max_chars=agentic_exec.doc_max_chars())
+        except agentic_docs.DocError as e:
+            raise ExecError(str(e)) from e
+        r.update(path=self._named(rel), rel=rel, size=len(data))
+        return r
+
+    def _document_by_extract(self, rel: str, leaf: str, pages, offset, limit, why: str) -> dict:
+        r = self._read_op(rel)   # 브라우저가 /extract 로 뽑은 글(10MB 까지) / the text the browser extracted through /extract
+        if r.get("binary"):
+            raise ExecError("이진 파일은 읽을 수 없습니다")
+        text = _text_of(r)
+        reason = ("5MB 가 넘는 파일이라 브라우저가 뽑은 글을 썼습니다" if why == "too_big" else
+                  "이 브라우저 화면이 옛 판이라 브라우저가 뽑은 글을 썼습니다(새로고침하면 쪽 범위를 쓸 수 있습니다)")
+        try:
+            out = agentic_docs.from_plain_text(text, leaf, pages=pages, offset=offset, limit=limit,
+                                               max_chars=agentic_exec.doc_max_chars(), reason=reason)
+        except agentic_docs.DocError as e:
+            raise ExecError(str(e)) from e
+        out.update(path=self._named(rel), rel=rel, size=_int(r.get("size")))
+        out["truncated"] = bool(out["truncated"] or r.get("truncated"))
+        return out
+
+    def read_source(self, path, allow_outside: bool = False) -> tuple[str, str]:
+        rel = self.resolve(path)
+        if not rel:
+            raise ExecError("폴더입니다: .")
+        r = self._read_op(rel)
+        if r.get("binary") or r.get("extracted"):
+            raise ExecError(NOT_TEXT_MSG)
+        text = _text_of(r)
+        if len(text.encode("utf-8")) > agentic_docs.PDF_SOURCE_MAX:
+            raise ExecError(f"원본이 너무 큽니다({agentic_docs.PDF_SOURCE_MAX // (1024 * 1024)}MB 까지)")
+        return text, rel.rsplit("/", 1)[0] if "/" in rel else ""
+
+    def read_asset(self, folder_key: str, ref: str, allow_outside: bool = False) -> bytes:
+        rel = self.resolve(f"{folder_key}/{ref}" if folder_key else ref)
+        _rel, data = self.read_b64(rel, max_bytes=agentic_docs.ASSET_MAX_BYTES)
+        return data
+
+    def write_bytes(self, path, data: bytes, allow_outside: bool = False, create_only: bool = False) -> dict:
+        return self.write_b64(path, data, create_only=create_only)
+
+    def read_bytes(self, path, max_bytes: int = B64_MAX_BYTES, allow_outside: bool = False) -> dict:
+        """read_b64 로 바이트 그대로 → {path, rel, data, size}. 상한은 max_bytes 와 5MB(read_b64) 중 작은 쪽, 넘으면 분명한 실패
+        Raw bytes through read_b64 → {path, rel, data, size}; the cap is the smaller of max_bytes and 5 MB, a clear failure past it"""
+        cap = max(1, min(int(max_bytes), B64_MAX_BYTES))
+        try:
+            rel, data = self.read_b64(path, max_bytes=cap)
+        except BrowserOpError as e:
+            if e.code in ("too_big", "toolarge"):
+                raise ExecError(f"파일이 너무 큽니다(내 컴퓨터 폴더에서는 {agentic_exec.size_text(cap)} 까지 읽을 수 있습니다)") from e
+            raise
+        return {"path": self._named(rel), "rel": rel, "data": data, "size": len(data)}
+
     # ── 목록 · 찾기 · 검색 / list, glob, grep ──
     def list_dir(self, path=None, allow_outside: bool = False) -> dict:
         rel = self.resolve(path)
@@ -683,7 +871,13 @@ class BrowserExecutor(agentic_exec.Executor):
             raise ExecError("pattern 에는 절대 경로나 .. 을 쓸 수 없습니다. 시작 폴더는 path 로 주세요")
         base = self.resolve(path)
         # 사용자 PC(Windows · macOS)는 대소문자를 가리지 않는다: 서버 OS 와 무관하게 무시 / user PCs ignore case, whatever the server OS
-        rx = re.compile(agentic_exec.glob_regex(pat).pattern, re.IGNORECASE)
+        agentic_exec.glob_regex(pat)   # 꼴 검사만(잘못된 패턴은 종전처럼 ExecError) / shape check only (bad patterns raise as before)
+        # 재검토 fix3 H4: 모델이 준 패턴을 서버 프로세스의 역추적 정규식으로 맞추지 않는다('*a*a*a…b' 하나로 서버 전체가 멈췄다) →
+        # 역추적 없는 glob 맞추기(시험 폴더 · 내 컴퓨터 폴더 세션 모두) / re-review fix3 H4: the model's pattern is not matched with a
+        # backtracking regex in the server process (one '*a*a*a…b' froze the server) → the backtracking-free matcher
+        from app import agentic_testfs   # 지연 임포트(agentic_testfs 가 이 모듈을 가져온다) / lazy import, agentic_testfs imports us
+        if len(pat) > agentic_testfs.GLOB_PATTERN_MAX:
+            raise ExecError("pattern 이 너무 깁니다")
         r = self._req("walk", {"path": base, "skip": sorted(agentic_exec._skip_dirs(pat)), "max": agentic_exec.SCAN_MAX})
         files = r.get("files")
         if not isinstance(files, list):
@@ -693,7 +887,7 @@ class BrowserExecutor(agentic_exec.Executor):
             if not isinstance(f, dict):
                 continue
             inner = _clean_rel(f.get("rel"))   # walk 의 rel = path 기준 / walk's rel is relative to `path`
-            if inner and rx.match(inner):
+            if inner and agentic_testfs.glob_match(pat, inner):
                 hits.append((_mtime_num(f.get("mtime")), inner))
         hits.sort(key=lambda h: (-h[0], h[1]))
         capped = bool(r.get("capped"))

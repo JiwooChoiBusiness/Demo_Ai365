@@ -7576,6 +7576,12 @@ renderAll();
 .ag-btn.pri{background:var(--primary);border-color:var(--primary);color:var(--ds-fg-on-brand);}
 .ag-btn.pri:hover{background:var(--primary-hover);color:var(--ds-fg-on-brand);}
 .ag-btn:disabled{opacity:.5;cursor:default;}
+/* 5차(2026-12-26, 계약 5 I): '격리 실행' 상태 한 줄(가능 = 성공 틴트, 불가 = 회색) / phase 5 (contract 5 I): the isolated-runtime status line (available = success tint, unavailable = grey) */
+.ag-sbx-row{margin-bottom:0;flex-wrap:wrap;}
+.ag-sbx{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:var(--ds-radius-4,4px);font-size:var(--ds-fs-caption-1);font-weight:600;white-space:nowrap;}
+.ag-sbx.ok{background:var(--ds-success-bg-1,#F1FAF1);color:var(--ds-success-fg-1,#0E700E);box-shadow:inset 0 0 0 1px var(--ds-success-border-1,#9FD89F);}
+.ag-sbx.no{background:var(--ds-bg-4,#EFF2FA);color:var(--muted);box-shadow:inset 0 0 0 1px var(--border);}
+.ag-sbx-tx{flex:1;min-width:0;font-size:var(--ds-fs-caption-1);color:var(--muted);overflow-wrap:anywhere;}
 /* Agentic 설정 2차 탭(2026-10-19): 설정 | 명령 · 스킬 | 훅 / phase 2 tabs: settings, commands and skills, hooks */
 .ag-tabs{margin:0 0 16px;}
 #pgAgenticScroll [hidden]{display:none;}
@@ -10682,7 +10688,7 @@ renderAll();
      lists the global commands and skills with an edit card (cmdEdit, AGS.data stays untouched until OK); the hooks tab is the global hooks table. */
   // 4차(2026-12-22, 계약 4 H3): redacted = 서버가 이 사용자에게 가린 칸(GET 응답 최상위 redacted, 예: hooks · deny_commands)
   // Phase 4 (2026-12-22, contract 4 H3): redacted = the fields the server hid from this user (the GET answer's top-level redacted, e.g. hooks, deny_commands)
-  var AGS = { data:null, host:'', models:[], loading:false, error:'', dirty:false, saving:false, tab:'settings', cmdEdit:null, redacted:[],
+  var AGS = { data:null, host:'', models:[], loading:false, error:'', dirty:false, saving:false, tab:'settings', cmdEdit:null, redacted:[], sandbox:null,
     // 폴더 고르기(2026-10-19): picker = 서버가 folder_picker 를 알림 · picking = 폴더 선택 창 대기 중 · browse = 입력칸 아래 탐색기 상태(null = 닫힘)
     // Folder picking: picker = the server advertises folder_picker; picking = a folder window in progress; browse = the explorer under the field (null = closed)
     picker:false, picking:false, browse:null, bTok:0 };
@@ -10722,6 +10728,18 @@ renderAll();
   function agRedacted(j){ return (j && Array.isArray(j.redacted)) ? j.redacted.map(String) : []; }
   function agHidden(k){ return AGS.redacted.indexOf(k)>=0; }
   function agHiddenHtml(k){ return '<div class="ag-set-hint ag-redacted" data-agredacted="'+k+'">슈퍼 관리자만 볼 수 있습니다</div>'; }
+  // 5차(2026-12-26, 계약 5 I): '격리 실행' 상태 한 줄 = GET 응답의 sandbox {available, engine, version, image, reason}. 서버가 주지 않으면(옛 서버) 카드가 없다.
+  // 가능하면 '사용 가능' + 엔진 · 버전, 아니면 '사용할 수 없음' + 서버의 이유(없으면 기본 문구). 엔진 · 버전 · 이유는 서버 글이라 번역하지 않는다
+  // Phase 5 (2026-12-26, contract 5 I): the 'Isolated runtime' status line = the GET answer's sandbox {available, engine, version, image, reason}; no card
+  // when the server sends none (older servers). Available shows the engine and version, otherwise 'Unavailable' with the server's reason (else the default note);
+  // the engine, version and reason are server text and stay untranslated
+  function agSandboxHtml(){
+    var s=AGS.sandbox; if(!s || typeof s!=='object') return '';
+    var ok=s.available===true, detail=ok ? [s.engine||'', s.version||''].filter(Boolean).join(' ') : String(s.reason||'');
+    return '<div class="bl-card ag-set-card" data-agsandbox="'+(ok?'ok':'no')+'"><div class="ag-set-tt">격리 실행</div><div class="ag-set-row ag-sbx-row">'
+      +'<span class="ag-sbx '+(ok?'ok':'no')+'">'+(ok?'사용 가능':'사용할 수 없음')+'</span>'
+      +(detail ? '<span class="ag-sbx-tx" data-i18n-skip>'+agEsc(detail)+'</span>' : (ok ? '' : '<span class="ag-sbx-tx">서버에 격리 실행 환경이 없습니다</span>'))+'</div></div>';
+  }
   // 응답에 없는 키는 기본값으로 채운다(목록 = [], notify_default = false) / keys missing from the response get defaults (lists = [], notify_default = false)
   function agNorm(d){
     d=d||{};
@@ -10738,6 +10756,7 @@ renderAll();
       fetch('/api/agentic/models').then(function(r){ return r.ok ? r.json() : {models:[]}; }).catch(function(){ return {models:[]}; })
     ]).then(function(res){
       AGS.data=agNorm(res[0].settings); AGS.host=res[0].host||''; AGS.models=(res[1]&&res[1].models)||[]; AGS.picker=!!res[0].folder_picker; AGS.redacted=agRedacted(res[0]);
+      AGS.sandbox=(res[0].sandbox && typeof res[0].sandbox==='object') ? res[0].sandbox : null;   // 5차 I / phase 5 I
       AGS.loading=false; AGS.dirty=false; agRenderAll();
     }).catch(function(e){ AGS.loading=false; AGS.error=(e&&e.message)||'불러오지 못했습니다'; agRenderAll(); });
   }
@@ -10797,7 +10816,8 @@ renderAll();
             +'<div class="ag-set-hint">여기에 걸리는 명령은 Auto 모드에서도 실행 전에 승인을 묻습니다.</div>')+'</div>'
       +'<div class="bl-card ag-set-card"><div class="ag-set-tt">예산</div>'
         +AG_BUDGETS.filter(function(x){ return x[0]!=='max_sessions_total' || tot; }).map(function(x){ return '<div class="ag-set-row"><label class="ag-set-lb">'+((x[0]==='max_sessions' && tot) ? '사용자당 동시 실행 세션' : x[1])+'</label><input type="number" min="'+x[2]+'" max="'+x[3]+'" step="1" class="ag-set-input num" data-agb="'+x[0]+'" value="'+agEsc(b[x[0]]==null?'':b[x[0]])+'"'+ro+'><span class="ag-numtip" data-agnumtip hidden></span></div>'; }).join('')
-        +'<div class="ag-set-hint">스텝이나 시간을 넘기면 세션이 멈추고 계속할지 묻습니다.</div></div>';
+        +'<div class="ag-set-hint">스텝이나 시간을 넘기면 세션이 멈추고 계속할지 묻습니다.</div></div>'
+      +agSandboxHtml();   // 5차 I: 격리 실행 상태 / phase 5 I: the isolated-runtime status
     agFoot();
     agI18n(el);
   }
@@ -10918,7 +10938,7 @@ renderAll();
     AGS.saving=true; agFoot();
     fetch('/api/agentic/settings', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({acting_user_id:'', settings:AGS.data})})
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok) throw new Error((j&&j.detail)||('HTTP '+r.status)); return j; }); })
-      .then(function(j){ AGS.saving=false; AGS.dirty=false; AGS.data=agNorm(j.settings||AGS.data); AGS.host=j.host||AGS.host; AGS.redacted=agRedacted(j); agRenderAll(); if(typeof toast==='function') toast('저장했습니다.'); })
+      .then(function(j){ AGS.saving=false; AGS.dirty=false; AGS.data=agNorm(j.settings||AGS.data); AGS.host=j.host||AGS.host; AGS.redacted=agRedacted(j); if(j.sandbox && typeof j.sandbox==='object') AGS.sandbox=j.sandbox; agRenderAll(); if(typeof toast==='function') toast('저장했습니다.'); })
       .catch(function(e){ AGS.saving=false; agFoot(); if(typeof toast==='function') toast((e&&e.message)||'저장하지 못했습니다'); });
   }
   /* ── 폴더 고르기(2026-10-19): [찾아보기] = POST /api/agentic/pick-folder(서버 PC 의 폴더 선택 창, 고른 경로는 #agFolderIn 에),

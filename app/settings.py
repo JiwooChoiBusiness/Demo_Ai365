@@ -128,6 +128,99 @@ AGENTIC_STREAM = os.getenv("AGENTIC_STREAM", "1").strip().lower() not in ("0", "
 # its first response (times 2 for effort medium, 3 for high). Defaults to GEMINI_FIRST_RESPONSE_SEC; 0 disables it. The non-stream
 # paths (subagents, AGENTIC_STREAM=0) have no limit.
 AGENTIC_FIRST_RESPONSE_SEC = float(os.getenv("AGENTIC_FIRST_RESPONSE_SEC", str(GEMINI_FIRST_RESPONSE_SEC)))
+# Agentic 명령 셸(2026-12-27, 6차 A): auto(기본) | bash | cmd. auto = Windows 면 Git Bash(AGENTIC_BASH → git.exe 옆의 bin\bash.exe →
+# C:\Program Files\Git\bin\bash.exe, System32 의 bash.exe(WSL)는 쓰지 않는다), 없으면 cmd. 그 밖의 OS 는 /bin/bash(없으면 /bin/sh).
+# 기동 뒤 처음 쓸 때 한 번 정한다(설정 GET 의 shell). / The Agentic command shell (2026-12-27, phase 6 A): auto (default) | bash |
+# cmd. auto = Git Bash on Windows (AGENTIC_BASH → bin\bash.exe next to git.exe → C:\Program Files\Git\bin\bash.exe; System32's
+# bash.exe (WSL) is never used), cmd when missing; /bin/bash (else /bin/sh) elsewhere. Decided once on first use (settings GET).
+AGENTIC_SHELL = (os.getenv("AGENTIC_SHELL", "auto") or "auto").strip().lower()
+AGENTIC_BASH = (os.getenv("AGENTIC_BASH", "") or "").strip()
+# save_pdf 의 한글 글꼴(2026-12-27, 6차 N): TrueType(.ttf) 경로. 비우면 맑은 고딕 → 나눔고딕 → PyMuPDF 내장 글꼴(한글 굵게 없음) 차례.
+# 저장소의 Pretendard OTF 는 CFF 글꼴이라 MuPDF 의 HTML 배치에서 괄호 · % · - 가 다른 글자로 그려져 쓰지 않는다(실측).
+# save_pdf's Korean font (2026-12-27, phase 6 N): a TrueType (.ttf) path; empty = Malgun Gothic → NanumGothic → PyMuPDF built-ins
+# (no Hangul bold). The repository's Pretendard OTF is a CFF font that MuPDF's HTML layout draws with wrong glyphs (measured).
+AGENTIC_PDF_FONT = (os.getenv("AGENTIC_PDF_FONT", "") or "").strip()
+AGENTIC_PDF_FONT_BOLD = (os.getenv("AGENTIC_PDF_FONT_BOLD", "") or "").strip()
+# Agentic 맨 위 루프의 모델 바닥(2026-12-27, 6차 O'): Agentic · 에이전트 대화의 맨 위 루프는 이 모델보다 약한 모델로 답하지 않는다(체인을 이
+# 모델까지만). 비우면 바닥 없음(종전처럼 체인 끝까지). 세션이 고른 모델이 이보다 약하면 그 세션 모델이 바닥이다(그 아래로는 내려가지 않는다).
+# 예외 하나(2A 수정): 바닥까지의 모든 모델 · 키가 할당량 소진(긴 429)이면 기다리지 않고 바닥 아래 모델로 한 번 내려가 알린다(아래도 없으면
+# 할당량 오류). 서브에이전트 · 요약 · 채점은 바닥 없음.
+# The model floor of the Agentic top-level loop (2026-12-27, phase 6 O'): the top-level loop of Agentic sessions and agent chats never
+# answers with a model weaker than this (the chain stops here); empty = no floor (the whole chain, as before). A session model weaker
+# than this is its own floor (nothing below it is used). One exception (stage-2A fix): when every model and key down to the floor has
+# a spent quota (a long 429), the round goes below the floor once, with a note, instead of waiting (with nothing below, a quota
+# error). Subagents, summaries and grading have no floor.
+AGENTIC_MAIN_FLOOR = (os.getenv("AGENTIC_MAIN_FLOOR", "gemini-3.5-flash") or "").strip()
+# 바닥 위 모델이 모두 혼잡(503 · 504 · 첫 응답 제한 · 짧은 429)할 때 한 라운드에서 기다렸다 다시 시도하는 시간의 합(초, 6차 O'). 0 이면
+# 기다리지 않고 바로 오류(종전). 2A 수정: 라운드 시작부터 시도 시간까지 세고, 기다려도 풀리지 않는 할당량 소진은 기다리지 않는다.
+# The total seconds one round waits and retries while every model above the floor is busy (503, 504, the first-response limit, a
+# short 429; phase 6 O'); 0 fails at once, as before. Stage-2A fix: counted from the round start, attempts included, and a spent quota
+# that waiting cannot clear is never waited for.
+try:
+    AGENTIC_BUSY_WAIT_SEC = max(0.0, float(os.getenv("AGENTIC_BUSY_WAIT_SEC", "180") or 0))
+except ValueError:   # 잘못된 값은 기본값 / a bad value falls back
+    AGENTIC_BUSY_WAIT_SEC = 180.0
+# Agentic 히스토리 재생의 글자 예산(2026-12-27, 6차 2A 수정 fix2a 8): 지난 턴을 원래 모양으로 다시 싣는 글자 수가 이것(과 창의 compact_pct%
+# 가운데 작은 것)을 넘으면 오래된 턴부터 요약으로 접는다(예산의 절반쯤까지 한 번에, 바로 앞 턴은 접지 않는다). 무료 키의 분당 토큰 한도 ·
+# 느린 응답 때문(라운드당 80만 자는 과했다). 0 = 창의 % 만 본다.
+# The Agentic history replay budget in chars (2026-12-27, phase 6 stage-2A fix): past this (or compact_pct% of the window when smaller)
+# the oldest turns fold into the summary, down to about half the budget at once, never the previous turn; for free keys' per-minute
+# token limits and slow answers (800,000 chars a round was too much). 0 = the window percentage only.
+try:
+    AGENTIC_HISTORY_CHARS = max(0, int(float(os.getenv("AGENTIC_HISTORY_CHARS", "400000") or 0)))
+except ValueError:   # 잘못된 값은 기본값 / a bad value falls back
+    AGENTIC_HISTORY_CHARS = 400000
+# 턴 끝 검사의 판정 층(2026-12-27 수정 라운드, 두 겹 구조): 규칙 층이 애매하다고 본 답만 가벼운 모델(lite 티어)에 한 번 묻는다. 0 이면 규칙 층만.
+# 판정 호출이 실패하거나 AGENTIC_CHECK_JUDGE_SEC 초를 넘으면 애매한 것은 되돌리지 않는다(정밀도 우선).
+# The judge layer of the turn-end checks (fix round, two layers): only answers the rule layer finds ambiguous go once to the light
+# model (lite tier); 0 = rule layer only. A failed judge call, or one past AGENTIC_CHECK_JUDGE_SEC seconds, bounces nothing ambiguous.
+AGENTIC_CHECK_JUDGE = os.getenv("AGENTIC_CHECK_JUDGE", "1").strip().lower() not in ("0", "false", "no", "off")
+AGENTIC_GOAL_LOOP = os.getenv("AGENTIC_GOAL_LOOP", "1").strip().lower() not in ("0", "false", "no", "off")
+try:
+    AGENTIC_CHECK_JUDGE_SEC = max(1.0, float(os.getenv("AGENTIC_CHECK_JUDGE_SEC", "8") or 8))
+except ValueError:   # 잘못된 값은 기본값 / a bad value falls back
+    AGENTIC_CHECK_JUDGE_SEC = 8.0
+# 에이전트 대화의 코드 실행 = 격리 실행(2026-12-26, docs/agent-deploy.md · sandbox/README.md). app/sandbox.py 가 부를 때 읽는다.
+# SANDBOX_ENGINE: docker(기본, 실제로 없으면 꺼진 것으로 본다) | none. SANDBOX_IMAGE: 방 이미지(docker build -t ai365-sandbox:1 sandbox/).
+# SANDBOX_DOCKER: docker 를 부르는 명령(셸식으로 나눈 목록, 예 'wsl.exe -e docker', 공백 든 경로는 큰따옴표로). SANDBOX_PATH_STYLE: native | wsl(비우면 SANDBOX_DOCKER
+# 의 첫 낱말이 wsl · wsl.exe 일 때 wsl: -v 경로를 /mnt/<드라이브>/… 로 바꾼다). 작은 서버용 한도: SANDBOX_MEMORY(방 하나의 메모리) ·
+# SANDBOX_CPUS(방 하나의 CPU) · SANDBOX_MAX_ROOMS(동시에 떠 있는 방의 수).
+# Code execution of agent chats = isolated runs (2026-12-26, docs/agent-deploy.md, sandbox/README.md), read by app/sandbox.py at
+# call time. SANDBOX_ENGINE: docker (default; treated as off when missing) | none. SANDBOX_IMAGE: the room image. SANDBOX_DOCKER: the
+# command that runs docker (split like a shell, e.g. 'wsl.exe -e docker'; quote paths with spaces). SANDBOX_PATH_STYLE: native | wsl (empty = wsl when the first
+# word of SANDBOX_DOCKER is wsl or wsl.exe; -v paths become /mnt/<drive>/…). Limits for small servers: SANDBOX_MEMORY (per room),
+# SANDBOX_CPUS (per room) and SANDBOX_MAX_ROOMS (rooms up at once).
+SANDBOX_ENGINE = (os.getenv("SANDBOX_ENGINE", "docker") or "docker").strip().lower()
+SANDBOX_IMAGE = (os.getenv("SANDBOX_IMAGE", "ai365-sandbox:1") or "ai365-sandbox:1").strip()
+SANDBOX_DOCKER = (os.getenv("SANDBOX_DOCKER", "docker") or "docker").strip()
+SANDBOX_PATH_STYLE = (os.getenv("SANDBOX_PATH_STYLE", "") or "").strip().lower()
+SANDBOX_MEMORY = (os.getenv("SANDBOX_MEMORY", "1g") or "1g").strip()
+SANDBOX_CPUS = (os.getenv("SANDBOX_CPUS", "1") or "1").strip()
+try:
+    SANDBOX_MAX_ROOMS = int(os.getenv("SANDBOX_MAX_ROOMS", "4") or 4)
+except ValueError:   # 잘못된 값은 기본값(서버 기동을 막지 않는다) / a bad value falls back, never blocking startup
+    SANDBOX_MAX_ROOMS = 4
+
+
+def _int_env(name: str, default: int) -> int:
+    """정수 환경 변수(잘못된 값 · 0 이하는 기본값) / an integer env value (bad or non-positive values fall back)"""
+    try:
+        v = int(os.getenv(name, str(default)) or default)
+    except ValueError:
+        return default
+    return v if v > 0 else default
+
+
+# 에이전트 대화 상한(2026-12-26 수정 라운드, docs/agent-deploy.md): Agentic 세션과 따로 센다. AGENT_CHAT_MAX_PER_USER = 한 사람이 동시에
+# 돌리는 에이전트 대화 수(3), AGENT_CHAT_MAX_TOTAL = 서버 전체 동시 실행(20), AGENT_CHAT_MAX_CHATS = 한 사람이 가질 수 있는 에이전트 대화
+# 수(200, 넘으면 새 대화 409). / Agent-chat caps (2026-12-26 fix round), counted apart from Agentic sessions: concurrent runs per user (3),
+# concurrent runs server-wide (20) and saved chats per user (200; a new chat past it is 409).
+AGENT_CHAT_MAX_PER_USER = _int_env("AGENT_CHAT_MAX_PER_USER", 3)
+AGENT_CHAT_MAX_TOTAL = _int_env("AGENT_CHAT_MAX_TOTAL", 20)
+AGENT_CHAT_MAX_CHATS = _int_env("AGENT_CHAT_MAX_CHATS", 200)
+# 예시 에이전트(2026-12-27, app/agent_samples): 서버가 켜질 때 AI Agent 에 기본 예시 여섯 개를 넣는다(예시마다 한 번만). 0 이면 끔.
+# Sample agents (2026-12-27, app/agent_samples): six built-in examples go into AI Agent at boot, once each; 0 turns it off.
+AGENT_SAMPLES = os.getenv("AGENT_SAMPLES", "1").strip().lower() not in ("0", "false", "no", "off")
 
 # 지식관리(KB) 설정
 # Knowledge management (KB) settings

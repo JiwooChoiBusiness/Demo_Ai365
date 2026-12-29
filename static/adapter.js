@@ -604,6 +604,9 @@ const AI365_KO2EN = {
   // Agentic 카드 4차(2026-12-22): 사용자당 · 서버 전체 동시 실행 상한, 서버가 가린 칸. EN 값은 역방향 사전과 겹치지 않는다
   // Agentic card phase 4 (2026-12-22): the per-user and server-wide concurrency caps and redacted fields. The EN values avoid reverse-map collisions
   '사용자당 동시 실행 세션': 'Concurrent sessions per user', '서버 전체 동시 실행 세션': 'Concurrent sessions on the whole server', '슈퍼 관리자만 볼 수 있습니다': 'Only the super admin can view this',
+  // Agentic 카드 5차(2026-12-26, 계약 5 I): 설정 탭의 '격리 실행' 상태 한 줄. EN 값은 역방향 사전과 겹치지 않는다
+  // Agentic card phase 5 (2026-12-26, contract 5 I): the isolated-runtime status line on the settings tab; the EN values avoid reverse-map collisions
+  '격리 실행': 'Isolated runtime', '사용 가능': 'Available', '사용할 수 없음': 'Unavailable', '서버에 격리 실행 환경이 없습니다': 'The server has no isolated runtime',
   // Agentic 카드 2차 탭(2026-10-19): 설정 | 명령 · 스킬 | 훅. '설정' · '수정' · '삭제' · '이름' · '설명' · '본문' · '확인' · '취소' · '스킬 추가' 는 사전의 다른 곳에 이미 있다.
   // EN 값은 역방향 사전과 겹치지 않게 골랐다('시간 제한(초)' = Time limit (seconds), 'Timeout (초)' 와 다르게).
   // Agentic card phase 2 tabs (2026-10-19): settings, commands and skills, hooks. The shared words (settings, edit, delete, name, description,
@@ -6661,7 +6664,14 @@ function ai365MnMd(text) {
     const ol = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
     const ul = line.match(/^\s*[-*•]\s+(.*)$/);
     if (ol) {
-      if (list !== 'ol') { closeList(); out.push('<ol class="ai365-mn-ol">'); list = 'ol'; }
+      // 번호 사이에 불릿이 끼면 목록이 새로 열리므로 그 항목의 번호에서 시작한다(1이면 생략, 2026-12-27 '1. 1. 1.' 수정)
+      // Bullets between numbered items reopen the list, so it starts at that item's number (omitted for 1; the 2026-12-27 '1. 1. 1.' fix)
+      if (list !== 'ol') {
+        closeList();
+        const n = parseInt(ol[1], 10);
+        out.push('<ol class="ai365-mn-ol"' + (isFinite(n) && n !== 1 ? ' start="' + n + '"' : '') + '>');
+        list = 'ol';
+      }
       out.push('<li>' + inline(ol[2]) + '</li>');
       return;
     }
@@ -16303,6 +16313,9 @@ body.ai365-gwset-on .hdr-fixed{display:none;}
    decides permission and clicks by button index, so the button is appended and its click handled here (the mockup masking always
    unlocks this fifth, domain-less button). The earlier AI Agent platform demo (2026-12-03 to 12-05: the /agent-platform iframe,
    /api/agent-platform/*, the m_aplat and p_aplat access levels and the sidebar collapse on entry) was removed on 2026-12-26.
+   같은 날(계약 5 G): 본문에는 static/ai_agent.js(배포된 에이전트 목록 · 대화)가 마운트된다. 서버가 GET /api/agents 로 알리지 않으면(옛 서버)
+   본문은 그대로 비어 있다. Same day (contract 5 G): static/ai_agent.js (the deployed agents and their conversations) mounts into the
+   body; when the server does not announce it through GET /api/agents (an older server) the body stays empty.
 ===================================================================== */
 (function ai365AgentPlatform() {
   const VIEW = 'agentplat';
@@ -16344,6 +16357,10 @@ body.ai365-gwset-on .hdr-fixed{display:none;}
       ensureView();
       const v = document.getElementById('viewAgentPlat');
       if (v) v.classList.toggle('active', name === VIEW);
+      // AI Agent 모듈(static/ai_agent.js, 2026-12-26 계약 5 G): 보이면 본문에 마운트, 떠나면 해제. 모듈이 없거나 옛 서버면 본문은 빈 채로
+      // The AI Agent module (static/ai_agent.js, contract 5 G, 2026-12-26): mount into the body when shown, unmount on leaving; without it or on an older server the body stays empty
+      const m = window.AI365_aiAgent;
+      if (m && v) { try { if (name === VIEW) m.mount(v.querySelector('.ai365-ap-body')); else m.unmount(); } catch (e) { /* 모듈 오류가 화면 전환을 막지 않게 / a module error must not block the view switch */ } }
       return r;
     };
   }

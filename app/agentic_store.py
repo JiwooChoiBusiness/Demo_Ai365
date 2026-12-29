@@ -15,6 +15,16 @@ agentic_checkpoints(git 체크포인트) · agentic_outputs(세션이 만들거�
 4차(2026-12-22): MODELS 의 efforts(모델이 받는 생각 깊이) · 세션 effort 검사 · 예산 max_sessions_total · 드라이브 루트 허용 폴더 거절
 (norm_folder) · 세션 응답의 rules 에 안정된 id · label(저장 모양은 그대로) · 기동 정리의 retryable 표시 · 턴 판정 도우미(opens_turn ·
 turn_answered).
+에이전트 배포(2026-12-26, agents_contract5 A): 세션 열 agent_id · agent_version(없는 열만 ALTER), 세 번째 종류 kind = agent(에이전트 대화:
+perm_mode 'agent', folder = 쓰는 사람이 연 폴더 이름 또는 '', create_agent_session 으로만 만든다). init_agentic 이 agents_store 의 표도 만든다.
+수정 라운드(2026-12-26): DB 에는 kind 'browser' + agent_id 로 적고 읽을 때 agent 로 바꾼다(옛 코드로 돌아가도 서버 폴더 세션으로 보이지 않게).
+6차 K · L2(2026-12-27): agentic_memory(맨 위 루프의 호출마다 모델이 낸 호출 파트와 모델이 받은 결과 전체, 사용자가 붙인 그림은 u<seq> 행)와
+세션 첨부 폴더(<데이터 폴더>/agentic_attach/<세션>, 붙인 그림 · view_file 로 본 그림). 세션마다 MEMORY_MAX_BYTES(50MB)를 넘으면 오래된
+본문 · 그림부터 버린다(trim_memory). 세션을 지우면 둘 다 지운다.
+6차 2A 수정(2026-12-27, 독립 검토 fix2a): 기억의 bytes 는 글만 센다(그림 파일은 세션마다 ATTACH_MAX_BYTES 로 따로, 오래된 파일부터 지운다 =
+그림이 글 기억을 밀어내지 않는다). 합계는 덮는 색인(session, dropped, bytes)으로 센다(큰 본문을 건너 읽지 않는다). get_memory 는 call_ids 를
+나눠 묻고, delete_memory 는 압축으로 접힌 턴의 행 · 그림을 지운다. 상한으로 버린 행은 그림 이름만 남긴다('(그림: 이름)' 글로 재생). 저장 뒤
+세션이 지워졌으면 첨부 · 기억 행을 치운다(삭제 경합). 되돌린 중간 글(assistant bounced)은 답이 아니다(turn_answered).
 """
 # Agentic mode store (2026-10-19): sessions, events, background tasks and settings (SQLite, the same db._conn()
 # pattern as the other stores).
@@ -36,6 +46,20 @@ turn_answered).
 # Phase 4 (2026-12-22): efforts in MODELS (the thinking levels each model takes), session effort checks, the budget
 # max_sessions_total, drive roots refused as allowed folders (norm_folder), stable ids and labels on the session's rules (the
 # stored shape is unchanged), the retryable mark of the boot cleanup and turn helpers (opens_turn, turn_answered).
+# Agent deployment (2026-12-26, agents_contract5 A): session columns agent_id and agent_version (ALTERed in when missing) and a
+# third kind = agent (an agent chat: perm_mode 'agent', folder = the name of the folder the user opened or '', created only by
+# create_agent_session). init_agentic also creates the agents_store tables.
+# Fix round (2026-12-26): the DB stores kind 'browser' plus agent_id, read back as agent (so a rollback to older code never shows
+# them as server-folder sessions).
+# Phase 6 K and L2 (2026-12-27): agentic_memory (per top-level call, the model's call part and the full result it received; images
+# the user attached are u<seq> rows) and the session's attachment folder (<data folder>/agentic_attach/<session>, attached images
+# and images view_file showed). Past MEMORY_MAX_BYTES (50 MB) per session the oldest bodies and images go first (trim_memory);
+# deleting the session removes both.
+# Phase 6 stage-2A fix (2026-12-27, independent review fix2a): memory bytes count text only (image files have their own per-session
+# ATTACH_MAX_BYTES, oldest first, so images never push text memory out). Totals come from a covering index (session, dropped,
+# bytes), never reading past big bodies. get_memory asks for call_ids in chunks and delete_memory removes the rows and images of
+# turns a compaction folded. Rows dropped for the cap keep their image labels (replayed as '(그림: 이름)'). After a save, a session
+# deleted meanwhile has its attachments and rows cleaned up (the delete race). A bounced interim text is no answer (turn_answered).
 
 import hashlib
 import json
@@ -69,6 +93,18 @@ PERM_MODES = ("auto", "ask", "plan")   # plan(2차) = 읽기 · 조사만, 계�
 # 세션 종류(2026-10-20): local = 서버 폴더(종전), browser = 내 컴퓨터 폴더(브라우저가 연 폴더, 도구는 브라우저가 실행)
 # Session kinds (2026-10-20): local = a server folder (as before), browser = a folder on my computer (the browser runs the tools)
 KINDS = ("local", "browser")
+# 에이전트 대화(2026-12-26): create_session 이 아니라 create_agent_session 으로만 만든다. 권한 모드는 'agent' 하나(바꿀 수 없다)
+# Agent chats (2026-12-26) are made by create_agent_session only, never create_session; their one permission mode is 'agent'
+# 저장은 kind 'browser' + agent_id(수정 라운드, 롤백 안전): 이 기능 이전 코드는 모르는 kind 를 local(서버 폴더)로 읽으므로, 옛 코드로
+# 돌아가도 에이전트 대화가 서버 폴더 세션으로 보이지 않게 browser 로 적고 읽을 때 agent_id 가 있으면 agent 로 바꾼다(이 저장소 안에서만)
+# Stored as kind 'browser' plus agent_id (fix round, rollback safety): code from before this feature reads unknown kinds as local
+# (a server folder), so agent chats are written as browser and read back as agent when agent_id is set (inside this store only)
+AGENT_KIND = "agent"
+AGENT_STORED_KIND = "browser"
+AGENT_PERM = "agent"
+ALL_KINDS = (*KINDS, AGENT_KIND)
+_AGENT_ROWS = "agent_id IS NOT NULL AND agent_id != '' AND kind IN ('browser', 'agent')"   # 에이전트 대화 행 / agent-chat rows
+AGENT_NO_PERM = "에이전트 대화의 권한 모드는 바꿀 수 없습니다"
 BROWSER_NAME_MAX = 200
 _BROWSER_NAME_BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')   # 경로 문자 · 제어 문자 / path and control characters
 
@@ -127,7 +163,9 @@ _TASK_FIELDS = ("status", "ended", "output", "exit_code", "label")
 _NEW_COLUMNS = (("connectors", "TEXT NOT NULL DEFAULT '[]'"), ("notify", "INTEGER NOT NULL DEFAULT 0"),
                 ("seen_seq", "INTEGER NOT NULL DEFAULT 0"), ("prev_perm", "TEXT NOT NULL DEFAULT ''"),
                 ("hooks_trust", "TEXT NOT NULL DEFAULT ''"), ("compact_seq", "INTEGER NOT NULL DEFAULT 0"),
-                ("kind", "TEXT NOT NULL DEFAULT 'local'"))
+                ("kind", "TEXT NOT NULL DEFAULT 'local'"),
+                # 에이전트 대화(2026-12-26, 계약 A): 어느 에이전트의 몇 판인가 / agent chats: which agent and version
+                ("agent_id", "TEXT DEFAULT ''"), ("agent_version", "INTEGER DEFAULT 0"))
 
 
 class SessionGone(KeyError):
@@ -177,7 +215,9 @@ def init_agentic() -> None:
               prev_perm TEXT NOT NULL DEFAULT '',        -- 플랜 모드 전 모드 / the mode before plan mode
               hooks_trust TEXT NOT NULL DEFAULT '',      -- 'allow:<hash>' | 'deny:<hash>' | ''
               compact_seq INTEGER NOT NULL DEFAULT 0,    -- 마지막 히스토리 압축 이벤트 seq / seq of the last history compaction
-              kind TEXT NOT NULL DEFAULT 'local'         -- local(서버 폴더) | browser(내 컴퓨터 폴더, folder = 이름) / folder = the name
+              kind TEXT NOT NULL DEFAULT 'local',        -- local(서버 폴더) | browser(내 컴퓨터 폴더, folder = 이름) | agent(에이전트 대화)
+              agent_id TEXT DEFAULT '',                  -- 에이전트 대화의 에이전트 / the agent of an agent chat
+              agent_version INTEGER DEFAULT 0            -- 그 대화가 쓰는 판(0 = 써 보기) / the version it uses (0 = preview)
             );
             CREATE INDEX IF NOT EXISTS idx_agentic_sessions_owner ON agentic_sessions(owner, updated);
             CREATE TABLE IF NOT EXISTS agentic_events(
@@ -199,10 +239,51 @@ def init_agentic() -> None:
               session TEXT, path TEXT, kind TEXT, bytes INTEGER, ts TEXT,   -- kind created | modified
               PRIMARY KEY(session, path)
             );
+            -- Goal checkpoints and the action ledger survive history compaction and retries.
+            CREATE TABLE IF NOT EXISTS agentic_goals(
+              session TEXT NOT NULL, user_seq INTEGER NOT NULL, state TEXT NOT NULL, snapshot TEXT NOT NULL,
+              PRIMARY KEY(session, user_seq)
+            );
+            CREATE TABLE IF NOT EXISTS agentic_actions(
+              session TEXT NOT NULL, root_seq INTEGER NOT NULL, fingerprint TEXT NOT NULL, call_id TEXT NOT NULL,
+              outcome TEXT NOT NULL, PRIMARY KEY(session, root_seq, fingerprint)
+            );
+            -- 대화 전체 기억(6차 K, 2026-12-27): 맨 위 루프의 호출마다 모델이 낸 호출 파트(이름 · 인자 · id · 서명)와 모델이 받은 결과 전체
+            -- The whole-conversation memory (phase 6 K): per top-level call, the model's call part (name, args, id, signature)
+            -- and the full result the model received
+            CREATE TABLE IF NOT EXISTS agentic_memory(
+              session TEXT NOT NULL,
+              call_id TEXT NOT NULL,                     -- tool_call 이벤트의 call_id / the tool_call event's call_id
+              ts TEXT NOT NULL,
+              model TEXT NOT NULL DEFAULT '',            -- 그 호출을 낸 모델 / the model that produced the call
+              call TEXT NOT NULL DEFAULT '{}',           -- {"name", "args", "id"?, "sig"?(base64)}
+              response TEXT NOT NULL DEFAULT '{}',       -- 모델이 받은 함수 응답 dict / the function response the model got
+              images TEXT NOT NULL DEFAULT '[]',         -- [{"file", "mime", "label"}](세션 첨부 폴더 안) / files in the attach folder
+              bytes INTEGER NOT NULL DEFAULT 0,          -- 글 + 그림 파일 크기 / text plus image file sizes
+              dropped INTEGER NOT NULL DEFAULT 0,        -- 1 = 50MB 상한으로 본문을 버림 / 1 = the body was dropped for the cap
+              PRIMARY KEY(session, call_id)
+            );
             """
         )
         _migrate(conn)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_agentic_sessions_agent ON agentic_sessions(agent_id)")
+        # 기억 합계 · 버릴 행 고르기를 덮는 색인(2A 수정 fix2a 7: 큰 본문 열 뒤의 bytes 를 읽으려 넘침 쪽을 건너 읽지 않게)
+        # A covering index for memory totals and trim picks (stage-2A fix: no walking big body overflow pages to reach bytes)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_agentic_memory_live ON agentic_memory(session, dropped, bytes)")
+        # 1차에 kind 'agent' 로 적은 행은 저장 모양(browser)으로 옮긴다(롤백 안전) / rows written as 'agent' move to the stored shape
+        conn.execute("UPDATE agentic_sessions SET kind=? WHERE kind=? AND agent_id IS NOT NULL AND agent_id != ''",
+                     (AGENT_STORED_KIND, AGENT_KIND))
         _cleanup_stale(conn)
+    # 배포된 에이전트 표(2026-12-26): 이 모듈은 그 모듈을 모르고 지나가도 되게 지연 임포트 / the agents tables, imported lazily
+    from app import agents_store
+    agents_store.init_agents()
+    # 격리 실행 기동 정리(수정 라운드 R13, 프로세스에 한 번, 뒤에서): 내 표식의 남은 방 · 지워진 대화의 작업 폴더
+    # The isolated-runner boot cleanup (fix round R13, once per process, in the background): leftover rooms and work folders
+    try:
+        from app import sandbox
+        sandbox.boot()
+    except Exception:  # noqa: BLE001 (정리 실패가 기동을 막지 않는다 / never blocks startup)
+        pass
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -214,15 +295,18 @@ def _migrate(conn: sqlite3.Connection) -> None:
 
 
 def _cleanup_stale(conn: sqlite3.Connection) -> int:
-    """이전 프로세스가 남긴 running · waiting 세션 → stopped(+ status 이벤트). 대기 중 승인은 거부로 닫는다.
-    정리는 사용자 활동이 아니므로 세션의 updated 는 건드리지 않는다. 바꾼 세션 수를 돌려준다.
+    """이전 프로세스가 남긴 running · waiting 세션 → stopped(+ status 이벤트). 대기 중 승인은 거부로, 답을 기다리던 질문은 closed stopped 로
+    닫는다(6차 D). 정리는 사용자 활동이 아니므로 세션의 updated 는 건드리지 않는다. 바꾼 세션 수를 돌려준다.
     4차(2026-12-22): 마지막 턴이 답 없이 끊겼으면 그 status 에 retryable: true(화면의 [다시 시도] · POST …/retry 의 근거)."""
-    # running/waiting sessions left by a previous process → stopped (+ a status event); pending approvals close as denied.
+    # running/waiting sessions left by a previous process → stopped (+ a status event); pending approvals close as denied and
+    # questions still waiting for an answer close as stopped (phase 6 D).
     # Cleanup is not user activity, so the session's `updated` stays. Returns the number of sessions changed.
     # Phase 4 (2026-12-22): when the last turn was cut off without an answer, that status carries retryable: true (the
     # screen's retry button and POST …/retry rely on it).
     now = _now()
     rows = conn.execute("SELECT id FROM agentic_sessions WHERE status IN ('running', 'waiting')").fetchall()
+    conn.execute("UPDATE agentic_goals SET state='stopped' WHERE state IN ('running','waiting_user','waiting_approval')")
+    conn.execute("UPDATE agentic_actions SET outcome='unknown' WHERE outcome='pending'")
     for r in rows:
         sid = r["id"]
         latest: dict[str, dict] = {}
@@ -233,6 +317,15 @@ def _cleanup_stale(conn: sqlite3.Connection) -> int:
         for p in latest.values():
             if p.get("decision") == "pending":
                 _append(conn, sid, "approval", {**p, "decision": "deny", "decided_at": now}, touch=False)
+        # 6차 D(2B): 답을 기다리던 질문은 closed stopped 로 닫는다(화면에 열린 카드가 남지 않게) / phase 6 D: waiting questions close
+        asked: dict[str, dict] = {}
+        for e in conn.execute("SELECT payload FROM agentic_events WHERE session=? AND kind='question' ORDER BY seq", (sid,)):
+            p = _loads(e["payload"], {})
+            if p.get("question_id"):
+                asked[p["question_id"]] = p
+        for p in asked.values():
+            if p.get("answer") is None and not p.get("closed"):
+                _append(conn, sid, "question", {**p, "closed": "stopped"}, touch=False)
         evs = [_event(e) for e in conn.execute("SELECT seq, ts, kind, payload FROM agentic_events WHERE session=? ORDER BY seq",
                                                (sid,))]
         status = {"state": "stopped", "note": RESTART_NOTE}
@@ -265,13 +358,16 @@ def turn_answered(after: list[dict]) -> bool:
     없다(stop 훅 · 알림 도중 끊겨도 답은 났다). 라운드 중간 글(도구와 함께 온 글)은 뒤에 그 라운드의 tool_call 이 온다.
     Did the turn get an answer, judged from the events after its user event: a summary exists, or no top-level tool call
     follows the last top-level answer (not a command reply), so a cut during stop hooks or the mail still counts as answered.
-    An interim text that came with tool calls is followed by that round's tool_call events."""
+    An interim text that came with tool calls is followed by that round's tool_call events.
+    6차 2A 수정(fix2a 3): 턴 끝 검사가 되돌린 중간 글(payload bounced)은 답이 아니다([다시 시도] · 재시작 정리가 그 턴을 답 없음으로 본다)
+    Phase 6 stage-2A fix (fix2a 3): an interim text a turn-end check bounced (payload bounced) is no answer (retry and the boot
+    cleanup see that turn as unanswered)"""
     last = None
     for i, ev in enumerate(after):
         p = ev.get("payload") or {}
         if ev.get("kind") == "summary" and _top(p):
             return True
-        if ev.get("kind") == "assistant" and _top(p) and not p.get("command"):
+        if ev.get("kind") == "assistant" and _top(p) and not p.get("command") and not p.get("bounced"):
             last = i
     if last is None:
         return False
@@ -570,6 +666,9 @@ def _session(row, view_rules: bool = True) -> dict | None:
     if row is None:
         return None
     raw_rules = _loads(row["rules"], [])
+    kind = row["kind"] if row["kind"] in ALL_KINDS else "local"
+    if kind in (AGENT_STORED_KIND, AGENT_KIND) and str(row["agent_id"] or ""):
+        kind = AGENT_KIND   # 저장은 browser + agent_id, 읽을 때 agent(롤백 안전) / stored as browser + agent_id, read as agent
     return {"id": row["id"], "owner": row["owner"], "title": row["title"], "folder": row["folder"],
             "extra_folders": _loads(row["extra_folders"], []), "model": row["model"], "effort": row["effort"],
             "perm_mode": row["perm_mode"], "status": row["status"], "context_pct": int(row["context_pct"] or 0),
@@ -579,7 +678,9 @@ def _session(row, view_rules: bool = True) -> dict | None:
             "connectors": [str(c) for c in _loads(row["connectors"], [])], "notify": bool(row["notify"]),
             "seen_seq": int(row["seen_seq"] or 0), "prev_perm": row["prev_perm"] or "",
             "hooks_trust": row["hooks_trust"] or "", "compact_seq": int(row["compact_seq"] or 0),
-            "kind": row["kind"] if row["kind"] in KINDS else "local"}
+            "kind": kind,
+            # 에이전트 대화(2026-12-26): 그 밖의 종류는 '' · 0 / agent chats; '' and 0 for the other kinds
+            "agent_id": str(row["agent_id"] or ""), "agent_version": int(row["agent_version"] or 0)}
 
 
 def light(session: dict) -> dict:
@@ -645,16 +746,80 @@ def create_session(owner: str, folder: str, title: str = "", model: str = "", pe
     return get_session(sid)
 
 
+def create_agent_session(owner: str, agent_id: str, version: int, title: str, model: str = "", effort: str = "",
+                         connectors: list | None = None) -> dict:
+    """에이전트 대화 만들기(2026-12-26, 계약 A · D): kind agent(저장은 browser + agent_id), perm_mode 'agent', folder ''(폴더는 나중에 붙인다), 알림 끔. model 이
+    비면 설정 기본값, effort 는 그 모델이 받지 않으면 auto. connectors = 이 대화가 쓰는 MCP 커넥터 id(호출부가 권한을 거른 것).
+    Create an agent chat (2026-12-26, contract A and D): kind agent, perm_mode 'agent', folder '' (attached later), no mail.
+    An empty model takes the settings default; an effort the model does not take becomes auto. connectors = the MCP connector
+    ids this chat uses (already filtered by the caller)."""
+    settings = get_settings()
+    model = model if model in MODEL_IDS else settings["default_model"]
+    effort = (effort or "auto").strip().lower()
+    if not effort_ok(model, effort):
+        effort = "auto"
+    name = str(title or "").strip()[:MAX_TITLE] or "에이전트"
+    conns = [str(c) for c in (connectors or []) if str(c or "").strip()][:MAX_CONNECTORS]
+    sid = "ag_" + uuid.uuid4().hex[:10]
+    now = _now()
+    if not str(agent_id or ""):
+        raise ValueError("agent_id 가 필요합니다")
+    with db._conn() as conn:
+        conn.execute("INSERT INTO agentic_sessions(id, owner, title, folder, extra_folders, model, effort, perm_mode, status,"
+                     " context_pct, rules, steps, last_seq, created, updated, notify, kind, connectors, agent_id, agent_version)"
+                     " VALUES(?,?,?,'','[]',?,?,?,'idle',0,'[]',0,0,?,?,0,?,?,?,?)",
+                     (sid, owner or "", name, model, effort, AGENT_PERM, now, now, AGENT_STORED_KIND,
+                      json.dumps(conns, ensure_ascii=False), str(agent_id or ""), int(version or 0)))
+    return get_session(sid)
+
+
+def agent_sessions(agent_id: str, owner: str | None = None) -> list[dict]:
+    """한 에이전트의 대화(owner 를 주면 그 사람의 것만), 최근에 바뀐 것부터 / one agent's chats (an owner's only when given)"""
+    sql = f"SELECT * FROM agentic_sessions WHERE {_AGENT_ROWS} AND agent_id=?"
+    args: list = [str(agent_id or "")]
+    if owner is not None:
+        sql += " AND owner=?"
+        args.append(owner or "")
+    sql += " ORDER BY updated DESC, rowid DESC"
+    with db._conn() as conn:
+        rows = conn.execute(sql, args).fetchall()
+    return [_session(r, view_rules=False) for r in rows]
+
+
+def has_agent_sessions(owner: str) -> bool:
+    """이 사람에게 에이전트 대화가 하나라도 있는가 / does this person have an agent chat"""
+    with db._conn() as conn:
+        row = conn.execute(f"SELECT 1 FROM agentic_sessions WHERE owner=? AND {_AGENT_ROWS} LIMIT 1", (owner or "",)).fetchone()
+    return row is not None
+
+
+def count_agent_sessions(owner: str) -> int:
+    """이 사람의 에이전트 대화 수(사람마다의 대화 수 상한, 수정 라운드 R6) / how many agent chats this person has (fix round R6)"""
+    with db._conn() as conn:
+        row = conn.execute(f"SELECT COUNT(*) AS n FROM agentic_sessions WHERE owner=? AND {_AGENT_ROWS}", (owner or "",)).fetchone()
+    return int(row["n"] or 0)
+
+
+def agent_chat_versions(owner: str) -> list[tuple[str, int]]:
+    """이 사람의 에이전트 대화가 쓰는 (에이전트 id, 판) 목록(중복 없이) / the (agent id, version) pairs this person's chats use"""
+    with db._conn() as conn:
+        rows = conn.execute(f"SELECT DISTINCT agent_id, agent_version FROM agentic_sessions WHERE owner=? AND {_AGENT_ROWS}",
+                            (owner or "",)).fetchall()
+    return [(str(r["agent_id"]), int(r["agent_version"] or 0)) for r in rows]
+
+
 def set_perm_mode(session_id: str, mode: str) -> dict:
     """권한 모드 전환(API PATCH · 슬래시 명령 공통). plan 으로 들어가면 prev_perm 에 이전 모드를 두고, plan 에서 나오면 비운다.
-    같은 모드면 그대로. 모르는 모드는 ValueError, 세션이 없으면 SessionGone.
+    같은 모드면 그대로. 모르는 모드는 ValueError, 세션이 없으면 SessionGone. 에이전트 대화는 바꿀 수 없다(ValueError, 2026-12-26).
     Switch the permission mode (shared by PATCH and the slash commands): entering plan keeps the previous mode in
-    prev_perm, leaving plan clears it; the same mode is a no-op."""
+    prev_perm, leaving plan clears it; the same mode is a no-op. Agent chats cannot switch (ValueError, 2026-12-26)."""
     if mode not in PERM_MODES:
         raise ValueError("권한 모드는 auto · ask · plan 중 하나입니다")
     s = get_session(session_id)
     if s is None:
         raise SessionGone(session_id)
+    if s["kind"] == AGENT_KIND:
+        raise ValueError(AGENT_NO_PERM)
     if s["perm_mode"] == mode:
         return s
     prev = s["perm_mode"] if mode == "plan" else ""
@@ -715,15 +880,278 @@ def update_session(session_id: str, touch: bool = True, **fields) -> dict | None
 
 
 def delete_session(session_id: str) -> bool:
-    """세션과 그 이벤트 · 작업 · 체크포인트 · 산출물 행을 지운다(git ref 는 호출부가 agentic_git.drop_refs 로)
-    Delete a session with its events, tasks, checkpoints and outputs (the caller drops the git refs)"""
+    """세션과 그 이벤트 · 작업 · 체크포인트 · 산출물 · 기억 행과 첨부 폴더를 지운다(git ref 는 호출부가 agentic_git.drop_refs 로)
+    Delete a session with its events, tasks, checkpoints, outputs, memory rows and attachment folder (the caller drops the git refs)"""
     with db._conn() as conn:
         n = conn.execute("DELETE FROM agentic_sessions WHERE id=?", (session_id,)).rowcount
         conn.execute("DELETE FROM agentic_events WHERE session=?", (session_id,))
         conn.execute("DELETE FROM agentic_tasks WHERE session=?", (session_id,))
         conn.execute("DELETE FROM agentic_checkpoints WHERE session=?", (session_id,))
         conn.execute("DELETE FROM agentic_outputs WHERE session=?", (session_id,))
+        conn.execute("DELETE FROM agentic_goals WHERE session=?", (session_id,))
+        conn.execute("DELETE FROM agentic_actions WHERE session=?", (session_id,))
+        conn.execute("DELETE FROM agentic_memory WHERE session=?", (session_id,))   # 6차 K / phase 6 K
+    drop_attachments(session_id)
     return bool(n)
+
+
+def save_goal(sid: str, seq: int, state: str, snapshot: dict) -> None:
+    """Small, versioned checkpoint separate from compactable conversation memory."""
+    with db._conn() as conn:
+        conn.execute("INSERT OR REPLACE INTO agentic_goals(session,user_seq,state,snapshot) "
+                     "SELECT id,?,?,? FROM agentic_sessions WHERE id=?",
+                     (seq, state, json.dumps(snapshot, ensure_ascii=False), sid))
+
+
+def get_goal(sid: str, seq: int) -> dict:
+    with db._conn() as conn:
+        row = conn.execute("SELECT state,snapshot FROM agentic_goals WHERE session=? AND user_seq=?", (sid, seq)).fetchone()
+    return dict(json.loads(row["snapshot"]), state=row["state"]) if row else {}
+
+
+def claim_action(sid: str, root: int, key: str, call_id: str, outcome: str = "pending") -> str:
+    """Atomic reservation. Only a new reservation returns the empty string."""
+    with db._conn() as conn:
+        inserted = conn.execute("INSERT OR IGNORE INTO agentic_actions SELECT id,?,?,?,? FROM agentic_sessions WHERE id=?",
+                                (root, key, call_id, outcome, sid)).rowcount
+        if inserted:
+            return ""
+        row = conn.execute("SELECT outcome FROM agentic_actions WHERE session=? AND root_seq=? AND fingerprint=?",
+                           (sid, root, key)).fetchone()
+        return row["outcome"] if row else "unknown"
+
+
+def settle_action(sid: str, root: int, key: str, outcome: str) -> None:
+    with db._conn() as conn:
+        conn.execute("UPDATE agentic_actions SET outcome=? WHERE session=? AND root_seq=? AND fingerprint=? "
+                     "AND outcome='pending'", (outcome, sid, root, key))
+
+
+def action_outcomes(sid: str, root: int) -> dict:
+    with db._conn() as conn:
+        return {r["fingerprint"]: r["outcome"] for r in conn.execute(
+            "SELECT fingerprint,outcome FROM agentic_actions WHERE session=? AND root_seq=?", (sid, root))}
+
+
+# ────────────────────────────────────────────────────────
+# 대화 전체 기억 · 첨부(6차 K · L · L2, 2026-12-27) / the whole-conversation memory and attachments (phase 6 K, L, L2)
+# ────────────────────────────────────────────────────────
+# 기억: 맨 위 루프의 호출마다 모델이 낸 호출 파트와 모델이 받은 결과 전체를 남겨 다음 턴에 원래 모양대로 다시 싣는다(화면용 이벤트는
+# 그대로). 첨부: 사용자가 붙인 그림(u<seq>_<n>.<ext>)과 view_file 로 본 그림(v<call_id>_<n>.<ext>)을 세션 첨부 폴더(데이터 폴더 아래)에
+# 둔다. 세션마다 합계 MEMORY_MAX_BYTES 를 넘으면 오래된 것부터 본문 · 그림을 버린다(그 결과는 이벤트의 자른 글로, 그림은 글로 재생).
+# Memory: per top-level call, the model's call part and the full result it received, replayed in their original shape the next
+# turn (screen events unchanged). Attachments: images the user attached (u<seq>_<n>.<ext>) and images view_file showed
+# (v<call_id>_<n>.<ext>) in the session's attach folder under the data folder. Past MEMORY_MAX_BYTES per session the oldest bodies
+# and images go first (that result replays from the event's cut text, the image as text).
+MEMORY_MAX_BYTES = 50 * 1024 * 1024
+# 세션 첨부 그림 파일의 합계 상한(2A 수정 fix2a 9: 글 기억 상한과 따로, 넘으면 오래된 파일부터 지운다 → 그 그림은 글로 재생)
+# The per-session cap on attachment image files (stage-2A fix: apart from the text memory cap; past it the oldest files go and
+# those images replay as text)
+ATTACH_MAX_BYTES = 64 * 1024 * 1024
+_IN_CHUNK = 500      # IN (...) 한 번에 묻는 id 수 / ids per IN (...) query
+ATTACH_ROOT = None   # 테스트 이음새(없으면 <데이터 폴더>/agentic_attach) / a test seam (else <data folder>/agentic_attach)
+_SID_RE = re.compile(r"^ag_[0-9a-f]{6,32}$")
+_ATTACH_NAME_RE = re.compile(r"^[uv][0-9A-Za-z_]{1,80}\.(?:png|jpg|jpeg|webp|gif)$")
+
+
+def attach_root() -> Path:
+    """세션 첨부 폴더들의 뿌리 = <데이터 폴더>/agentic_attach(db.DB_PATH 를 부를 때 읽는다) / the root, read at call time"""
+    return Path(ATTACH_ROOT) if ATTACH_ROOT else Path(db.DB_PATH).resolve().parent / "agentic_attach"
+
+
+def attach_dir(session_id: str) -> Path | None:
+    """세션 하나의 첨부 폴더(세션 id 모양이 아니면 None: 경로를 만들지 않는다) / one session's folder, None for a bad id"""
+    sid = str(session_id or "")
+    if not _SID_RE.match(sid):
+        return None
+    return attach_root() / sid
+
+
+def _attach_path(session_id: str, name: str) -> Path | None:
+    d = attach_dir(session_id)
+    if d is None or not _ATTACH_NAME_RE.match(str(name or "")):
+        return None
+    return d / name
+
+
+def _session_exists(session_id: str) -> bool:
+    with db._conn() as conn:
+        return conn.execute("SELECT 1 FROM agentic_sessions WHERE id=?", (session_id,)).fetchone() is not None
+
+
+def save_attachment(session_id: str, name: str, data: bytes) -> str | None:
+    """첨부 그림 하나를 쓴다(원자적 교체) → 이름. 이름 모양이 틀리거나 쓰지 못하면 None. 2A 수정: 쓴 뒤 세션이 지워졌으면 폴더를 치우고
+    None(삭제 경합), 세션의 그림 합계가 ATTACH_MAX_BYTES 를 넘으면 오래된 파일부터 지운다(방금 쓴 것은 남긴다)
+    Write one attachment image → its name; None for a bad name or a failed write. Stage-2A fix: a session deleted meanwhile gets its
+    folder removed and None (the delete race); past ATTACH_MAX_BYTES for the session the oldest files go (the new one stays)"""
+    p = _attach_path(session_id, name)
+    if p is None:
+        return None
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".part")
+        tmp.write_bytes(bytes(data))
+        os.replace(tmp, p)
+    except OSError:
+        return None
+    if not _session_exists(session_id):
+        drop_attachments(session_id)
+        return None
+    _trim_attachments(session_id, keep=p.name)
+    return p.name
+
+
+def _trim_attachments(session_id: str, keep: str = "", cap: int | None = None) -> int:
+    """세션 첨부 그림 합계가 cap(기본 ATTACH_MAX_BYTES)을 넘으면 오래된 파일(수정 시각)부터 지운다 → 지운 수(2A 수정 fix2a 9)
+    Past cap (default ATTACH_MAX_BYTES) the session's oldest image files (by mtime) go → how many (stage-2A fix)"""
+    d = attach_dir(session_id)
+    limit = int(ATTACH_MAX_BYTES if cap is None else cap)
+    if d is None or not d.is_dir():
+        return 0
+    files = []
+    total = 0
+    with os.scandir(d) as it:
+        for e in it:
+            if e.is_file() and _ATTACH_NAME_RE.match(e.name):
+                st = e.stat()
+                files.append((st.st_mtime, e.name, st.st_size))
+                total += st.st_size
+    gone = 0
+    for _mt, fname, size in sorted(files):
+        if total <= limit:
+            break
+        if fname == keep:
+            continue
+        try:
+            (d / fname).unlink()
+        except OSError:
+            continue
+        total -= size
+        gone += 1
+    return gone
+
+
+def read_attachment(session_id: str, name: str) -> bytes | None:
+    """첨부 그림 하나 → 바이트(없거나 버렸으면 None) / one attachment's bytes, None when missing or dropped"""
+    p = _attach_path(session_id, name)
+    if p is None:
+        return None
+    try:
+        return p.read_bytes()
+    except OSError:
+        return None
+
+
+def drop_attachments(session_id: str) -> None:
+    """세션의 첨부 폴더를 통째로 지운다(세션 삭제) / remove the session's attachment folder (session deletion)"""
+    d = attach_dir(session_id)
+    if d is not None and d.exists():
+        import shutil   # 지연 임포트 / lazy import
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def put_memory(session_id: str, call_id: str, *, model: str = "", call: dict | None = None, response: dict | None = None,
+               images: list | None = None) -> None:
+    """호출 하나의 기억을 쓴다(같은 call_id 는 바꿔 쓴다) → 세션 합계가 상한을 넘으면 오래된 것부터 버린다(trim_memory).
+    2A 수정: bytes = 글(호출 + 결과)만(그림 파일은 ATTACH_MAX_BYTES 로 따로), 쓴 뒤 세션이 지워졌으면 그 세션의 행 · 첨부를 치운다
+    Write one call's memory (the same call_id is replaced), then trim the session past the cap. Stage-2A fix: bytes = text only
+    (call plus result; image files count apart under ATTACH_MAX_BYTES), and a session deleted meanwhile has its rows and
+    attachments cleaned up"""
+    if not call_id:
+        return
+    imgs = [dict(i) for i in (images or []) if isinstance(i, dict) and i.get("file")]
+    c = json.dumps(call or {}, ensure_ascii=False, default=str)
+    r = json.dumps(response or {}, ensure_ascii=False, default=str)
+    size = len(c.encode("utf-8")) + len(r.encode("utf-8"))
+    with db._conn() as conn:
+        conn.execute("INSERT OR REPLACE INTO agentic_memory(session, call_id, ts, model, call, response, images, bytes, dropped)"
+                     " VALUES(?,?,?,?,?,?,?,?,0)",
+                     (session_id, call_id, _now(), str(model or ""), c, r, json.dumps(imgs, ensure_ascii=False), size))
+        gone = conn.execute("SELECT 1 FROM agentic_sessions WHERE id=?", (session_id,)).fetchone() is None
+        if gone:   # 저장하는 사이 세션이 지워졌다(삭제 경합) / the session was deleted meanwhile (the delete race)
+            conn.execute("DELETE FROM agentic_memory WHERE session=?", (session_id,))
+    if gone:
+        drop_attachments(session_id)
+        return
+    trim_memory(session_id)
+
+
+def _chunks(ids: list, n: int = _IN_CHUNK):
+    for i in range(0, len(ids), n):
+        yield ids[i:i + n]
+
+
+def get_memory(session_id: str, call_ids=None) -> dict:
+    """기억 → {call_id: {"model", "call", "response", "images", "dropped"}}. call_ids 를 주면 그것만(2A 수정: 나눠 묻는다)
+    The memory → {call_id: {model, call, response, images, dropped}}; only call_ids when given (stage-2A fix: asked in chunks)"""
+    base = "SELECT rowid AS rid, call_id, model, call, response, images, dropped FROM agentic_memory WHERE session=?"
+    rows: list = []
+    with db._conn() as conn:
+        if call_ids is None:
+            rows = conn.execute(base + " ORDER BY rowid", (session_id,)).fetchall()
+        else:
+            ids = list(dict.fromkeys(str(x) for x in call_ids if x))
+            for part in _chunks(ids):
+                rows.extend(conn.execute(base + f" AND call_id IN ({', '.join('?' for _ in part)})", [session_id, *part]).fetchall())
+            rows.sort(key=lambda r: r["rid"])   # 쓴 차례대로 / in the order written
+    return {r["call_id"]: {"model": r["model"] or "", "call": _loads(r["call"], {}), "response": _loads(r["response"], {}),
+                           "images": _loads(r["images"], []), "dropped": bool(r["dropped"])} for r in rows}
+
+
+def delete_memory(session_id: str, call_ids) -> int:
+    """기억 행들과 그 그림 파일을 지운다(압축으로 접힌 턴, 2A 수정 fix2a 7) → 지운 행 수
+    Delete memory rows and their image files (turns a compaction folded; stage-2A fix) → rows deleted"""
+    ids = list(dict.fromkeys(str(x) for x in (call_ids or []) if x))
+    n = 0
+    files: list[str] = []
+    with db._conn() as conn:
+        for part in _chunks(ids):
+            marks = ", ".join("?" for _ in part)
+            for r in conn.execute(f"SELECT images FROM agentic_memory WHERE session=? AND call_id IN ({marks})", [session_id, *part]):
+                files.extend(str((i or {}).get("file") or "") for i in _loads(r["images"], []) if isinstance(i, dict))
+            n += conn.execute(f"DELETE FROM agentic_memory WHERE session=? AND call_id IN ({marks})", [session_id, *part]).rowcount
+    for name in files:
+        p = _attach_path(session_id, name)
+        if p is not None:
+            try:
+                p.unlink()
+            except OSError:
+                pass
+    return n
+
+
+def memory_bytes(session_id: str) -> int:
+    """기억 합계(바이트, 버리지 않은 행의 글, 2A 수정: 그림 파일은 따로) — 덮는 색인으로 센다 / the memory total (text of rows not dropped;
+    stage-2A fix: image files apart), counted from the covering index"""
+    with db._conn() as conn:
+        row = conn.execute("SELECT COALESCE(SUM(bytes), 0) AS n FROM agentic_memory WHERE session=? AND dropped=0",
+                           (session_id,)).fetchone()
+    return int(row["n"] or 0)
+
+
+def trim_memory(session_id: str, cap: int | None = None) -> int:
+    """세션 합계가 cap(기본 MEMORY_MAX_BYTES)을 넘으면 오래된 행부터 버린다: 본문을 지우고 dropped = 1(재생은 이벤트의 자른 글). 2A 수정:
+    그림 이름은 남겨 '(그림: 이름)' 글로 재생한다(파일은 ATTACH_MAX_BYTES 가 따로 맡는다). 버린 수를 돌려준다.
+    Past cap (default MEMORY_MAX_BYTES) the oldest rows go first: the body is cleared and dropped = 1 (replayed from the event's cut
+    text). Stage-2A fix: image labels stay so they replay as '(그림: 이름)' text (files are ATTACH_MAX_BYTES's business). Returns how
+    many were dropped."""
+    limit = int(MEMORY_MAX_BYTES if cap is None else cap)
+    total = memory_bytes(session_id)
+    if total <= limit:
+        return 0
+    with db._conn() as conn:   # 덮는 색인만 읽는다 / the covering index only
+        rows = conn.execute("SELECT call_id, bytes FROM agentic_memory WHERE session=? AND dropped=0 ORDER BY rowid",
+                            (session_id,)).fetchall()
+    dropped = 0
+    with db._conn() as conn:
+        for r in rows:
+            if total <= limit:
+                break
+            conn.execute("UPDATE agentic_memory SET response='{}', bytes=0, dropped=1 WHERE session=? AND call_id=?",
+                         (session_id, r["call_id"]))
+            total -= int(r["bytes"] or 0)
+            dropped += 1
+    return dropped
 
 
 # ────────────────────────────────────────────────────────

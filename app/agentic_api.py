@@ -22,6 +22,14 @@
 4차(2026-12-22, 속도와 맥락 + 안전): 설정 GET 의 features(stream · retry · effort · preview · rules)와 슈퍼가 아니면 hooks · deny_commands
 를 비운 redacted, 스트림의 event: delta(답 조각 · reset · snapshot), POST …/retry(마지막 턴 다시 시도), DELETE …/rules/{id}('항상 허용'
 취소), 세션 effort(만들기 · PATCH, 그 모델이 받는 값만), 동시 실행 상한 409 두 문구(사용자당 · 서버 전체). 계약: 4차 계약서 A~J.
+에이전트 배포(2026-12-26, agents_contract5 A · D · E · H): 에이전트 대화(kind agent)는 같은 세션 엔드포인트를 쓴다. 그 대화는 m_agentic 없이도
+소유자면 열고 보낼 수 있고(원격도 된다), 목록 GET /sessions 에는 싣지 않는다. PATCH 는 title · browser_folder(폴더 붙이기 · 떼기)만, 메시지 ·
+다시 시도 전에 보낼 수 있는지 본다(내려졌거나 지워졌으면 409, 폴더가 꼭 필요한데 없으면 422). /extract 는 에이전트 대화가 있는 사람에게도
+열린다. 세션 응답에 agent(에이전트 대화 = 그 에이전트 · 판, local = 폴더의 .ai365/agent.json 이 가리키는 내 에이전트, browser = null),
+설정 응답의 features 에 agents · code_run, sandbox(격리 실행 상태).
+6차(2026-12-27, 계약 A · B · N): 설정 응답의 shell("bash" | "cmd", 서버가 명령을 돌리는 셸)과 features.pdf(save_pdf 를 쓸 수 있는가),
+/extract 는 agentic_docs 의 추출(단위 머리 · 시트 · 슬라이드 포함, 따로 띄운 프로세스)로 바꿨다(응답 모양은 그대로, 실패면 text "" + error).
+6차 D · C · M(2B): POST …/questions/{id}(되묻기의 답: choice 또는 text, 404 · 409 · 400)와 features.ask · checks · todo.
 """
 # Agentic mode API (2026-10-19, prefix /api/agentic). Every request carries acting_user_id (view-as identity, '' = super).
 # Permission (_guard, rules of this router only, from adversarial review C1). The remote-client policy (2026-10-20, the
@@ -52,6 +60,17 @@
 # rules) and, for non-super users, hooks and deny_commands emptied and listed in redacted; event: delta on the stream
 # (answer pieces, reset, snapshot); POST …/retry (retry the last turn); DELETE …/rules/{id} (cancel an always-allow rule);
 # session effort (create and PATCH, values the model takes); two 409 wordings for the concurrency caps (per user, total).
+# Agent deployment (2026-12-26, agents_contract5 A, D, E, H): agent chats (kind agent) use the same session endpoints. Their
+# owner may open and send without m_agentic (remote too), and they are left out of GET /sessions. PATCH takes title and
+# browser_folder only (attach or detach the folder); messages and retries check sendability first (409 when unpublished or
+# deleted, 422 when a required folder is missing). /extract is open to people with agent chats too. Session answers carry
+# agent (agent chats: that agent and version; local: my agent named by the folder's .ai365/agent.json; browser: null), and
+# the settings answer's features gain agents and code_run, plus sandbox (the isolated-runner state).
+# Phase 6 (2026-12-27, contract A, B, N): the settings answer carries shell ("bash" | "cmd", the shell commands run in) and
+# features.pdf (whether save_pdf is available); /extract now uses agentic_docs' extraction (unit headers, sheets and slides,
+# in a separate process) with the same answer shape (on failure text "" plus error).
+# Phase 6 D, C and M (2B): POST …/questions/{id} (an ask_user answer: choice or text; 404, 409, 400) and features.ask, checks
+# and todo.
 
 import asyncio
 import ipaddress
@@ -64,13 +83,15 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from app import agentic_browser, agentic_exec, agentic_runner, agentic_store, agentic_tools, settings
+from app import agentic_browser, agentic_docs, agentic_exec, agentic_runner, agentic_store, agentic_tools, settings
 
 logger = logging.getLogger("ai365.agentic")
 
@@ -84,6 +105,10 @@ FILE_VIEW_BYTES = 512 * 1024
 FILE_VIEW_CHARS = 100_000
 PING_SEC = 15
 MODES = ("auto", "steer", "queue")
+# 메시지 본문 상한(6차 2A 수정 fix2a 낮음): 그림 4장 × 4MB 의 base64 + 글 + 여유. 넘으면 다 읽기 전에 413
+# The message body cap (phase 6 stage-2A fix): four 4 MB images in base64 plus text plus slack; over it, 413 before reading it all
+MESSAGE_BODY_MAX = 4 * ((4 * 1024 * 1024 * 4) // 3 + 4096) + MAX_MESSAGE * 6 + 256 * 1024
+BODY_TOO_BIG = "보낸 내용이 너무 큽니다(그림은 4장까지, 한 장 4MB 까지)"
 BUSY_COMMAND = "실행 중에는 명령을 쓸 수 없습니다"
 BUSY_RUN = "실행 중에는 할 수 없습니다. 끝나거나 중단한 뒤 다시 시도하세요"
 BUSY_PROCESSING = "명령을 처리하는 중입니다. 잠시 뒤 다시 보내 주세요"
@@ -105,7 +130,7 @@ BROWSER_NO_FILES = "내 컴퓨터 폴더는 브라우저가 직접 읽습니다"
 BROWSER_NO_DOWNLOAD = "내 컴퓨터 폴더의 파일은 그 컴퓨터에 있습니다"
 BROWSER_NO_EXTRA = "내 컴퓨터 폴더 세션은 추가 폴더를 쓸 수 없습니다"
 EXTRACT_MAX_BYTES = 20 * 1024 * 1024                  # /extract 가 받는 파일 상한 / the file cap of /extract
-EXTRACT_EXTS = ("pdf", "docx", "pptx", "xlsx")
+EXTRACT_EXTS = ("pdf", "docx", "pptx", "xlsx", "xlsm")
 # 원격 클라이언트 정책(2026-10-20) / the remote-client policy
 REMOTE_CREATE_ONLY = "원격에서는 내 컴퓨터 폴더 세션만 만들 수 있습니다"
 REMOTE_SESSION_ONLY = "원격에서는 내 컴퓨터 폴더 세션만 쓸 수 있습니다"
@@ -126,10 +151,32 @@ def _cap_detail(e: Exception) -> str:
 
 
 def _features() -> dict:
-    """기능 깃발(계약 I): 화면은 이 값이 있을 때만 새 요소를 보인다. stream 은 AGENTIC_STREAM 을 따른다
-    Feature flags (contract I): the screen shows new elements only when flagged; stream follows AGENTIC_STREAM"""
+    """기능 깃발(계약 I): 화면은 이 값이 있을 때만 새 요소를 보인다. stream 은 AGENTIC_STREAM 을 따른다. agents · code_run(2026-12-26,
+    agents_contract5 H): 에이전트 배포와 코드 실행 체크(서버에 격리 실행이 있을 때만 true)
+    Feature flags (contract I): the screen shows new elements only when flagged; stream follows AGENTIC_STREAM. agents and
+    code_run (2026-12-26, agents_contract5 H): agent deployment and the code-execution box (true only with an isolated runner)"""
+    from app import agents_chat   # 지연 임포트 / lazy import
+    # pdf(6차 N): save_pdf 도구를 쓸 수 있다(PyMuPDF 가 있다) / pdf (phase 6 N): the save_pdf tool is available
+    # ask · checks · todo(6차 D · C · M): 질문 카드와 답 POST …/questions/{id}, 턴 끝 검사의 check 이벤트, 할 일 목록 todo 이벤트
+    # ask, checks, todo (phase 6 D, C, M): the question card with POST …/questions/{id}, the check events, the todo events
     return {"stream": bool(getattr(settings, "AGENTIC_STREAM", True)), "retry": True, "effort": True, "preview": True,
-            "rules": True}
+            "rules": True, "agents": True, "code_run": agents_chat.code_available(), "pdf": agentic_docs.pdf_available(),
+            "ask": True, "checks": True, "todo": True,
+            "file_pick": True,   # 6차 F: 배포 ① 파일 고르기(/api/agents/scan · /suggest · include) / phase 6 F: deploy step 1
+            # 6차 L · L2: view_file · ref_view 의 썸네일 · viewed, 메시지에 그림 붙이기(images) / view thumbnails and message images
+            "view": True, "attach_images": True,
+            "agent_test": True}   # 6차 G: 에이전트 시험 도구 · 채점 표 · /agent / phase 6 G: the agent test tool, score table, /agent
+
+
+def _sandbox_state() -> dict:
+    """설정 응답의 sandbox(계약 I): {available, engine, version, image, reason}. 격리 실행 모듈이 없으면 꺼진 모양
+    The settings answer's sandbox (contract I); the switched-off shape when the isolated-runner module is missing"""
+    try:
+        from app import sandbox   # 지연 임포트(2단계) / lazy import, phase 2
+        return dict(sandbox.status())
+    except Exception:  # noqa: BLE001 (상태를 못 읽으면 꺼진 것으로 / unreadable means off)
+        logger.warning("격리 실행 상태를 읽지 못함", exc_info=True)
+        return {"available": False, "engine": "none", "version": "", "image": False, "reason": "격리 실행을 확인하지 못했습니다"}
 
 
 class SessionIn(BaseModel):
@@ -151,12 +198,14 @@ class SessionPatch(BaseModel):
     connectors: list[str] | None = None     # 2차: 이 세션이 쓰는 MCP 도구 커넥터 id / MCP tool connector ids
     notify: bool | None = None              # 2차: 완료 알림 / completion mail
     effort: str | None = None               # 4차: 생각 깊이(그 모델이 받는 값만) / phase 4: the thinking level the model takes
+    browser_folder: str | None = None       # 에이전트 대화(2026-12-26): 연 폴더 이름('' = 떼기) / agent chats: the folder name ('' detaches)
 
 
 class MessageIn(BaseModel):
     acting_user_id: str = ""
     text: str = ""
     mode: str = "auto"                      # 2차: auto | steer | queue (실행 중일 때만 뜻이 있다 / only matters while running)
+    images: list | None = None              # 6차 L2: [{name, mime, b64}] 4장까지 · 한 장 4MB / phase 6 L2: up to four, 4 MB each
 
 
 class SeenIn(BaseModel):
@@ -181,6 +230,15 @@ class ActIn(BaseModel):
 class DecisionIn(BaseModel):
     acting_user_id: str = ""
     decision: str = ""
+
+
+class AnswerIn(BaseModel):
+    """되묻기의 답(6차 D): choice(선택지 번호, 0부터) 또는 text(직접 쓴 답, 300자까지). 수정 라운드 D13: choice 의 형은 여기서 막지 않고
+    agentic_ask.answer_of 가 본다('abc' · 1.5 · [0] 은 422 가 아니라 400)
+    An ask_user answer: choice or text. Fix round D13: choice's type is checked by agentic_ask.answer_of, not here (400, not 422)"""
+    acting_user_id: str = ""
+    choice: Any = None
+    text: str | None = None
 
 
 class SettingsIn(BaseModel):
@@ -235,16 +293,28 @@ def _is_remote(request: Request) -> bool:
     return not _is_loopback(request.client.host if request.client else "")
 
 
+def identity(acting_user_id: str) -> str:
+    """신원 모양 검사 → 소유자 키(비우면 슈퍼, 아니면 숫자만, 그 밖 403). 배포된 에이전트 API(agents_api)도 쓴다
+    The identity shape check → the owner key (empty = super, else digits only, anything else 403); agents_api uses it too"""
+    owner = (acting_user_id or "").strip()
+    if owner and not owner.isdigit():
+        raise HTTPException(status_code=403, detail="acting_user_id 는 비우거나(슈퍼) 숫자여야 합니다")
+    return owner
+
+
+def has_agentic(owner: str) -> bool:
+    """메뉴 권한 m_agentic 이 있는가(슈퍼 = 있음) / does the owner hold the m_agentic menu permission (super does)"""
+    eff = _eff(owner)
+    return eff is None or bool((eff.get("menus") or {}).get(MENU_KEY))
+
+
 def _guard(request: Request, acting_user_id: str) -> str:
     """신원 모양 · 메뉴 권한 m_agentic 검사 → 소유자 키. 원격 여부는 여기서 막지 않고(2026-10-20) 원격에서 막는 자리마다 _is_remote
     로 본다(_session_of · 세션 만들기 · 서버 폴더 고르기 · 설정 PUT)
     The id shape and the m_agentic permission → the owner key. Remote clients are no longer refused here (2026-10-20);
     the places that refuse them check _is_remote (_session_of, session creation, server-folder picking, settings PUT)"""
-    owner = (acting_user_id or "").strip()
-    if owner and not owner.isdigit():
-        raise HTTPException(status_code=403, detail="acting_user_id 는 비우거나(슈퍼) 숫자여야 합니다")
-    eff = _eff(owner)
-    if eff is None or (eff.get("menus") or {}).get(MENU_KEY):
+    owner = identity(acting_user_id)
+    if has_agentic(owner):
         return owner
     raise HTTPException(status_code=403, detail="Agentic 모드 권한이 없습니다")
 
@@ -269,12 +339,59 @@ def _owned(sid: str, owner: str) -> dict:
 
 
 def _session_of(request: Request, sid: str, acting_user_id: str) -> dict:
-    """세션 단위 엔드포인트의 공통 검사: _guard → 소유자(남의 세션 404) → 원격이면 내 컴퓨터 폴더 세션만(아니면 403)
-    The shared check of session endpoints: _guard, the owner (404 for others), then browser sessions only for remote requests"""
+    """세션 단위 엔드포인트의 공통 검사: _guard → 소유자(남의 세션 404) → 원격이면 내 컴퓨터 폴더 세션만(아니면 403).
+    에이전트 대화(2026-12-26, 계약 D 가드): 소유자면 m_agentic 없이도 통과한다(원격도 된다). 권한이 없는 사람이 남의 · 없는 세션 id 를
+    부르면 404(수정 라운드 X7, 있는지 알 수 없다), 자기 Agentic 세션이면 403.
+    The shared check of session endpoints: _guard, the owner (404 for others), then browser sessions only for remote requests.
+    Agent chats (2026-12-26, contract D guard) pass for their owner without m_agentic (remote too). Without the permission a
+    foreign or missing id is 404 (fix round X7, no hint it exists) and an own Agentic session is 403."""
+    owner = identity(acting_user_id)
+    mine = agentic_store.get_session(sid, owner)
+    if mine is not None and agentic_browser.is_agent(mine):
+        return mine
+    if mine is None and not has_agentic(owner):
+        # 수정 라운드 X7: Agentic 권한이 없는 사람이 남의(또는 없는) 세션 id 를 부르면 404(있는지 알 수 없다)
+        # Fix round X7: someone without Agentic calling a foreign (or missing) session id gets 404 (no hint it exists)
+        raise HTTPException(status_code=404, detail="세션을 찾을 수 없습니다")
     session = _owned(sid, _guard(request, acting_user_id))
     if _is_remote(request) and not agentic_browser.is_browser(session):
         raise HTTPException(status_code=403, detail=REMOTE_SESSION_ONLY)
     return session
+
+
+def _agent_of(session: dict | None) -> dict | None:
+    """세션 응답의 agent(2026-12-26, 계약 D · E): 에이전트 대화 = 그 에이전트 · 판(agents_chat.session_agent), local = 그 폴더의
+    .ai365/agent.json 이 가리키는 내 에이전트 {id, name, status, current_version}(없으면 null), browser = null(화면이 묶음을 만들 때 안다)
+    The session answer's agent (2026-12-26, contract D and E): agent chats get their agent and version, local sessions my agent
+    named by the folder's .ai365/agent.json (else null), browser sessions null (the screen learns it while bundling)"""
+    if not session:
+        return None
+    try:
+        from app import agents_chat, agents_store   # 지연 임포트 / lazy imports
+        if agentic_browser.is_agent(session):
+            return agents_chat.session_agent(session)
+        if agentic_browser.is_browser(session):
+            return None
+        return agents_store.linked_agent(agents_store.read_agent_json(session.get("folder")), session.get("owner") or "")
+    except Exception:  # noqa: BLE001 (agent 표시가 세션 응답을 막지 않는다 / the agent view never blocks a session answer)
+        logger.warning("세션의 agent 를 만들지 못함 session=%s", session.get("id"), exc_info=True)
+        return None
+
+
+def _sv(session: dict | None) -> dict | None:
+    """세션 응답 모양: 세션 dict + agent(위) / the session answer: the session dict plus agent (above)"""
+    if session is None:
+        return None
+    return {**session, "agent": _agent_of(session)}
+
+
+def _agent_ready(session: dict) -> None:
+    """에이전트 대화가 지금 보낼 수 있는가(계약 D): 아니면 409 · 422 / can this agent chat send now (contract D): 409 or 422"""
+    from app import agents_chat   # 지연 임포트 / lazy import
+    try:
+        agents_chat.check_sendable(session)
+    except agents_chat.AgentChatError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail) from e
 
 
 def _check_folder(raw, roots) -> str:
@@ -355,8 +472,10 @@ def get_settings(request: Request, acting_user_id: str = "") -> dict:
     # features (phase 4 I) flags the new screen elements; non-super users get hooks and deny_commands emptied and listed in
     # redacted (phase 4 H3)
     st = agentic_store.get_settings()
+    # sandbox(2026-12-26, agents_contract5 I): 관리 센터 Agentic 카드의 '격리 실행' 한 줄 / the 'isolated runner' line of the card
+    # shell(6차 A): 서버 폴더 세션의 명령이 도는 셸 "bash" | "cmd"(기동 뒤 한 번 정한다) / the shell server-folder commands run in
     out = {"settings": st, "host": socket.gethostname(), "folder_picker": not remote, "browser_folders": True,
-           "remote": remote, "features": _features()}
+           "remote": remote, "features": _features(), "sandbox": _sandbox_state(), "shell": agentic_exec.shell_info().family}
     if not _is_super(owner):
         for k in REDACTED_KEYS:
             st[k] = []
@@ -373,7 +492,7 @@ def put_settings(request: Request, body: SettingsIn) -> dict:
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     return {"settings": saved, "host": socket.gethostname(), "folder_picker": True, "browser_folders": True,
-            "remote": False, "features": _features()}
+            "remote": False, "features": _features(), "sandbox": _sandbox_state(), "shell": agentic_exec.shell_info().family}
 
 
 @router.get("/connectors")
@@ -613,11 +732,14 @@ def browse(request: Request, acting_user_id: str = "", path: str = "") -> dict:
 
 @router.get("/sessions")
 def list_sessions(request: Request, acting_user_id: str = "") -> dict:
-    """소유자의 세션 목록(가벼운 모양). 원격 요청이면 내 컴퓨터 폴더 세션만 / the owner's sessions; browser ones only when remote"""
+    """소유자의 세션 목록(가벼운 모양). 원격 요청이면 내 컴퓨터 폴더 세션만. 에이전트 대화(kind agent)는 싣지 않는다(2026-12-26, 계약 A,
+    AI Agent 화면의 GET /api/agents/{id}/chats 가 보인다)
+    The owner's sessions; browser ones only when remote. Agent chats (kind agent) are left out (2026-12-26, contract A; the AI
+    Agent screen lists them through GET /api/agents/{id}/chats)"""
     owner = _guard(request, acting_user_id)
     remote = _is_remote(request)
     return {"sessions": [agentic_store.light(s) for s in agentic_store.list_sessions(owner)
-                         if not remote or agentic_browser.is_browser(s)]}
+                         if not agentic_browser.is_agent(s) and (not remote or agentic_browser.is_browser(s))]}
 
 
 @router.post("/sessions")
@@ -642,20 +764,64 @@ def create_session(request: Request, body: SessionIn) -> dict:
                                                effort=(body.effort or "").strip().lower())
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
-    return {"session": session}
+    return {"session": _sv(session)}
 
 
 @router.get("/sessions/{sid}")
 def get_session(request: Request, sid: str, acting_user_id: str = "") -> dict:
     session = _session_of(request, sid, acting_user_id)
-    if agentic_browser.is_browser(session):   # 서버에 폴더가 없다 / the folder is not on the server
-        return {"session": session, "git": {"repo": False, "browser": True}}
-    return {"session": session, "git": agentic_exec.git_info(session["folder"])}
+    if agentic_browser.is_browser(session):   # 서버에 폴더가 없다(에이전트 대화도) / the folder is not on the server (agent chats too)
+        return {"session": _sv(session), "git": {"repo": False, "browser": True}}
+    return {"session": _sv(session), "git": agentic_exec.git_info(session["folder"])}
+
+
+AGENT_PATCH_ONLY = "에이전트 대화에서는 바꿀 수 없습니다: {field}"
+AGENT_NO_FOLDER = "이 에이전트는 폴더를 쓰지 않습니다"
+FOLDER_AGENT_ONLY = "폴더 붙이기는 에이전트 대화에서만 쓸 수 있습니다"
+
+
+def _patch_agent(sid: str, session: dict, body: SessionPatch) -> dict:
+    """에이전트 대화의 PATCH(2026-12-26, 계약 D): title 과 browser_folder(폴더 이름 붙이기, '' = 떼기)만. 그 밖의 필드는 422, 폴더를
+    쓰지 않는 에이전트는 422, 실행 중에 폴더를 바꾸면 409.
+    PATCH of an agent chat (2026-12-26, contract D): title and browser_folder only (attach a folder name, '' detaches). Other
+    fields are 422, an agent without a folder is 422, changing the folder while running is 409."""
+    for field in ("model", "perm_mode", "extra_folders", "connectors", "notify", "effort"):
+        if getattr(body, field) is not None:
+            raise HTTPException(status_code=422, detail=AGENT_PATCH_ONLY.format(field=field))
+    fields: dict = {}
+    if body.title is not None:
+        title = body.title.strip()[:agentic_store.MAX_TITLE]
+        if not title:
+            raise HTTPException(status_code=422, detail="제목이 비어 있습니다")
+        fields["title"] = title
+    if body.browser_folder is not None:
+        from app import agents_chat   # 지연 임포트 / lazy import
+        m = agents_chat.manifest_of(session) or {}
+        if not ((m.get("tools") or {}).get("files")) or m.get("folder") == "none":
+            raise HTTPException(status_code=422, detail=AGENT_NO_FOLDER)
+        if agentic_runner.busy(sid):
+            raise HTTPException(status_code=409, detail=BUSY_RUN)
+        name = body.browser_folder
+        if name.strip():
+            try:
+                name = agentic_store.browser_folder_name(name)
+            except ValueError as e:
+                raise HTTPException(status_code=422, detail=str(e)) from e
+        else:
+            name = ""
+        fields["folder"] = name
+    if fields:
+        session = agentic_store.update_session(sid, **fields)
+    return {"session": _sv(session)}
 
 
 @router.patch("/sessions/{sid}")
 def patch_session(request: Request, sid: str, body: SessionPatch) -> dict:
     session = _session_of(request, sid, body.acting_user_id)
+    if agentic_browser.is_agent(session):   # 에이전트 대화(2026-12-26) / agent chats
+        return _patch_agent(sid, session, body)
+    if body.browser_folder is not None:
+        raise HTTPException(status_code=422, detail=FOLDER_AGENT_ONLY)
     fields: dict = {}
     if body.title is not None:
         title = body.title.strip()[:agentic_store.MAX_TITLE]
@@ -697,7 +863,7 @@ def patch_session(request: Request, sid: str, body: SessionPatch) -> dict:
         session = agentic_store.update_session(sid, **fields)
     if body.perm_mode is not None:   # plan 으로 들어가면 prev_perm 에 이전 모드 / entering plan keeps the previous mode
         session = agentic_store.set_perm_mode(sid, body.perm_mode)
-    return {"session": session}
+    return {"session": _sv(session)}
 
 
 def _check_connectors(raw: list, owner: str) -> list[str]:
@@ -733,6 +899,16 @@ async def delete_session(request: Request, sid: str, acting_user_id: str = "") -
     Delete a session (stopping it first) and drop its checkpoint refs. Note: checkpoint commit objects stay in
     .git/objects until git gc after the refs go, and while the refs exist a clone --mirror or push --mirror carries them."""
     session = _session_of(request, sid, acting_user_id)
+    await drop_session(session)
+    return {"ok": True}
+
+
+async def drop_session(session: dict) -> None:
+    """세션 하나를 끝내고 지운다(세션 삭제 API · 에이전트 삭제가 같이 쓴다): 브라우저 요청 실패 → 중단 → 구독 닫기 → 명령 종료 → 행 삭제 →
+    체크포인트 ref 정리(서버 폴더만) → 격리 실행 방 정리(에이전트 대화, 2단계)
+    End and delete one session (shared by the session DELETE and agent deletion): fail browser requests, stop, close streams,
+    kill commands, delete the rows, drop checkpoint refs (server folders only), remove the sandbox room (agent chats, phase 2)"""
+    sid = session["id"]
     browser = agentic_browser.is_browser(session)
     if browser:   # 기다리던 브라우저 요청을 먼저 실패로 / pending browser requests fail first
         agentic_browser.cancel(sid, "세션이 삭제되었습니다")
@@ -742,7 +918,13 @@ async def delete_session(request: Request, sid: str, acting_user_id: str = "") -
     agentic_store.delete_session(sid)
     if not browser:   # 내 컴퓨터 폴더에는 체크포인트 ref 가 없다 / browser folders have no checkpoint refs
         await asyncio.to_thread(_drop_refs, session["folder"], sid)   # 체크포인트 ref 정리(2차) / drop the checkpoint refs
-    return {"ok": True}
+    if agentic_browser.is_agent(session):   # 격리 실행 방(2단계) · 본 주소 기억(X3) / the sandbox room and the seen URLs
+        try:
+            from app import agents_chat, sandbox   # 지연 임포트 / lazy import
+            agents_chat.forget_urls(sid)
+            await asyncio.to_thread(sandbox.remove, sid)
+        except Exception:  # noqa: BLE001 (정리 실패는 로그만 / cleanup failures are only logged)
+            logger.warning("격리 실행 방 정리 실패 session=%s", sid, exc_info=True)
 
 
 def _drop_refs(folder: str, sid: str) -> None:
@@ -755,7 +937,33 @@ def _drop_refs(folder: str, sid: str) -> None:
         logger.warning("Agentic 체크포인트 ref 정리 실패 session=%s", sid, exc_info=True)
 
 
-@router.post("/sessions/{sid}/messages")
+class _CappedBody(APIRoute):
+    """본문 크기를 먼저 본다(6차 2A 수정 fix2a 낮음): Content-Length 가 MESSAGE_BODY_MAX 를 넘으면 읽기 전에 413, 길이가 없으면(chunked)
+    상한까지만 읽고 넘으면 413 / check the body size first (phase 6 stage-2A fix): a Content-Length over MESSAGE_BODY_MAX gets 413
+    before anything is read; without a length (chunked) at most the cap is read, then 413"""
+
+    def get_route_handler(self):
+        inner = super().get_route_handler()
+
+        async def handler(request: Request):
+            size = request.headers.get("content-length")
+            if size is not None:
+                if not size.strip().isdigit():
+                    raise HTTPException(status_code=400, detail="Content-Length 가 올바르지 않습니다")
+                if int(size) > MESSAGE_BODY_MAX:
+                    raise HTTPException(status_code=413, detail=BODY_TOO_BIG)
+            else:
+                parts, total = [], 0
+                async for chunk in request.stream():
+                    total += len(chunk)
+                    if total > MESSAGE_BODY_MAX:
+                        raise HTTPException(status_code=413, detail=BODY_TOO_BIG)
+                    parts.append(chunk)
+                request._body = b"".join(parts)   # FastAPI 가 다시 읽지 않고 이것을 쓴다 / FastAPI reuses it
+            return await inner(request)
+        return handler
+
+
 async def post_message(request: Request, sid: str, body: MessageIn) -> dict:
     """메시지 → 턴 시작 · 스티어링 · 대기 큐(mode), 또는 슬래시 명령(실행 중이면 409) / a message, or a slash command"""
     session = _session_of(request, sid, body.acting_user_id)
@@ -767,15 +975,24 @@ async def post_message(request: Request, sid: str, body: MessageIn) -> dict:
     mode = (body.mode or "auto").strip().lower()
     if mode not in MODES:
         raise HTTPException(status_code=422, detail="mode 는 auto · steer · queue 중 하나입니다")
+    if agentic_browser.is_agent(session):   # 내려졌거나 지워졌으면 409, 폴더가 꼭 필요한데 없으면 422(계약 D) / contract D
+        _agent_ready(session)
+    images = None
     try:
         cmd = agentic_runner.match_command(session, text)
         if cmd is not None:
+            if body.images:   # 6차 L2: 명령에는 그림을 싣지 않는다(화면도 보내지 않는다) / no images with a command
+                raise HTTPException(status_code=422, detail=agentic_runner.IMAGES_NO_COMMAND)
             if agentic_runner.is_running(sid):
                 raise HTTPException(status_code=409, detail=BUSY_COMMAND)
             out = await agentic_runner.run_command(sid, cmd[0], cmd[1], text)
             return {"command": out["command"], "queued": bool(out.get("queued")), "steered": False,
-                    "session": out.get("session") or agentic_store.get_session(sid)}
-        out = agentic_runner.start_turn(sid, text, mode)
+                    "session": _sv(out.get("session") or agentic_store.get_session(sid))}
+        if body.images:
+            # 붙인 그림(6차 L2): 검사 · 긴 변 1,600px 로 줄이기(따로 띄운 프로세스) · 썸네일, 블로킹이라 스레드에서. 틀리면 422
+            # Attached images (phase 6 L2): checked, shrunk to 1,600 px (in a separate process) and thumbnailed in a thread; 422 when wrong
+            images = await asyncio.to_thread(agentic_runner.prepare_images, body.images)
+        out = agentic_runner.start_turn(sid, text, mode, images=images)
     except agentic_runner.TooManySessions as e:
         raise HTTPException(status_code=409, detail=_cap_detail(e)) from e
     except agentic_runner.Busy as e:
@@ -784,7 +1001,13 @@ async def post_message(request: Request, sid: str, body: MessageIn) -> dict:
         raise HTTPException(status_code=404, detail="세션을 찾을 수 없습니다") from e
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
-    return {"queued": bool(out.get("queued")), "steered": bool(out.get("steered")), "session": agentic_store.get_session(sid)}
+    # answered(2B 수정 라운드 D13) = 기다리던 질문에 그 글을 답으로 넣었으면 그 question_id / the question the text answered, if any
+    return {"queued": bool(out.get("queued")), "steered": bool(out.get("steered")), "answered": str(out.get("answered") or ""),
+            "session": _sv(agentic_store.get_session(sid))}
+
+
+# 본문 상한 경로 클래스로 등록(같은 자리, 데코레이터 대신, 2A 수정) / registered with the body-cap route class (same place, stage-2A fix)
+router.add_api_route("/sessions/{sid}/messages", post_message, methods=["POST"], route_class_override=_CappedBody)
 
 
 @router.post("/sessions/{sid}/retry")
@@ -793,9 +1016,11 @@ async def retry_turn(request: Request, sid: str, body: ActIn) -> dict:
     retryable 끝맺음이 아님) 422 '다시 시도할 요청이 없습니다', 동시 실행 상한이면 409. 새 user 이벤트 = {text, retry_of}.
     Retry the last turn (phase 4 C) → {"session"}; 409 while running or processing, 422 without a retryable last turn, 409 at a
     concurrency cap. The new user event is {text, retry_of}."""
-    _session_of(request, sid, body.acting_user_id)
+    session = _session_of(request, sid, body.acting_user_id)
     if agentic_runner.busy(sid):
         raise HTTPException(status_code=409, detail=BUSY_RUN)
+    if agentic_browser.is_agent(session):   # 에이전트 대화: 보낼 수 있을 때만(계약 D) / agent chats: only when sendable
+        _agent_ready(session)
     try:
         agentic_runner.start_retry(sid)
     except agentic_runner.NothingToRetry as e:
@@ -808,7 +1033,7 @@ async def retry_turn(request: Request, sid: str, body: ActIn) -> dict:
         raise HTTPException(status_code=404, detail="세션을 찾을 수 없습니다") from e
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
-    return {"session": agentic_store.get_session(sid)}
+    return {"session": _sv(agentic_store.get_session(sid))}
 
 
 @router.delete("/sessions/{sid}/rules/{rule_id}")
@@ -822,14 +1047,14 @@ def delete_rule(request: Request, sid: str, rule_id: str, acting_user_id: str = 
         raise HTTPException(status_code=404, detail="세션을 찾을 수 없습니다") from e
     if session is None:
         raise HTTPException(status_code=404, detail=RULE_NOT_FOUND)
-    return {"session": session}
+    return {"session": _sv(session)}
 
 
 @router.post("/sessions/{sid}/stop")
 async def stop_session(request: Request, sid: str, body: ActIn) -> dict:
     _session_of(request, sid, body.acting_user_id)
     await agentic_runner.stop(sid)
-    return {"session": agentic_store.get_session(sid)}
+    return {"session": _sv(agentic_store.get_session(sid))}
 
 
 @router.post("/sessions/{sid}/approvals/{aid}")
@@ -841,7 +1066,28 @@ async def decide_approval(request: Request, sid: str, aid: str, body: DecisionIn
         raise HTTPException(status_code=422, detail=str(e)) from e
     except agentic_runner.NotPending as e:
         raise HTTPException(status_code=409, detail="대기 중인 승인이 아닙니다(없거나 이미 결정됨)") from e
-    return {"session": agentic_store.get_session(sid)}
+    return {"session": _sv(agentic_store.get_session(sid))}
+
+
+@router.post("/sessions/{sid}/questions/{qid}")
+async def answer_question(request: Request, sid: str, qid: str, body: AnswerIn) -> dict:
+    """되묻기의 답(6차 D, 계약 덧붙임 2-1) → {"session"}. 본문 {acting_user_id, choice} 또는 {acting_user_id, text}. 답은 같은 question_id 의
+    question 이벤트로 다시 나가고 기다리던 턴이 이어 간다. 없는 질문 404, 이미 답했거나 닫힌 질문 409, 답이 비었거나 번호 · 글이 틀리면 400.
+    An ask_user answer (phase 6 D, addendum 2 item 1) → {"session"}; the body is {acting_user_id, choice} or {acting_user_id,
+    text}. The answer goes out as a question event under the same question_id and the waiting turn goes on. 404 for an unknown
+    question, 409 when already answered or closed, 400 for an empty answer or a bad index or text."""
+    _session_of(request, sid, body.acting_user_id)
+    try:
+        agentic_runner.answer_question(sid, qid, choice=body.choice, text=body.text)
+    except agentic_runner.QuestionGone as e:
+        raise HTTPException(status_code=404, detail="질문을 찾을 수 없습니다") from e
+    except agentic_runner.NotPending as e:
+        raise HTTPException(status_code=409, detail="이미 답했거나 닫힌 질문입니다") from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except agentic_store.SessionGone as e:
+        raise HTTPException(status_code=404, detail="세션을 찾을 수 없습니다") from e
+    return {"session": _sv(agentic_store.get_session(sid))}
 
 
 # ────────────────────────────────────────────────────────
@@ -940,9 +1186,26 @@ def tool_requests(request: Request, sid: str, acting_user_id: str = "") -> dict:
     return {"requests": agentic_browser.pending(sid)}
 
 
-def _extract_text(name: str, data: bytes) -> str:
-    from app import upload_guard   # 지연 임포트(pymupdf · lxml) / lazy import (pymupdf, lxml)
-    return upload_guard.document_text(name, data)
+def _files_agent_user(owner: str) -> bool:
+    """이 사람에게 사용자 폴더를 쓰는 판(tools.files · folder ≠ none)의 에이전트 대화가 있는가(R17) / does this person have an agent
+    chat on a version that uses the user's folder (R17)"""
+    from app import agents_store   # 지연 임포트 / lazy import
+    for aid, n in agentic_store.agent_chat_versions(owner):
+        m = (agents_store.get_version(aid, n) or {}).get("manifest") or {}
+        if (m.get("tools") or {}).get("files") and m.get("folder") != "none":
+            return True
+    return False
+
+
+def _extract_text(name: str, data: bytes, cap: int) -> tuple[str, bool, str]:
+    """문서 → (글, 잘렸나, 실패 이유). agentic_docs 의 추출을 따로 띄운 프로세스에서(6차 B: read_file · ref_read 와 같은 추출기)
+    A document → (text, truncated, failure reason), extracted by agentic_docs in a separate process (phase 6 B: read_file's
+    and ref_read's extractor)"""
+    try:
+        text, cut = agentic_docs.extract_text_safe(data=data, name=name, max_chars=cap)
+        return text, cut, ""
+    except agentic_docs.DocError as e:
+        return "", False, str(e)
 
 
 @router.post("/extract")
@@ -953,8 +1216,14 @@ async def extract(request: Request, file: UploadFile = File(...), acting_user_id
     Extract a document's text (pdf, docx, pptx, xlsx; multipart file + acting_user_id): the browser uploads a document
     from the local folder to use as the read body. Nothing is stored. Over 20 MB is 413, other extensions 422. Returns
     {text (capped at READ_MAX_CHARS × 4), chars (= len(text)), truncated}; a document without extractable text (images,
-    a password, a broken file) is 200 with text ""."""
-    _guard(request, acting_user_id)
+    a password, a broken file) is 200 with text "".
+    2026-12-26: m_agentic 이 없어도 사용자 폴더를 쓰는 판(tools.files)의 에이전트 대화가 있는 사람은 쓴다(AI Agent 화면이 같은 브라우저
+    실행기를 쓴다; 수정 라운드 R17: 화면은 세션 id 를 보내지 않으므로 사람 기준으로 본다).
+    2026-12-26: people with an agent chat on a version that uses the user's folder (tools.files) may use it without m_agentic (the
+    AI Agent screen shares the browser executor; fix round R17: the screen sends no session id, so the check is per person)."""
+    owner = identity(acting_user_id)
+    if not has_agentic(owner) and not _files_agent_user(owner):
+        raise HTTPException(status_code=403, detail="Agentic 모드 권한이 없습니다")
     try:
         declared = int(request.headers.get("content-length") or 0)
     except ValueError:
@@ -968,11 +1237,13 @@ async def extract(request: Request, file: UploadFile = File(...), acting_user_id
     data = await file.read(EXTRACT_MAX_BYTES + 1)
     if len(data) > EXTRACT_MAX_BYTES:
         raise HTTPException(status_code=413, detail=f"파일이 너무 큽니다(최대 {EXTRACT_MAX_BYTES // (1024 * 1024)}MB)")
-    text = await asyncio.to_thread(_extract_text, name, data)
     cap = agentic_exec.READ_MAX_CHARS * 4
+    text, truncated, error = await asyncio.to_thread(_extract_text, name, data, cap)
     text = str(text or "")
-    truncated = len(text) > cap
+    truncated = truncated or len(text) > cap
     text = text[:cap]
+    if error:   # 글을 못 뽑았다: 종전처럼 200 + 빈 글, 이유를 덧붙인다 / no text: 200 with empty text as before, plus the reason
+        return {"text": "", "chars": 0, "truncated": False, "error": error}
     return {"text": text, "chars": len(text), "truncated": truncated}
 
 
@@ -1040,6 +1311,8 @@ def list_commands(request: Request, sid: str, acting_user_id: str = "") -> dict:
     The slash popup list: built-ins, folder and global commands, skills (by name, built-ins first); global only for a
     browser-folder session (folder None)"""
     session = _session_of(request, sid, acting_user_id)
+    if agentic_browser.is_agent(session):   # 에이전트 대화에는 슬래시 명령이 없다(계약 D) / agent chats have no slash commands
+        return {"commands": []}
     try:
         from app import agentic_commands
     except ImportError:
@@ -1053,7 +1326,7 @@ def list_commands(request: Request, sid: str, acting_user_id: str = "") -> dict:
 def mark_seen(request: Request, sid: str, body: SeenIn) -> dict:
     """화면이 본 seq(last_seq 상한, 뒤로 가지 않는다) → 사이드바 미확인 점 / the seen seq for the sidebar's unseen dot"""
     _session_of(request, sid, body.acting_user_id)
-    return {"session": agentic_store.mark_seen(sid, body.seq)}
+    return {"session": _sv(agentic_store.mark_seen(sid, body.seq))}
 
 
 # ────────────────────────────────────────────────────────
@@ -1108,7 +1381,7 @@ async def restore_checkpoint(request: Request, sid: str, cid: str, body: ActIn) 
         raise HTTPException(status_code=422, detail=f"되돌리지 못했습니다: {str(e)[:300]}") from e
     if cp is None:
         raise HTTPException(status_code=404, detail="체크포인트를 찾을 수 없습니다")
-    return {"checkpoint": cp, "session": agentic_store.get_session(sid)}
+    return {"checkpoint": cp, "session": _sv(agentic_store.get_session(sid))}
 
 
 # ────────────────────────────────────────────────────────

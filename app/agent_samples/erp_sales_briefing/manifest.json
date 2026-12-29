@@ -1,0 +1,14 @@
+{
+  "name": "ERP 매출 브리핑",
+  "description": "데모 ERP 의 매출과 재고를 조회해 1분 안에 읽을 수 있는 브리핑으로 정리합니다(읽기 전용 조회, 데모 데이터).",
+  "buttons": [
+    {"label": "이번 달 매출 브리핑", "prompt": "이번 달 ERP 매출을 조회해서 브리핑 양식에 맞춰 지점별 실적과 주력 상품까지 정리해 줘."},
+    {"label": "재고 부족 품목", "prompt": "ERP 재고를 조회해서 가용 재고가 재주문점보다 적은 품목을 부족 수량과 함께 표로 보여 줘."},
+    {"label": "지난달과 비교", "prompt": "이번 달과 지난달 ERP 매출을 조회해서 전체 매출과 지점별 달성률을 비교해 줘."}
+  ],
+  "tools": {"web": false, "files": false, "connectors": [], "code": false},
+  "folder": "none",
+  "model": "",
+  "effort": "auto",
+  "connector_tools": ["erp_sales_summary", "erp_inventory"]
+}

@@ -18,10 +18,14 @@
 - diff 는 git diff HEAD -- <경로>, 추적 안 된 파일은 파일을 읽어 + 줄로 직접 만든다(Windows 에 /dev/null 이 없다).
 - 커밋만 실제 인덱스를 바꾼다(add -A . + commit, 사용자 git 설정 그대로). user.name/email 이 없으면 Ai365 Agentic 신원으로.
 - 모든 git 호출: -c core.safecrlf=false -c core.quotepath=off, 창 없음, 자식 환경 = agentic_exec._child_env()(비밀 변수 제외,
-  GIT_DIR 같은 저장소 바꾸기 변수도 뺀다), 선택적 잠금 끔(GIT_OPTIONAL_LOCKS=0). 커밋이 아닌 호출은 훅을 돌리지 않는다
-  (core.hooksPath=널 장치). 시간 제한을 넘으면 git 의 프로세스 트리째 끝낸다(Windows 에서 훅이 매달려도 제한 안에 돌아온다).
+  GIT_DIR 같은 저장소 바꾸기 변수도 뺀다), 선택적 잠금 끔(GIT_OPTIONAL_LOCKS=0), 심은 맨 저장소 거절 · fsmonitor 끔(GIT_HARDEN).
+  커밋이 아닌 호출은 엄격한 환경(agentic_exec.GIT_STRICT · GIT_STRICT_ENV: 훅 끔 · 안쪽 저장소 안 보기 · 전송 · 지연 받기 막기)으로
+  돈다. 시간 제한을 넘으면 git 의 프로세스 트리째 끝낸다(Windows 에서 훅이 매달려도 제한 안에 돌아온다).
   인자에 '^' 를 쓰지 않는다(git 이 .bat 껍데기일 때 cmd 가 지운다). 함수는 동기(호출부가 스레드에서 부른다).
   git 이 없거나 실패하면 GitError(사람이 읽는 한 줄), 시간 초과는 그 하위 GitTimeout.
+- 저장소 신뢰 판정(6차 재검토, 2026-12-27): repo_trust 가 저장소 설정을 허용 목록으로 본다(아래 '저장소 신뢰 판정' 절). 승인 없이 도는
+  bash 의 안전 목록 git(agentic_tools.classify)과 이 모듈이 같은 판정을 쓴다. 믿지 못하면 이 모듈은 그 폴더를 저장소가 아닌 것처럼
+  다룬다(GitUntrusted: 체크포인트 · 변경 목록 · 되돌리기 · 커밋이 꺼진다).
 """
 # Agentic mode git (2026-10-19, phase 2): checkpoints, restore, change list, diff, commit and commit-message suggestions.
 # - A checkpoint uses a temporary index (GIT_INDEX_FILE=<git dir>/ai365-index-<pid>-<n>, removed afterwards; leftovers
@@ -44,21 +48,32 @@
 # - Only commit() touches the real index (add -A . + commit with the user's own git config); a missing identity falls
 #   back to Ai365 Agentic <agentic@ai365.local>.
 # - Every call: core.safecrlf=false, core.quotepath=off, no window, the child env from agentic_exec._child_env() without
-#   repository-redirecting variables, GIT_OPTIONAL_LOCKS=0, hooks off except for commit (core.hooksPath = the null
-#   device). A timeout kills git's whole process tree (so a hanging hook returns within the limit on Windows). No '^' in
-#   arguments (cmd strips it when git is a .bat shim). Synchronous; failures raise GitError, timeouts GitTimeout.
+#   repository-redirecting variables, GIT_OPTIONAL_LOCKS=0, planted bare repositories refused and fsmonitor off (GIT_HARDEN).
+#   Calls other than commit run in the strict environment (agentic_exec.GIT_STRICT and GIT_STRICT_ENV: hooks off, nested
+#   repositories ignored, no transport, no lazy fetch). A timeout kills git's whole process tree (so a hanging hook returns
+#   within the limit on Windows). No '^' in arguments (cmd strips it when git is a .bat shim). Synchronous; failures raise
+#   GitError, timeouts GitTimeout.
+# - Repository trust (phase 6 re-review, 2026-12-27): repo_trust checks the repository config against an allow list (the
+#   'repository trust' section below). Unapproved safe-list git in bash (agentic_tools.classify) and this module share the
+#   verdict; an untrusted folder is treated here as no repository (GitUntrusted: checkpoints, changes, restore and commit
+#   switch off).
 
 from __future__ import annotations
 
+import glob
+import hashlib
 import itertools
 import logging
 import os
 import posixpath
 import re
+import shlex
 import shutil
+import struct
 import subprocess
 import threading
 import time
+from dataclasses import dataclass
 
 from app import llm
 
@@ -110,6 +125,11 @@ class GitTimeout(GitError):
     """시간 제한을 넘겨 git 프로세스 트리를 끝냈다 / git ran past its time limit and its process tree was killed"""
 
 
+class GitUntrusted(GitError):
+    """저장소 설정을 믿을 수 없어 이 모듈의 git 기능을 껐다(글 = 사람에게 보여 줄 까닭, 6차 재검토)
+    The repository config is not trusted, so this module's git features are off (the text is the reason shown to people)"""
+
+
 def _ex():
     """agentic_exec 지연 import(agentic_exec → agentic_store 순환을 import 시점에 만들지 않는다) / lazy import, no cycle"""
     from app import agentic_exec
@@ -130,14 +150,22 @@ def _git_exe() -> str:
     return git
 
 
-def _env(index: str | None = None, literal: bool = False) -> dict:
-    """자식 환경: 비밀 변수 · 저장소 바꾸기 변수 빼기 + 묻지 않기 + 선택적 잠금 끔 (+ 임시 인덱스 · 글자 그대로 경로)
-    The child env: no secrets or redirecting variables, no prompts, no optional locks (+ temp index, literal pathspecs)"""
-    env = _ex()._child_env()
+def _env(index: str | None = None, literal: bool = False, strict: bool = True) -> dict:
+    """자식 환경: 비밀 변수 · 저장소 바꾸기 변수 빼기 + 묻지 않기 + 선택적 잠금 끔 + 심은 맨 저장소 거절 · fsmonitor 끔(GIT_HARDEN)
+    + strict 면 엄격한 환경(GIT_STRICT · GIT_STRICT_ENV, 6차 재검토) (+ 임시 인덱스 · 글자 그대로 경로). strict=False 는 commit 만(사용자의
+    훅 · 전송이 그대로 돈다)
+    The child env: no secrets or redirecting variables, no prompts, no optional locks, GIT_HARDEN, plus the strict environment
+    when strict (GIT_STRICT and GIT_STRICT_ENV, phase 6 re-review) (+ temp index, literal pathspecs). strict=False is for commit
+    only (the user's hooks and transports keep working)"""
+    ex = _ex()
+    env = ex._child_env()
     for k in _DROP_ENV:
         env.pop(k, None)
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_OPTIONAL_LOCKS"] = "0"
+    ex.add_git_config(env, ex.GIT_HARDEN)
+    if strict:
+        ex.strict_git_env(env)
     if index:
         env["GIT_INDEX_FILE"] = index
     if literal:
@@ -212,21 +240,21 @@ def _feed(stream, data: bytes) -> None:
 def _run(folder: str, args, *, index: str | None = None, timeout: float = GIT_TIMEOUT, ok=(0,), data: bytes | None = None,
          hooks: bool = False, literal: bool = False, internal: bool = False) -> subprocess.CompletedProcess:
     """git 한 번 실행(Popen + 출력 스레드 + wait). 시간 제한을 넘으면 agentic_exec._kill_tree 로 프로세스 트리째 끝내고 GitTimeout.
-    ok=None 이면 종료 코드를 보지 않는다. hooks=False 면 core.hooksPath 를 널 장치로 돌려 훅을 끈다. internal=True(스냅샷 ·
-    되돌리기 안) 면 core.autocrlf=false 로 바이트 그대로 다룬다.
+    ok=None 이면 종료 코드를 보지 않는다. hooks=False 면 엄격한 환경(훅 끔 · 안쪽 저장소 안 보기 · 전송 막기, 6차 재검토)으로 돌고
+    hooks=True(commit 만)면 사용자의 훅 · 전송이 그대로 돈다. internal=True(스냅샷 · 되돌리기 안) 면 core.autocrlf=false 로 바이트
+    그대로 다룬다.
     Run git once (Popen, output threads, wait). Past the limit the whole process tree is killed (agentic_exec._kill_tree)
-    and GitTimeout raised. ok=None skips the exit-code check; hooks=False points core.hooksPath at the null device;
-    internal=True (inside snapshot and restore) adds core.autocrlf=false so bytes pass through unchanged."""
+    and GitTimeout raised. ok=None skips the exit-code check; hooks=False runs in the strict environment (hooks off, nested
+    repositories ignored, no transport; phase 6 re-review) while hooks=True (commit only) keeps the user's hooks and
+    transports; internal=True (inside snapshot and restore) adds core.autocrlf=false so bytes pass through unchanged."""
     ex = _ex()
     cmd = [_git_exe(), "-c", "core.safecrlf=false", "-c", "core.quotepath=off", "-c", "submodule.recurse=false"]
     if internal:
         cmd += ["-c", "core.autocrlf=false"]
-    if not hooks:
-        cmd += ["-c", "core.hooksPath=" + os.devnull]
     cmd += [str(a) for a in args]
     extra = {"creationflags": ex._NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
     try:
-        proc = subprocess.Popen(cmd, cwd=folder, env=_env(index, literal),
+        proc = subprocess.Popen(cmd, cwd=folder, env=_env(index, literal, strict=not hooks),
                                 stdin=subprocess.PIPE if data is not None else subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, **extra)
     except (OSError, ValueError) as e:
@@ -265,7 +293,8 @@ def _repo(folder) -> tuple[str, str]:
     """(작업 트리 맨 위 폴더, git 폴더). 폴더에 .git 이 있고 그 폴더가 저장소의 맨 위일 때만(빈 .git 때문에 부모 저장소를
     잡지 않게). 아니면 GitError.
     (work-tree root, git dir), only when the folder holds .git and is the repository's top level (so a stray .git never
-    makes us act on a parent repository); GitError otherwise."""
+    makes us act on a parent repository); GitError otherwise. 6차 재검토: 저장소 설정을 믿을 수 없으면(repo_trust) GitUntrusted
+    (저장소가 아닌 폴더처럼 다룬다) / phase 6 re-review: an untrusted repository config raises GitUntrusted (treated as no repository)."""
     raw = str(folder if folder is not None else "").strip()
     if not raw or "\x00" in raw:
         raise GitError(NOT_REPO)
@@ -275,6 +304,9 @@ def _repo(folder) -> tuple[str, str]:
         raise GitError(NOT_REPO) from e
     if not os.path.isdir(root) or not os.path.exists(os.path.join(root, ".git")):
         raise GitError(NOT_REPO)
+    pre = _precheck(root)   # include · 네트워크 gitdir 면 git 을 부르지 않는다 / no git at all for includes or network gitdirs
+    if pre:
+        raise GitUntrusted(Trust(repo=True, items=(pre,)).off_note())
     r = _run(root, ["rev-parse", "--show-toplevel", "--absolute-git-dir"], ok=None, timeout=15)
     if r.returncode != 0:
         raise GitError(f"git 저장소를 열 수 없습니다: {_first_line(r)}")
@@ -283,6 +315,9 @@ def _repo(folder) -> tuple[str, str]:
         raise GitError(NOT_REPO)
     if os.path.normcase(os.path.realpath(lines[0])) != os.path.normcase(root):
         raise GitError("작업 폴더가 git 저장소의 맨 위 폴더가 아닙니다")
+    t = repo_trust(root)   # 판정은 캐시된다(설정 파일 · 색인이 그대로면 git 을 다시 부르지 않는다) / cached while the files are unchanged
+    if not t.server_ok:
+        raise GitUntrusted(t.off_note())
     return root, os.path.realpath(lines[1])
 
 
@@ -409,6 +444,796 @@ def _tree_entries(root: str, treeish: str) -> list[tuple[str, str, str, str]]:
         if len(parts) == 3 and path:
             out.append((_decode(parts[0]), _decode(parts[1]), _decode(parts[2]), _decode(path)))
     return out
+
+
+# ────────────────────────────────────────────────────────
+# 저장소 신뢰 판정(6차 재검토, 2026-12-27) / repository trust (phase 6 re-review)
+# ────────────────────────────────────────────────────────
+# 지키려는 것: 승인 없이 도는 git(bash 의 안전 목록 git · 이 모듈의 호출)이 (1) 에이전트가 쓸 수 있는 파일이나 저장소 설정이 지정한
+# 프로그램을 돌리지 않고 (2) 허용 폴더 밖을 읽지 않는다. 저장소 설정(.git/config · 그 include · 안쪽 저장소의 설정)은 받아 온 압축 파일 ·
+# 복제한 저장소처럼 적대적일 수 있다. 그래서 금지 목록이 아니라 허용 목록이다: 저장소 범위의 설정(local · worktree, 그리고 에이전트가 쓸 수
+# 있는 곳에 놓인 전역 · 시스템 설정 파일)의 모든 키가 TRUST_* 의 '무해하다고 아는 키'여야 믿는다. 드라이버는 Git LFS 가 쓰는 값과 글자
+# 그대로 같을 때만. 전역 · 시스템 설정은 사용자의 것이라 믿는다. 그 밖에 .git 의 위치(링크 · gitdir 파일 · commondir), 안쪽 저장소(색인의
+# gitlink, 그 설정도 같은 규칙으로), 색인 경로의 '..', 명령 PATH 의 에이전트가 쓸 수 있는 폴더를 본다. bash 판정은 여기에 더해 맨 위
+# 폴더 · alternates · 맨 위의 바깥 링크가 허용 폴더 밖을 읽게 하지 않는지 본다(Trust.auto_ok). 판정은 지켜보는 파일의 (mtime · 크기 ·
+# 번호)가 그대로이고 TRUST_TTL_SEC 안이면 캐시를 쓴다.
+# What it protects: git that runs without an approval (safe-list git in bash and this module's calls) must (1) never run a
+# program named by files the agent can write or by repository config, and (2) never read outside the allowed folders.
+# Repository config (.git/config, its includes, nested repositories' config) may be hostile, like a downloaded archive or a
+# cloned repository, so this is an allow list, not a deny list: every key of the repository-scope config (local and worktree,
+# plus global or system config files lying where the agent can write) must be a key known to be harmless (TRUST_*); drivers
+# only when the value is exactly what Git LFS writes. Global and system config belongs to the user and is trusted. The .git
+# location (links, gitdir files, commondir), nested repositories (index gitlinks, their config under the same rules), '..'
+# in index paths and agent-writable PATH folders are checked too. The bash check also needs the top folder, alternates and
+# outside links at the top to keep reads inside the allowed folders (Trust.auto_ok). A verdict is cached while its watched
+# files keep their (mtime, size, id), for TRUST_TTL_SEC at most.
+
+TRUST_TTL_SEC = 30.0          # 캐시 최대 수명 / the longest a cached verdict lives
+TRUST_CALL_SEC = 10           # 판정용 git 호출 하나의 시간 제한 / the time limit of one verdict git call
+TRUST_CACHE_MAX = 256
+NESTED_DEPTH = 3              # 안쪽 저장소를 따라 들어가는 깊이 / how deep nested repositories are followed
+NESTED_MAX = 32               # 한 판정에서 보는 안쪽 저장소 수 상한(넘으면 믿지 않는다) / nested repositories checked at most
+ALT_DEPTH = 5                 # alternates 를 따라가는 깊이(git 과 같다) / alternates depth, as git
+INDEX_SCAN_MAX = 256 * 1024 * 1024   # 이보다 큰 색인은 훑지 않고 git ls-files 로 / larger indexes go straight to git ls-files
+
+# 값과 상관없이 믿는 두 마디 키(프로그램 · 경로 · 원격 동작을 정하지 않는다). 아래 '덮어 끄는 키'는 GIT_HARDEN · GIT_STRICT 가 명령줄
+# 설정으로 다시 정해 저장소 값이 쓰이지 않는다(commit 은 사용자의 훅을 그대로 쓴다)
+# Two-part keys trusted whatever their value (no program, path or remote behaviour). The 'overridden' keys are set again on the
+# command line by GIT_HARDEN and GIT_STRICT, so the repository value is never used (commit keeps the user's hooks)
+TRUST_KEYS = frozenset({
+    "core.filemode", "core.logallrefupdates", "core.symlinks", "core.ignorecase", "core.autocrlf", "core.eol", "core.safecrlf",
+    "core.precomposeunicode", "core.quotepath", "core.longpaths", "core.fscache", "core.untrackedcache", "core.protectntfs",
+    "core.protecthfs", "core.sparsecheckout", "core.sparsecheckoutcone", "core.whitespace", "core.abbrev", "core.commentchar",
+    "core.commentstring", "core.trustctime", "core.checkstat", "core.preloadindex", "core.splitindex", "core.multipackindex",
+    "core.commitgraph", "core.hidedotfiles", "core.compression", "core.loosecompression", "core.bigfilethreshold",
+    "core.warnambiguousrefs", "core.sharedrepository", "core.filesreflocktimeout", "core.packedrefstimeout",
+    "core.checkroundtripencoding", "core.restrictinheritedhandles", "core.fsync", "core.fsyncmethod", "core.fsyncobjectfiles",
+    "core.maxtreedepth", "core.createobject", "core.packedgitwindowsize", "core.packedgitlimit", "core.deltabasecachelimit",
+    "core.notesref",
+    # 덮어 끄는 키 / overridden keys
+    "core.hookspath", "core.fsmonitor", "core.fsmonitorhookversion", "diff.ignoresubmodules", "diff.submodule",
+    "status.submodulesummary", "submodule.recurse", "log.showsignature",
+    "init.defaultbranch", "remote.pushdefault", "branch.autosetupmerge", "branch.autosetuprebase", "branch.sort",
+    "merge.ff", "merge.conflictstyle", "merge.renames", "merge.renormalize", "merge.stat", "merge.log", "merge.verbosity",
+    "merge.directoryrenames", "merge.autostash", "merge.defaulttoupstream", "merge.branchdesc",
+    "fetch.prune", "fetch.prunetags", "fetch.recursesubmodules", "fetch.writecommitgraph", "fetch.parallel",
+    "fetch.fsckobjects", "fetch.output", "fetch.showforcedupdates", "fetch.unpacklimit", "fetch.all",
+    "diff.renames", "diff.algorithm", "diff.colormoved", "diff.colormovedws", "diff.mnemonicprefix", "diff.noprefix",
+    "diff.context", "diff.interhunkcontext", "diff.indentheuristic", "diff.renamelimit", "diff.statgraphwidth",
+    "diff.statnamewidth", "diff.wordregex", "diff.suppressblankempty", "diff.relative", "diff.dirstat",
+    "diff.autorefreshindex", "diff.srcprefix", "diff.dstprefix",
+    "blame.coloring", "blame.date", "blame.showemail", "blame.blankboundary", "blame.showroot", "blame.markunblamablelines",
+    "blame.markignoredlines", "commit.gpgsign", "commit.verbose", "commit.cleanup", "commit.status", "tag.gpgsign",
+    "tag.sort", "tag.forcesignannotated", "gpg.format", "submodule.active", "submodule.fetchjobs",
+    "submodule.propagatebranches", "maintenance.auto", "maintenance.strategy", "i18n.commitencoding",
+    "i18n.logoutputencoding", "worktree.guessremote", "notes.displayref", "notes.rewriteref", "notes.rewritemode",
+})
+# 두 마디 키를 변수와 상관없이 믿는 섹션(TRUST_DENY 빼고) / sections whose two-part keys are trusted (minus TRUST_DENY)
+TRUST_SECTIONS = frozenset({"user", "pull", "push", "color", "gui", "advice", "gc", "pack", "index", "status", "log", "rebase",
+                            "feature", "rerere", "gitflow"})
+# 그 섹션 안에서도 프로그램을 정하는 키(병합 전략 = git-merge-<이름> 실행, gc 의 훅) / keys there that name a program
+TRUST_DENY = frozenset({"pull.twohead", "pull.octopus", "gc.recentobjectshook"})
+# remote.<이름>.<변수>: 주소 · 가져오기 규칙 등(uploadpack · receivepack · vcs · proxy · promisor 는 아니다)
+# remote.<name>.<var>: addresses and fetch rules (not uploadpack, receivepack, vcs, proxy or promisor)
+TRUST_REMOTE = frozenset({"url", "pushurl", "fetch", "push", "tagopt", "prune", "prunetags", "mirror", "skipdefaultupdate",
+                          "skipfetchall", "followremotehead", "gh-resolved", "lfsurl", "lfspushurl"})
+TRUST_SUBMODULE = frozenset({"url", "active", "branch", "fetchrecursesubmodules", "shallow"})   # + update = none | checkout
+TRUST_LFS = frozenset({"repositoryformatversion", "url", "pushurl", "locksverify", "fetchinclude", "fetchexclude",
+                       "allowincompletepush", "skipdownloaderrors", "batch", "concurrenttransfers", "activitytimeout",
+                       "dialtimeout", "tlstimeout", "keepalive", "pruneoffsetdays", "fetchrecentrefsdays",
+                       "fetchrecentcommitsdays", "fetchrecentalways", "fetchrecentremoterefs", "setlockablereadonly"})
+TRUST_LFS_TRANSFER = frozenset({"maxretries", "maxretrydelay", "maxverifies"})
+# Git LFS 가 저장소 · 전역 설정에 쓰는 드라이버 값(글자 그대로만, 경로 · 셸 문법이 끼면 아니다)
+# The driver values Git LFS writes into repository or global config (exactly; any path or shell syntax fails)
+TRUST_DRIVERS = {"filter.lfs.clean": frozenset({"git-lfs clean -- %f"}),
+                 "filter.lfs.smudge": frozenset({"git-lfs smudge -- %f", "git-lfs smudge --skip -- %f"}),
+                 "filter.lfs.process": frozenset({"git-lfs filter-process", "git-lfs filter-process --skip"}),
+                 "filter.lfs.required": frozenset({"true"}),
+                 "diff.lfs.textconv": frozenset({"cat"})}
+_FALSE = frozenset({"false", "no", "off", "0", ""})
+_BOOL = _FALSE | {"true", "yes", "on", "1"}
+# 판정 항목의 분류 / item categories
+_CONFIG_CATS = frozenset({"config", "nested", "path", "error"})     # 프로그램을 돌릴 수 있다 / could run a program
+_LAYOUT_CATS = frozenset({"layout", "index", "error"})              # 저장소 자료가 다른 곳을 가리킨다 / the repository data points elsewhere
+_INSIDE_CATS = frozenset({"top", "alternates", "junction"})         # 읽기가 허용 폴더 밖으로 간다(bash 만) / reads leave (bash only)
+_NOT_REPO_RE = re.compile(r"not a git repository|cannot use bare repository", re.IGNORECASE)
+_DOTDOT_RE = re.compile(rb"\.\.(?:[\\/]|\x00)")
+_GITLINK_MODE = b"\x00\x00\xe0\x00"     # 색인 항목의 모드 160000(big-endian) / mode 160000 in an index entry
+_SHOW_SUB_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+_HIDE_SUB = frozenset({"http", "url", "credential", "includeif", "lfs"})   # 하위 이름이 주소인 섹션 / subsections holding addresses
+CHECK_FAILED = "설정 확인 실패"
+# 저장소 설정 파일의 include 절: git 을 부르기 전에 글로 먼저 본다. git 은 모든 명령에서 include 를 따라 읽고, Windows 에서 네트워크 경로
+# (//호스트/공유)면 그 호스트에 접속하며 로그인 정보(NTLM)를 보낸다(스스로 공격해 찾음) → 이런 저장소에서는 판정용 git 도 부르지 않는다
+# An include section in a repository config file, looked for as text before git starts: git follows includes in every command,
+# and on Windows a network path (//host/share) connects to that host and sends login credentials (NTLM) (found in the
+# self-attack), so not even the verdict's git runs in such a repository
+# 6차 재검토(2026-12-27): 줄 맨 앞의 [include 만 보면 같은 줄에 붙인 헤더([core][include]) · BOM 뒤 · CR 로 나눈 줄이 지나간다(실측: git 은
+# 셋 다 따라 읽었다) → 글 어디에 있든 '[include' 가 보이면 걸고, 값이 네트워크 경로(// · \\\\)로 시작하는 줄도 건다(include 가 아니어도
+# 그런 저장소에서는 git 을 부르지 않는다). 값 속에 '[include' 글자가 든 정상 설정은 묻게 되지만 닫힌 쪽이다.
+# Phase 6 re-review: matching only a line-leading [include let a same-line header ([core][include]), a header after a BOM and
+# CR-separated lines through (git followed all three, measured). So '[include' anywhere in the text is a hit, and so is any value
+# starting with a network path (// or \\\\): git is never started in such a repository. A value that merely contains '[include'
+# now asks too, which fails closed.
+_INCLUDE_RE = re.compile(rb"\[[ \t]*include", re.IGNORECASE)
+_UNC_VALUE_RE = re.compile(rb"=[ \t]*\"?(?://|\\\\)")
+CONFIG_SCAN_MAX = 4 * 1024 * 1024
+# 사용자의 전역 · 시스템 설정 가운데 프로그램을 돌리는 키(읽기 명령 · 이 모듈의 호출이 돌린다): 값 속 경로가 허용 폴더 안이면 에이전트가
+# 그 프로그램을 바꿔 끼울 수 있다 / program-running keys in the user's global or system config (run by read commands and this module):
+# a path inside the allowed folders in the value lets the agent swap that program
+_PROGRAM_KEY_RE = re.compile(r"^(?:diff\.external|diff\..+\.(?:command|textconv)|filter\..+\.(?:clean|smudge|process)"
+                             r"|gpg\.program|gpg\..+\.program)$", re.IGNORECASE)
+_MSYS_DRIVE_RE = re.compile(r"^/([A-Za-z])(?=/|$)")
+
+
+def key_trusted(key: str, value) -> bool:
+    """저장소 범위 설정 키 하나를 믿는가(git config --list 의 꼴: 섹션 · 변수는 소문자, 하위 이름은 그대로). value None = 값 없는 키(참).
+    core.worktree 는 여기서 보지 않는다(판정이 맨 위 폴더 일치로 본다). extensions 는 worktreeconfig 만(이 PC 의 실제 저장소 2곳, Claude 의
+    작업 트리 도구가 쓴다), core.repositoryformatversion 은 0 · 1, core.bare 는 거짓만.
+    Is one repository-scope config key trusted (git config --list form: lower-case section and variable, subsection as is)?
+    value None = a key without a value (true). core.worktree is not judged here (the verdict checks the top folder match).
+    extensions: worktreeconfig only (two real repositories on this PC, written by Claude's worktree tooling);
+    core.repositoryformatversion 0 or 1; core.bare false only."""
+    parts = str(key or "").split(".")
+    if len(parts) < 2:
+        return False
+    sec, var = parts[0].lower(), parts[-1].lower()
+    val = None if value is None else str(value)
+    low = (val or "").strip().lower()
+    if len(parts) == 2:
+        name = f"{sec}.{var}"
+        if name == "core.repositoryformatversion":
+            return low in ("0", "1")
+        if name == "core.bare":
+            return val is not None and low in _FALSE
+        if name == "extensions.worktreeconfig":
+            return val is None or low in _BOOL
+        if name in TRUST_KEYS:
+            return True
+        if sec == "lfs":
+            return var in TRUST_LFS
+        return sec in TRUST_SECTIONS and name not in TRUST_DENY
+    sub = ".".join(parts[1:-1])
+    if sec == "remote":
+        return var in TRUST_REMOTE
+    if sec == "branch":
+        return var != "mergeoptions"          # 병합 옵션은 전략 프로그램을 고를 수 있다 / may pick a strategy program
+    if sec == "submodule":
+        if var == "update":
+            return low in ("none", "checkout")   # '!명령' 은 아니다 / never '!command'
+        return var in TRUST_SUBMODULE
+    if sec in ("filter", "diff"):
+        allowed = TRUST_DRIVERS.get(f"{sec}.{sub}.{var}")
+        return allowed is not None and val in allowed
+    if sec == "lfs":
+        if sub.lower() == "transfer":
+            return var in TRUST_LFS_TRANSFER
+        return var in ("access", "locksverify") and sub.split(".")[0].lower() not in ("customtransfer", "extension")
+    if sec == "color":
+        return True
+    if sec == "maintenance":
+        return var in ("enabled", "schedule")
+    if sec == "notes":
+        return sub.lower() == "rewrite"
+    return sec == "gitflow"
+
+
+def show_key(key: str) -> str:
+    """화면 · 로그에 보일 키 이름(하위 이름이 주소일 수 있는 섹션 · 이상한 하위 이름은 * 로) / a key name to show, risky subsections as *"""
+    parts = str(key or "").split(".")
+    if len(parts) < 3:
+        return str(key or "")[:60]
+    sec, var, sub = parts[0], parts[-1], ".".join(parts[1:-1])
+    if sec.lower() in _HIDE_SUB or not _SHOW_SUB_RE.match(sub):
+        sub = "*"
+    return f"{sec}.{sub}.{var}"[:80]
+
+
+@dataclass(frozen=True)
+class Trust:
+    """저장소 신뢰 판정. repo = 저장소 안인가(아니면 돌릴 설정이 없어 늘 믿는다), items = ((분류, 이름), …) 확인되지 않은 것들,
+    top = 작업 트리 맨 위 폴더. server_ok = 이 모듈이 git 을 불러도 된다, auto_ok = bash 의 안전 목록 git 이 승인 없이 돌아도 된다.
+    A repository trust verdict: repo = inside a repository (outside one there is no config to run, so always trusted), items =
+    ((category, label), …) of what failed, top = the work tree top. server_ok = this module may call git; auto_ok = a safe-list
+    git command in bash may run without an approval."""
+    repo: bool
+    items: tuple = ()
+    top: str = ""
+
+    def _has(self, cats) -> bool:
+        return any(c in cats for c, _ in self.items)
+
+    @property
+    def config_ok(self) -> bool:
+        return not self._has(_CONFIG_CATS)
+
+    @property
+    def layout_ok(self) -> bool:
+        return not self._has(_LAYOUT_CATS)
+
+    @property
+    def inside_ok(self) -> bool:
+        return not self._has(_INSIDE_CATS)
+
+    @property
+    def server_ok(self) -> bool:
+        return self.config_ok and self.layout_ok
+
+    @property
+    def auto_ok(self) -> bool:
+        return not self.items
+
+    def names(self, cats=None, limit: int = 3) -> list[str]:
+        out: list[str] = []
+        for c, label in self.items:
+            if (cats is None or c in cats) and label not in out:
+                out.append(label)
+        return out[:limit]
+
+    def ask_note(self) -> str:
+        """승인 카드에 실을 까닭(bash) / the reason for the approval card (bash)"""
+        if self._has(_CONFIG_CATS):
+            return f"이 저장소의 설정에 확인되지 않은 항목이 있어 묻습니다({', '.join(self.names(_CONFIG_CATS))})"
+        if self.items:
+            return f"이 저장소가 허용 폴더 밖을 가리키는 부분이 있어 묻습니다({', '.join(self.names())})"
+        return ""
+
+    def off_note(self) -> str:
+        """이 모듈의 git 기능을 끈 까닭(세션에 한 번 알린다) / why this module's git features are off (told once a session)"""
+        names = ", ".join(self.names(_CONFIG_CATS | _LAYOUT_CATS) or self.names())
+        return (f"이 폴더의 git 저장소에 확인되지 않은 설정이 있어({names}) 이 세션에서는 체크포인트 · 변경 목록 · 되돌리기 · 커밋을 "
+                "끕니다. git 명령은 실행할 때마다 승인을 받습니다.")
+
+
+class _CheckFailed(Exception):
+    """판정용 git 호출이 실패 · 시간 초과(믿지 않는다) / a verdict git call failed or timed out (not trusted)"""
+
+
+_TRUST_CACHE: dict[tuple, tuple[float, tuple, Trust]] = {}
+_TRUST_LOCK = threading.Lock()
+_ROOTS_SEEN: dict[str, tuple[str, ...]] = {}   # 폴더 → bash 판정이 쓴 허용 폴더(이 모듈의 기본 허용 폴더에 더한다) / roots seen per folder
+
+
+def _sig(path: str):
+    try:
+        st = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return st.st_mtime_ns, st.st_size, getattr(st, "st_ino", 0)
+
+
+def _watch(watch: dict, path: str) -> None:
+    """판정이 기대는 파일 · 폴더를 적는다(처음 본 때의 상태, 없음도) / note a file or folder the verdict depends on (absence too)"""
+    if path and path not in watch:
+        watch[path] = _sig(path)
+
+
+def _call(git: str, args, cwd: str, env: dict) -> tuple[int, bytes, bytes]:
+    """판정용 git 한 번(작업 개체 · 시간 제한, 오류 글은 영어로) / one verdict git call (contained, time-limited, English errors)"""
+    e = dict(env)
+    e["LC_ALL"] = "C"
+    e["LANGUAGE"] = "C"
+    try:
+        rc, out, err, timed_out = _ex().run_contained([git, *args], timeout=TRUST_CALL_SEC, cwd=cwd, env=e)
+    except (OSError, ValueError) as exc:
+        raise _CheckFailed(f"git 을 실행하지 못함: {exc}") from exc
+    if timed_out:
+        raise _CheckFailed(f"git {args[0]} 시간 초과")
+    return (rc if rc is not None else -1), out or b"", err or b""
+
+
+def _parse_config(out: bytes) -> list[tuple[str, str, str, str | None]]:
+    """git config --list --show-scope --show-origin --null → [(범위, 출처, 키, 값|None)] / the listing as tuples"""
+    toks = out.split(b"\0")
+    entries, i = [], 0
+    while i + 2 < len(toks):
+        scope, origin, kv = toks[i], toks[i + 1], toks[i + 2]
+        i += 3
+        key, sep, val = kv.partition(b"\n")
+        entries.append((_decode(scope), _decode(origin), _decode(key), _decode(val) if sep else None))
+    if any(toks[i:]):
+        raise _CheckFailed("git config 목록을 읽지 못함")
+    return entries
+
+
+def _agent_writable(path: str, roots) -> bool:
+    """설정 파일이 에이전트가 쓸 수 있는 곳(허용 폴더 안, .git 밖)인가. 어디인지 모르면 쓸 수 있다고 본다
+    Does a config file lie where the agent can write (inside the allowed folders, outside .git)? Unknown counts as writable"""
+    if not path or not os.path.isabs(path) or _unc(path):
+        return True
+    real = os.path.realpath(path)
+    return _ex().inside(real, roots) and not _ex().in_git_dir(real)
+
+
+def _unc(path) -> bool:
+    """네트워크 · 장치 경로(\\\\ · // 로 시작)인가. 파일 시스템에 묻지 않는다: 묻는 순간 그 호스트에 접속한다(Windows 는 로그인 정보도 보낸다)
+    A network or device path (starting with \\\\ or //)? Never asked of the file system: asking connects to that host (and Windows
+    sends login credentials)"""
+    s = str(path or "").strip().strip("\"'")
+    return s.startswith(("\\\\", "//"))
+
+
+def _program_inside(value, folder: str, roots) -> bool:
+    """사용자 설정의 프로그램 값(셸이 도는 명령 글)에 허용 폴더 안 경로 · 작업 폴더 기준 상대 경로 · 네트워크 경로가 있는가(Git Bash 꼴
+    /c/… 은 C:/… 로 본다). 경로 조각이 없는 이름(pdftotext · git-lfs)은 PATH 로 찾고 PATH 는 따로 본다
+    Does a program value from the user's config hold a path inside the allowed folders, one relative to the work folder or a
+    network path (Git Bash /c/… counts as C:/…)? Bare names (pdftotext, git-lfs) are found on PATH, which is checked apart"""
+    text = str(value or "").strip()
+    try:
+        words = shlex.split(text, posix=False)
+    except ValueError:
+        return True
+    # 값 전체도 경로 하나로 본다(설정 파일의 따옴표는 git 이 벗겨 공백 든 경로가 한 낱말로 오지 않는다)
+    # the whole value counts as one path too (git strips config-file quotes, so a path with spaces is not one word)
+    for w in [text, *words]:
+        w = w.strip("\"'")
+        if not w or not re.search(r"[\\/]", w):
+            continue
+        if _unc(w):
+            return True
+        m = _MSYS_DRIVE_RE.match(w)
+        if m:
+            w = f"{m.group(1)}:{w[2:] or '/'}"
+        if _ex().inside(w if os.path.isabs(w) else os.path.join(folder, w), roots):
+            return True
+    return False
+
+
+def _precheck(anchor) -> tuple[str, str] | None:
+    """git 을 부르기 전에 글로 보는 것 → (분류, 이름) 또는 None: 저장소 설정 파일(config · config.worktree, gitdir 파일 · commondir 를 따라)의
+    include 절, 네트워크 경로를 가리키는 gitdir · commondir. 걸리면 판정용 git 도 부르지 않는다
+    What is read as text before git starts → (category, label) or None: include sections in the repository's config files
+    (config, config.worktree, following a gitdir file and commondir) and a gitdir or commondir pointing at a network path. A hit
+    means not even the verdict's git runs"""
+    if anchor is None:
+        return None
+    dot = os.path.join(anchor, ".git")
+    dirs: list[str] = []
+    if os.path.isdir(dot):
+        dirs.append(dot)
+    else:
+        first = (_read_small(dot).splitlines() or [""])[0]
+        m = re.match(r"^gitdir:\s*(.+)$", first)
+        if not m:
+            return None   # git 이 다룬다(저장소가 아니라고 본다) / git deals with it (not a repository)
+        gd = m.group(1).strip()
+        if _unc(gd):
+            return ("layout", ".git 위치")
+        dirs.append(gd if os.path.isabs(gd) else os.path.join(anchor, gd))
+    cd = _read_small(os.path.join(dirs[0], "commondir"))
+    if cd:
+        if _unc(cd):
+            return ("layout", ".git 위치")
+        dirs.append(cd if os.path.isabs(cd) else os.path.join(dirs[0], cd))
+    for d in dirs:
+        for name in ("config", "config.worktree"):
+            f = os.path.join(d, name)
+            try:
+                if os.path.getsize(f) > CONFIG_SCAN_MAX:
+                    return ("config", "include")
+                with open(f, "rb") as fh:
+                    data = fh.read()
+            except OSError:
+                continue
+            if _INCLUDE_RE.search(data):
+                return ("config", "include")
+            if _UNC_VALUE_RE.search(data):
+                return ("config", "네트워크 경로")
+    return None
+
+
+def _path_writable(env: dict, roots) -> bool:
+    """명령 PATH 에 에이전트가 쓸 수 있는 폴더(상대 항목 = 작업 폴더 기준, 허용 폴더 안)가 있는가: git 이 부르는 드라이버(git-lfs · 사용자의
+    textconv · gpg …)를 거기 심을 수 있다 / does the command PATH hold an agent-writable folder (relative entries count from the work
+    folder, or inside the allowed folders)? Drivers git starts (git-lfs, the user's textconv, gpg …) could be planted there"""
+    raw = next((v for k, v in env.items() if str(k).upper() == "PATH"), "") or ""
+    for d in str(raw).split(os.pathsep):
+        d = d.strip().strip('"')
+        if d and (not os.path.isabs(d) or _ex().inside(d, roots)):
+            return True
+    return False
+
+
+def _is_link(path: str) -> bool:
+    """심볼릭 링크 · 정션인가(없으면 False) / a symlink or junction (False when missing)"""
+    try:
+        return os.path.islink(path) or bool(getattr(os.path, "isjunction", lambda _p: False)(path))
+    except (OSError, ValueError):
+        return False
+
+
+def _read_small(path: str) -> str:
+    try:
+        with open(path, "rb") as f:
+            return f.read(4096).decode("utf-8", "replace").strip()
+    except OSError:
+        return ""
+
+
+def _layout(anchor, top: str, gitdir: str, common: str, objects: str, roots, worktree_set: bool) -> list[tuple[str, str]]:
+    """.git 이 제자리인가: 맨 위 폴더 = .git 이 있는 폴더(core.worktree 가 다른 곳이면 아니다), .git 폴더면 git 폴더 · 공용 폴더가 그것이고
+    허용 폴더 안, gitdir 파일이면 연결된 작업 트리(<공용>/worktrees/<이름> + 그 gitdir 파일이 이 .git 을 가리킨다) 또는 흡수된 서브모듈
+    (core.worktree 가 여기) 또는 허용 폴더 안. 객체 폴더는 공용 폴더 안(링크로 옮기지 않았다).
+    Is .git where it should be: the top folder is the one holding .git (not when core.worktree points elsewhere); a .git folder
+    is the git and common dir and inside the allowed folders; a gitdir file is a linked worktree (<common>/worktrees/<name>
+    whose gitdir file points back here), an absorbed submodule (core.worktree back here) or inside the allowed folders. The
+    objects folder lives in the common dir (not moved through a link). .git 자체나 설정 파일이 링크 · 정션이면 아니다: 이름이 .git 이 아닌
+    곳으로 이어져 에이전트가 쓸 수 있다(.git 쓰기 막기는 실제 경로의 이름을 본다, 스스로 공격해 찾음) / .git itself or a config file being a
+    link or junction fails too: it leads somewhere not named .git that the agent may write (the .git write guard looks at the real
+    path's names; found in the self-attack)."""
+    ex = _ex()
+
+    def nc(p: str) -> str:
+        return os.path.normcase(os.path.realpath(p))
+    if anchor is None:
+        return [("layout", ".git 위치")]
+    if nc(top) != nc(anchor):
+        return [("layout", "core.worktree" if worktree_set else ".git 위치")]
+    dot = os.path.join(anchor, ".git")
+    if _is_link(dot):
+        return [("layout", ".git 링크")]
+    for f in (os.path.join(common, "config"), os.path.join(gitdir, "config.worktree")):
+        if _is_link(f):
+            return [("layout", "config 링크")]
+    if os.path.isdir(dot):
+        if nc(dot) != nc(gitdir) or nc(gitdir) != nc(common) or not ex.inside(gitdir, roots):
+            return [("layout", ".git 위치")]
+    elif nc(gitdir) != nc(common):
+        parent = os.path.dirname(nc(gitdir))
+        back = _read_small(os.path.join(gitdir, "gitdir"))
+        if os.path.basename(parent).lower() != "worktrees" or os.path.dirname(parent) != nc(common) or not back \
+                or _unc(back) or nc(back) != nc(dot):
+            return [("layout", ".git 위치")]
+    elif not (worktree_set or ex.inside(gitdir, roots)):
+        return [("layout", ".git 위치")]
+    if not nc(objects).startswith(nc(common).rstrip("\\/") + os.sep):
+        return [("layout", "objects")]
+    return []
+
+
+def _index_suspect(index: str, gitdir: str, watch: dict) -> bool:
+    """색인(과 split index 의 sharedindex)에 gitlink(모드 160000) 나 '..' 경로가 있을 수 있는가. 바이트를 훑는 빠른 거름(100만 항목도
+    수십 ms), 걸리면 git ls-files 로 정확히 본다. 색인 4판(경로 앞부분 압축)은 늘 정확히 본다
+    Could the index (and split-index sharedindex files) hold a gitlink (mode 160000) or a '..' path? A fast byte scan; a hit
+    is settled exactly with git ls-files. Index version 4 (prefix-compressed paths) is always checked exactly"""
+    for f in [index, *sorted(glob.glob(os.path.join(glob.escape(gitdir), "sharedindex.*")))]:
+        _watch(watch, f)
+        try:
+            if os.path.getsize(f) > INDEX_SCAN_MAX:
+                return True   # 아주 큰 색인은 메모리로 읽지 않고 git 에 맡긴다 / a huge index is left to git, never read whole
+            with open(f, "rb") as fh:
+                data = fh.read()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return True
+        if len(data) < 12 or data[:4] != b"DIRC" or struct.unpack(">I", data[4:8])[0] >= 4:
+            return True
+        if _GITLINK_MODE in data or _DOTDOT_RE.search(data) or _index_absolute(data):
+            return True
+    return False
+
+
+INDEX_PARSE_MAX = 400_000   # 이보다 항목이 많으면 파이썬으로 훑지 않고 git 에 맡긴다 / beyond this git checks instead of a Python walk
+
+
+def _index_absolute(data: bytes) -> bool:
+    """색인(2 · 3판) 항목 가운데 절대 경로(/ · \\ 로 시작 · 드라이브 X:)가 있을 수 있는가. 6차 재검토(2026-12-27) 실측: 항목 경로가
+    'C:/밖/secret.txt' · 'C:\\밖\\secret.txt' · '/Users/…/secret.txt' 면 '..' 가 없어도 git diff 가 그 폴더 밖 파일 내용을 내놓았다. 항목 머리
+    (62바이트 + 3판의 확장 깃발 2바이트) 뒤의 이름 첫 글자만 본다. 모양이 틀리거나 항목이 아주 많으면 True(git ls-files 가 정확히 본다)
+    Could an index (version 2 or 3) entry be an absolute path (leading / or \\, or a drive)? Measured in the phase 6 re-review:
+    with such an entry git diff printed a file outside the folder although the path has no '..'. Only the first characters of each
+    name are read; a malformed index or a very large one answers True so that git ls-files settles it"""
+    try:
+        ver, count = struct.unpack(">II", data[4:12])
+    except struct.error:
+        return True
+    if count > INDEX_PARSE_MAX:
+        return True
+    pos, size = 12, len(data)
+    for _ in range(count):
+        if pos + 62 > size:
+            return True
+        flags = (data[pos + 60] << 8) | data[pos + 61]
+        start = pos + 62 + (2 if (ver >= 3 and flags & 0x4000) else 0)
+        n = flags & 0x0FFF
+        if n == 0x0FFF:
+            end = data.find(b"\0", start)
+            if end < 0:
+                return True
+            n = end - start
+        head = data[start:start + 2]
+        if head[:1] in (b"/", b"\\") or head[1:2] == b":":
+            return True
+        # 항목 길이 = 머리 62 + 확장 깃발 + 이름, 널 1~8개로 8의 배수까지 채운다 / entry length padded with 1 to 8 NULs to a multiple of 8
+        pos += (start - pos + n + 8) & ~7
+    return False
+
+
+def _list_index(git: str, top: str, env: dict) -> tuple[list[str], list[str]]:
+    """색인 전체 → (gitlink 경로들, '..' 조각으로 저장소 밖을 가리키는 경로들). 실측: 색인 항목 '../x' · 'a/../../x' · '..\\x' 는 git diff
+    가 폴더 밖 파일 내용을 내놓았다 / the whole index → (gitlink paths, paths escaping through a '..' component); measured: index
+    entries '../x', 'a/../../x' and '..\\x' made git diff print a file outside the folder"""
+    rc, out, _err = _call(git, ["ls-files", "--stage", "-z"], top, env)
+    if rc != 0:
+        raise _CheckFailed("git ls-files 실패")
+    links, escapes = [], []
+    for rec in out.split(b"\0"):
+        # 대부분의 항목은 두 번의 바이트 검사로 넘긴다(10만 항목에서 파싱 시간을 줄인다) / most records pass two byte tests
+        link = rec.startswith(b"160000 ")
+        head = rec.partition(b"\t")[2][:2]
+        # 절대 경로 항목(/ · \\ 로 시작 · 드라이브)도 저장소 밖을 가리킨다(6차 재검토) / absolute entries leave the repository too
+        absolute = head[:1] in (b"/", b"\\") or head[1:2] == b":"
+        if not link and not absolute and b".." not in rec:
+            continue
+        path = _decode(rec.partition(b"\t")[2])
+        if link and path not in links:
+            links.append(path)
+        if absolute or ".." in path.replace("\\", "/").split("/"):
+            escapes.append(path)
+    return links, escapes
+
+
+def _alternates_outside(objects: str, roots, watch: dict, depth: int = 0) -> bool:
+    """objects/info/alternates 가 허용 폴더 밖 객체 저장소를 가리키는가(그 안의 alternates 도). 실측: 밖의 저장소 객체를 git show <해시> ·
+    4자 앞부분으로 읽었다 / do objects/info/alternates (and theirs) point at an object store outside the allowed folders?
+    Measured: git show <hash> and a 4-hex prefix read an outside repository's objects"""
+    f = os.path.join(objects, "info", "alternates")
+    _watch(watch, f)
+    try:
+        with open(f, "rb") as fh:
+            text = fh.read(1 << 20).decode("utf-8", "replace")
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if s.startswith('"'):
+            if len(s) < 2 or not s.endswith('"') or "\\" in s:
+                return True   # C 따옴표 꼴은 풀지 않는다(닫힌 쪽) / C-quoted entries are not decoded (fails closed)
+            s = s[1:-1]
+        if _unc(s):
+            return True   # 네트워크 경로는 풀지 않는다(접속한다) / a network path is never resolved (it would connect)
+        p = s if os.path.isabs(s) else os.path.join(objects, s)
+        if not _ex().inside(p, roots):
+            return True
+        if depth < ALT_DEPTH and _alternates_outside(os.path.realpath(p), roots, watch, depth + 1):
+            return True
+    return False
+
+
+def _outside_links(top: str, roots) -> list[str]:
+    """맨 위 폴더 바로 아래의 링크 · 정션 중 허용 폴더 밖을 가리키는 것. 실측: 정션 아래 추적 파일을 git diff 가 따라가 밖의 내용을 내놓았다
+    (더 깊은 곳의 링크는 보지 않는다: 남은 위험) / links and junctions right under the top folder pointing outside; measured: git
+    diff followed a junction to a tracked file and printed outside content (deeper links are not checked: a known gap)"""
+    out = []
+    try:
+        with os.scandir(top) as it:
+            for e in it:
+                if e.name.lower() == ".git":
+                    continue
+                try:
+                    link = e.is_symlink() or bool(getattr(e, "is_junction", lambda: False)())
+                except OSError:
+                    link = False
+                if link and not _ex().inside(e.path, roots):
+                    out.append(e.name)
+    except OSError:
+        pass
+    return out
+
+
+def _tracked_under(git: str, top: str, env: dict, name: str) -> bool:
+    rc, out, _err = _call(git, ["ls-files", "-z", "--", ":(literal)" + name], top, env)
+    return rc != 0 or bool(out.strip(b"\0"))
+
+
+def _assess(folder: str, roots, git: str, env: dict, watch: dict, depth: int) -> Trust:
+    """한 폴더의 판정(depth > 0 = 안쪽 저장소: PATH · 읽기 범위는 보지 않는다) / the verdict of one folder (depth > 0 = nested)"""
+    ex = _ex()
+    items: list[tuple[str, str]] = []
+    anchor, p = None, folder
+    while True:   # .git 을 가진 가장 가까운 폴더(없음도 지켜본다) / the nearest folder holding .git (absence watched too)
+        dot = os.path.join(p, ".git")
+        _watch(watch, dot)
+        if os.path.lexists(dot):
+            anchor = p
+            break
+        up = os.path.dirname(p)
+        if up == p:
+            break
+        p = up
+    # 두 호출은 서로 기대지 않아 함께 돌린다(첫 판정 시간을 줄인다). 설정 파일은 git 이 읽기 전의 상태를 적어 둔다
+    # The two calls are independent, so they run together; the config file's state is noted before git reads it
+    if anchor is not None and os.path.isdir(os.path.join(anchor, ".git")):
+        for name in ("config", "config.worktree", "commondir"):
+            _watch(watch, os.path.join(anchor, ".git", name))
+    pre = _precheck(anchor)   # include · 네트워크 gitdir 는 git 을 부르기 전에 / includes and network gitdirs before any git
+    if pre:
+        return Trust(repo=True, items=(pre,))
+    box: dict = {}
+
+    def list_config() -> None:
+        try:
+            box["cfg"] = _call(git, ["config", "--list", "--show-scope", "--show-origin", "--null", "--includes"], folder, env)
+        except BaseException as exc:  # noqa: BLE001 (아래에서 다시 올린다 / re-raised below)
+            box["exc"] = exc
+    th = threading.Thread(target=list_config, daemon=True, name="ai365-git-trust")
+    th.start()
+    try:
+        rc, out, err = _call(git, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir",
+                                   "--git-path", "index", "--git-path", "objects"], folder, env)
+    finally:
+        th.join(TRUST_CALL_SEC + JOIN_SEC)
+    if rc != 0:
+        if _NOT_REPO_RE.search(_decode(err)):
+            return Trust(repo=False)   # 저장소가 아니거나 심은 맨 저장소를 git 이 거절한다: 돌 것이 없다 / nothing can run
+        logger.warning("git 저장소 판정: rev-parse 실패 folder=%s: %s", folder, _decode(err).strip()[:300])
+        return Trust(repo=True, items=(("error", CHECK_FAILED),))
+    lines = _decode(out).splitlines()
+    if len(lines) != 5 or not all(ln.strip() for ln in lines):
+        return Trust(repo=True, items=(("error", CHECK_FAILED),))
+    top, gitdir, common, index, objects = (os.path.realpath(ln.strip()) for ln in lines)
+    for f in (os.path.join(common, "config"), os.path.join(gitdir, "config.worktree"), os.path.join(gitdir, "commondir"),
+              os.path.join(gitdir, "gitdir")):
+        _watch(watch, f)
+    if "exc" in box:
+        raise _CheckFailed(f"git config 목록: {box['exc']}")
+    if "cfg" not in box:
+        raise _CheckFailed("git config 목록 시간 초과")
+    rc, out, err = box["cfg"]
+    if rc != 0:
+        logger.warning("git 저장소 판정: config 목록 실패 folder=%s: %s", folder, _decode(err).strip()[:300])
+        return Trust(repo=True, top=top, items=(("error", CHECK_FAILED),))
+    worktree_set = False
+    for scope, origin, key, value in _parse_config(out):
+        if scope == "command":
+            continue   # 명령줄 설정 = 이 서버의 보호 설정 / command-line config = this server's own guard
+        path = origin[5:] if origin.startswith("file:") else ""
+        if path and os.path.isabs(path):
+            _watch(watch, path)
+        if scope in ("system", "global") and not _agent_writable(path, roots):
+            # 사용자의 설정은 믿는다. 다만 돌릴 프로그램이 에이전트가 쓸 수 있는 곳에 있으면 아니다(스스로 공격해 찾음)
+            # The user's own config is trusted, unless the program it runs lies where the agent can write (self-attack)
+            if _PROGRAM_KEY_RE.match(key) and _program_inside(value, folder, roots):
+                items.append(("config", "전역 " + show_key(key)))
+            continue
+        if key.lower() == "core.worktree":
+            worktree_set = True   # 맨 위 폴더 일치로 본다(_layout) / judged by the top folder match (_layout)
+            continue
+        if not key_trusted(key, value):
+            items.append(("config", show_key(key)))
+    items += _layout(anchor, top, gitdir, common, objects, roots, worktree_set)
+    if depth == 0 and _path_writable(env, roots):
+        items.append(("path", "명령 PATH"))
+    links: list[str] = []
+    if _index_suspect(index, gitdir, watch):
+        links, escapes = _list_index(git, top, env)
+        if escapes:
+            items.append(("index", "색인 경로 " + escapes[0][:60]))
+    populated = [g for g in links if os.path.lexists(os.path.join(top, *g.split("/"), ".git"))]
+    if populated and (depth >= NESTED_DEPTH or len(populated) > NESTED_MAX):
+        items.append(("nested", "안쪽 저장소 " + populated[0][:60]))
+    elif populated:
+        for g in populated:
+            n = os.path.realpath(os.path.join(top, *g.split("/")))
+            sub = _assess(n, roots, git, env, watch, depth + 1)
+            bad = sub.names(_CONFIG_CATS | _LAYOUT_CATS, limit=1)
+            if not bad and (not sub.repo or os.path.normcase(os.path.realpath(sub.top or folder)) != os.path.normcase(n)):
+                bad = [".git 위치"]
+            if bad:
+                items.append(("nested", f"안쪽 저장소 {g[:40]}: {bad[0]}"))
+                break
+    if depth == 0:
+        if not ex.inside(top, roots):
+            items.append(("top", "저장소 맨 위 폴더"))
+        if _alternates_outside(objects, roots, watch):
+            items.append(("alternates", "objects/info/alternates"))
+        for name in _outside_links(top, roots):
+            if _tracked_under(git, top, env, name):
+                items.append(("junction", "링크 " + name[:40]))
+                break
+    return Trust(repo=True, items=tuple(items), top=top)
+
+
+def _global_files(env: dict) -> list[str]:
+    """전역 설정 파일 후보(새로 생기면 판정을 다시 한다) / global config candidates (a new one re-runs the verdict)"""
+    out = []
+    for k in ("HOME", "USERPROFILE"):
+        h = env.get(k)
+        if h:
+            out += [os.path.join(h, ".gitconfig"), os.path.join(h, ".config", "git", "config")]
+    if env.get("XDG_CONFIG_HOME"):
+        out.append(os.path.join(env["XDG_CONFIG_HOME"], "git", "config"))
+    for k in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"):
+        if env.get(k):
+            out.append(env[k])
+    return out
+
+
+def _env_key(env: dict) -> str:
+    parts = sorted(f"{str(k).upper()}={v}" for k, v in env.items()
+                   if str(k).upper() in ("PATH", "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "HOMEDRIVE", "HOMEPATH")
+                   or str(k).upper().startswith("GIT_"))
+    return hashlib.sha1("\n".join(parts).encode("utf-8", "replace")).hexdigest()
+
+
+def _default_roots(folder: str) -> list[str]:
+    """이 모듈이 판정할 때의 허용 폴더: 그 폴더 + 기본 허용 폴더(바탕화면 · 문서) + bash 판정이 그 폴더에 쓴 허용 폴더(설정 · 세션의 것)
+    The allowed folders this module judges with: the folder, the default allowed folders (Desktop, Documents) and those the
+    bash checks used for this folder (from the settings and the session)"""
+    roots = [folder]
+    try:
+        from app import agentic_store   # 지연 임포트(DB 는 읽지 않는다) / lazy import, no DB read
+        roots += agentic_store.default_folders()
+    except Exception:  # noqa: BLE001
+        pass
+    with _TRUST_LOCK:
+        roots += list(_ROOTS_SEEN.get(os.path.normcase(folder), ()))
+    return roots
+
+
+def repo_trust(folder, roots=None, git: str | None = None, env: dict | None = None) -> Trust:
+    """폴더(그 안에서 git 이 돈다)의 저장소 신뢰 판정. roots = 허용 폴더(없으면 _default_roots), git = 돌 git(없으면 이 모듈의 git),
+    env = 그 git 의 환경(없으면 이 모듈의 엄격한 환경). 첫 판정의 git 호출 = rev-parse · config 두 번(+ 색인이 수상하면 ls-files, 안쪽
+    저장소마다 두 번), 그 뒤는 지켜보는 파일이 그대로인 동안 캐시. 실패 · 시간 초과는 믿지 않는다(닫힌 쪽).
+    The trust verdict of a folder git runs in. roots = the allowed folders (default _default_roots), git = the git that would
+    run (default this module's), env = its environment (default this module's strict one). The first verdict calls git twice
+    (rev-parse, config; plus ls-files when the index looks suspicious and two per nested repository); after that it is cached
+    while the watched files stay the same. Failures and timeouts are untrusted (fails closed)."""
+    real = os.path.realpath(str(folder))
+    key_folder = os.path.normcase(real)
+    if roots is None:
+        use = _default_roots(real)
+    else:
+        use = [str(r) for r in roots if r]
+        with _TRUST_LOCK:
+            if len(_ROOTS_SEEN) >= TRUST_CACHE_MAX and key_folder not in _ROOTS_SEEN:
+                _ROOTS_SEEN.pop(next(iter(_ROOTS_SEEN)))
+            _ROOTS_SEEN[key_folder] = tuple(dict.fromkeys([*_ROOTS_SEEN.get(key_folder, ()), *use]))[:32]
+    git = git or _git_exe()
+    env = dict(env) if env is not None else _env()
+    key = (key_folder, os.path.normcase(git), tuple(sorted({os.path.normcase(os.path.realpath(r)) for r in use})), _env_key(env))
+    now = time.monotonic()
+    with _TRUST_LOCK:
+        hit = _TRUST_CACHE.get(key)
+    if hit is not None and now - hit[0] < TRUST_TTL_SEC and all(_sig(p) == s for p, s in hit[1]):
+        return hit[2]
+    watch: dict = {}
+    for f in _global_files(env):
+        _watch(watch, f)
+    _watch(watch, real)   # 맨 위 항목(링크 포함)이 생기거나 사라지면 다시 / re-check when a top-level entry (a link too) changes
+    try:
+        verdict = _assess(real, use, git, env, watch, 0)
+    except _CheckFailed as e:
+        logger.warning("git 저장소 판정 실패 folder=%s: %s", real, e)
+        verdict = Trust(repo=True, items=(("error", CHECK_FAILED),))
+    except Exception:  # noqa: BLE001 (판정 오류는 믿지 않는 쪽으로 / a verdict error fails closed)
+        logger.warning("git 저장소 판정 오류 folder=%s", real, exc_info=True)
+        verdict = Trust(repo=True, items=(("error", CHECK_FAILED),))
+    if verdict.top:
+        _watch(watch, verdict.top)
+    with _TRUST_LOCK:
+        if len(_TRUST_CACHE) >= TRUST_CACHE_MAX:
+            _TRUST_CACHE.pop(next(iter(_TRUST_CACHE)))
+        _TRUST_CACHE[key] = (now, tuple(watch.items()), verdict)
+    if verdict.items:
+        logger.info("git 저장소를 믿지 않음 folder=%s items=%s", real, verdict.names(limit=6))
+    return verdict
+
+
+def untrusted_note(folder) -> str:
+    """설정을 믿지 못해 이 모듈의 git 기능을 끈 저장소면 그 까닭(사람에게 보일 글), 아니면 ""(저장소가 아니거나 믿는다)
+    Why this module's git features are off for the folder (text for people), or "" (no repository, or trusted)"""
+    try:
+        _repo(folder)
+    except GitUntrusted as e:
+        return str(e)
+    except GitError:
+        return ""
+    return ""
 
 
 # ────────────────────────────────────────────────────────
@@ -768,7 +1593,9 @@ def _letter(xy: str, path: str, orig: str) -> tuple[str | None, str]:
 
 def _changes(root: str) -> list[tuple[str, str, str]]:
     """HEAD 대비 바뀐 파일 [(글자, 경로, 원래 경로)], 경로순 · 경로마다 한 번 / changed files against HEAD, by path, each once"""
-    r = _run(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], timeout=LONG_TIMEOUT)
+    # --ignore-submodules=dirty: 안쪽 저장소의 바뀐 커밋은 보이고 그 안을 들여다보는 자식 git 은 돌지 않는다(.gitmodules 의 ignore 도 못 바꾼다,
+    # 6차 재검토 실측) / submodule commit changes still show, no child git looks inside (.gitmodules cannot override it, measured)
+    r = _run(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=dirty"], timeout=LONG_TIMEOUT)
     parts = r.stdout.split(b"\0")
     out, seen, i = [], set(), 0
     while i < len(parts):
@@ -795,7 +1622,8 @@ def _changes(root: str) -> list[tuple[str, str, str]]:
 def _numstat(root: str) -> dict[str, tuple[int | None, int | None]]:
     """git diff --numstat -z -M HEAD → {경로: (더한 줄, 뺀 줄)}, 이진은 (None, None). 이름 바꿈은 새 경로로.
     git diff --numstat -z -M HEAD → {path: (added, removed)}; binary = (None, None); renames under the new path."""
-    r = _run(root, ["diff", "--numstat", "-z", "-M", "--no-color", "--no-ext-diff", "HEAD", "--"], timeout=LONG_TIMEOUT)
+    r = _run(root, ["diff", "--numstat", "-z", "-M", "--no-color", "--no-ext-diff", "--ignore-submodules=dirty", "HEAD", "--"],
+             timeout=LONG_TIMEOUT)
     parts = r.stdout.split(b"\0")
     out, i = {}, 0
     while i < len(parts):
@@ -947,7 +1775,7 @@ def diff(folder, path, max_chars=200_000) -> dict:
         text, binary, truncated = _new_file_diff(root, shown)
     else:
         paths = [orig, shown] if letter == "R" and orig else [shown]
-        r = _run(root, ["diff", "--no-color", "--no-ext-diff", "-M", "HEAD", "--", *paths], literal=True,
+        r = _run(root, ["diff", "--no-color", "--no-ext-diff", "--ignore-submodules=dirty", "-M", "HEAD", "--", *paths], literal=True,
                  timeout=LONG_TIMEOUT)
         text = _ex()._decode_out(r.stdout).replace("\r\n", "\n")
         binary, truncated = bool(_BINARY_RE.search(text)), False
@@ -1072,8 +1900,9 @@ def suggest_message(folder) -> dict:
     rule = _rule_message(n)
     stat_text = diff_text = ""
     if _head(root):
-        stat_text = _decode(_run(root, ["diff", "HEAD", "--stat", "--no-color", "--no-ext-diff", "--"]).stdout).strip()
-        raw = _ex()._decode_out(_run(root, ["diff", "HEAD", "--no-color", "--no-ext-diff", "--"],
+        stat_text = _decode(_run(root, ["diff", "HEAD", "--stat", "--no-color", "--no-ext-diff", "--ignore-submodules=dirty",
+                                        "--"]).stdout).strip()
+        raw = _ex()._decode_out(_run(root, ["diff", "HEAD", "--no-color", "--no-ext-diff", "--ignore-submodules=dirty", "--"],
                                      timeout=LONG_TIMEOUT).stdout)
         diff_text = _drop_protected(root, raw.replace("\r\n", "\n"))[:SUGGEST_DIFF_CHARS]
     rows = [f"{f['status']} {f['path']}" + ("" if f["binary"] else f" (+{f['added']} -{f['removed']})")
