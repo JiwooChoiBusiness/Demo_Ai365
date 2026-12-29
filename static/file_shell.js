@@ -370,18 +370,36 @@
         + '<button type="button" data-fs-more="find">' + esc(L('파일 목록에서 찾기', 'Find in file list')) + '</button></div></span>';
       h += '<div class="ai365-fs-tools">' + tools + '</div>';
     } else if (t.kind === 'web') {
-      h += '<div class="ai365-fs-nav">'
+      var nav = '<div class="ai365-fs-nav">'
         + '<button type="button" data-fs="back" aria-label="' + esc(L('뒤로', 'Back')) + '"' + (t.hi > 0 ? '' : ' disabled') + '>' + IC.prev + '</button>'
         + '<button type="button" data-fs="fwd" aria-label="' + esc(L('앞으로', 'Forward')) + '"' + (t.hi < t.hist.length - 1 ? '' : ' disabled') + '>' + IC.next + '</button>'
-        + '<button type="button" data-fs="reload" aria-label="' + esc(L('새로고침', 'Reload')) + '"' + (t.url ? '' : ' disabled') + '>' + IC.reload + '</button></div>'
-        + '<form class="ai365-fs-addr" id="ai365FsAddr" autocomplete="off"><span class="lock">' + (/^https:/i.test(t.url || '') ? IC.lock : IC.globe) + '</span>'
-        + '<input id="ai365FsAddrIn" value="' + esc(t.url || '') + '" placeholder="' + esc(L('웹 주소를 입력하세요 (예: example.com)', 'Enter a web address (e.g. example.com)')) + '" spellcheck="false" aria-label="' + esc(L('주소', 'Address')) + '"></form>';
-      if (t.mode === 'reader') h += '<span class="ai365-fs-badge rd">' + esc(L('읽기 보기', 'Reader view')) + '</span>';
-      else if (t.mode === 'frame') h += '<span class="ai365-fs-badge">' + esc(L('창 안에서 보기', 'In this window')) + '</span>';
+        + '<button type="button" data-fs="reload" aria-label="' + esc(L('새로고침', 'Reload')) + '"' + (t.url ? '' : ' disabled') + '>' + IC.reload + '</button></div>';
+      var lock = /^https:/i.test(t.url || '') ? IC.lock : IC.globe;
+      var tail = '';
+      if (t.mode === 'reader') tail += '<span class="ai365-fs-badge rd">' + esc(L('읽기 보기', 'Reader view')) + '</span>';
+      else if (t.mode === 'frame') tail += '<span class="ai365-fs-badge">' + esc(L('창 안에서 보기', 'In this window')) + '</span>';
       var wt = '';
       if (t.url && (t.mode === 'reader' || t.mode === 'frame')) wt += tool('ask', IC.edit + esc(L('채팅에 붙이기', 'Attach to chat')));
       if (t.url) wt += tool('ext', IC.ext, ' ico" title="' + esc(L('새 탭에서 열기', 'Open in a new tab')) + '" aria-label="' + esc(L('새 탭에서 열기', 'Open in a new tab')));
-      h += '<div class="ai365-fs-tools">' + wt + '</div>';
+      tail += '<div class="ai365-fs-tools">' + wt + '</div>';
+      /* 주소창에 커서가 있는 동안에는(쓰는 중) 그 입력 칸을 다시 만들지 않고 둘레만 바꾼다. 페이지를 여는 중에 새 주소를 치면
+         로딩이 끝나며 줄을 통째로 다시 그려 쓰던 글자와 커서가 지워지고, Enter 가 옛 주소로 다시 가던 문제(2026-12-26).
+         While the caret is in the address bar (typing) its input is left alone and only its surroundings are redrawn. A load that
+         finished while a new address was being typed used to redraw the whole bar, wiping the typed text and the caret, so Enter
+         went to the old address again (2026-12-26). */
+      var ain = document.getElementById('ai365FsAddrIn'), aform = ain && ain.form;
+      if (aform && aform.parentNode === el && document.activeElement === ain && ain.getAttribute('data-fs-addr') === t.key) {
+        while (aform.previousSibling) el.removeChild(aform.previousSibling);
+        while (aform.nextSibling) el.removeChild(aform.nextSibling);
+        aform.insertAdjacentHTML('beforebegin', nav);
+        aform.insertAdjacentHTML('afterend', tail);
+        var lk = aform.querySelector('.lock');
+        if (lk) lk.innerHTML = lock;
+        return;
+      }
+      h += nav + '<form class="ai365-fs-addr" id="ai365FsAddr" autocomplete="off"><span class="lock">' + lock + '</span>'
+        + '<input id="ai365FsAddrIn" data-fs-addr="' + esc(t.key) + '" value="' + esc(t.url || '') + '" placeholder="' + esc(L('웹 주소를 입력하세요 (예: example.com)', 'Enter a web address (e.g. example.com)')) + '" spellcheck="false" aria-label="' + esc(L('주소', 'Address')) + '"></form>'
+        + tail;
     } else {
       var reg = t.sid && srcReg()[t.sid];
       var path = t.kind === 'local' ? [L('로컬 지식', 'Local knowledge')] : [L('리소스 센터', 'Resource Center'), L('지식', 'Knowledge')];
@@ -673,6 +691,10 @@
   function navigate(t, url, push) {
     url = normUrl(url);
     if (!url) { say(L('웹 주소를 입력하세요 (예: example.com)', 'Enter a web address (e.g. example.com)')); return; }
+    // 옮겨 가기로 했으면 주소창에서 커서를 뗀다 → 주소 줄을 새 주소로 다시 그린다(커서가 있는 동안은 쓰던 글자를 지키므로)
+    // Once a navigation is accepted the caret leaves the address bar, so the bar is redrawn with the new address (typed text is kept only while the caret is there)
+    var ain = document.getElementById('ai365FsAddrIn');
+    if (ain && document.activeElement === ain) ain.blur();
     if (push !== false) { t.hist = t.hist.slice(0, t.hi + 1); t.hist.push(url); t.hi = t.hist.length - 1; }
     t.url = url; t.title = hostOf(url); t.mode = ''; t.reader = null; t.err = ''; t.direct = false;
     persist();

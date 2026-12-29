@@ -91,6 +91,7 @@ async function app(t, o) {
       return json({ page: Object.assign({ sheet: null, csv: '' }, PAGES[i - 1]), versions: srv.versions[i] });
     }
     if (p === '/api/browse/probe') {
+      if (srv.probeHold) await srv.probeHold;   // 테스트가 풀 때까지 '여는 중'에 붙든다 / kept in "opening" until the test releases it
       const target = url.searchParams.get('url');
       if (/intra/.test(target)) return json({ detail: '사내망 · 내부 주소는 열 수 없습니다' }, 422);
       return json({ url: target, status: 200, frameable: /frameable/.test(target), reason: '', title: '', html: true });
@@ -243,13 +244,27 @@ test('web tabs: blocked sites become an escaped reader view with followable link
   // 읽기 보기의 링크 → 같은 탭에서 이동, 뒤로 / a reader link navigates in the same tab; back returns
   await pg.click('.ai365-fs-reader a[data-fs-go]');
   await until(pg, () => AI365_FS.current().url === 'https://news.example/b' && AI365_FS.current().mode === 'reader');
+  // 뒤로 간 페이지를 여는 중에 주소창에 새 주소를 쓴다 → 로딩이 끝나도 쓰던 글자와 커서는 그대로, 둘레(배지 · 앞으로)만 바뀐다
+  // (2026-12-26: 로딩이 끝나며 주소 줄을 통째로 다시 그려 글자가 지워지고 Enter 가 옛 주소로 다시 갔다. 응답을 붙들어 순서를 고정한다)
+  // A new address is typed while the page behind [Back] is still opening → the typed text and the caret survive the end of the load and
+  // only the surroundings (badge, forward) change (2026-12-26: the finished load redrew the whole bar, wiping the text, so Enter went to
+  // the old address again. The probe response is held so the order is fixed)
+  let release;
+  srv.probeHold = new Promise(r => { release = r; });
   await pg.click('[data-fs="back"]');
-  await until(pg, () => AI365_FS.current().url === 'https://news.example/a');
-  // 주소창: 창 안에 넣을 수 있는 사이트 → iframe / the address bar: a frameable site → iframe
+  await until(pg, () => AI365_FS.current().url === 'https://news.example/a' && AI365_FS.current().mode === 'probe');
   await pg.fill('#ai365FsAddrIn', 'frameable.example/page');
+  srv.probeHold = null;
+  release();
+  await until(pg, () => AI365_FS.current().mode === 'reader');
+  assert.deepEqual(await pg.evaluate(() => [AI365_FS.current().url, document.getElementById('ai365FsAddrIn').value, document.activeElement && document.activeElement.id,
+    document.querySelector('.ai365-fs-badge').textContent, document.querySelector('[data-fs="fwd"]').disabled]),
+  ['https://news.example/a', 'frameable.example/page', 'ai365FsAddrIn', '읽기 보기', false]);
+  // 주소창: 창 안에 넣을 수 있는 사이트 → iframe, 옮겨 간 뒤 주소창은 새 주소 / the address bar: a frameable site → iframe, and the bar then shows the new address
   await pg.press('#ai365FsAddrIn', 'Enter');
   await until(pg, () => AI365_FS.current().mode === 'frame');
   assert.equal(await pg.$eval('.ai365-fs-webframe', el => el.getAttribute('src')), 'https://frameable.example/page');
+  assert.equal(await pg.$eval('#ai365FsAddrIn', el => el.value), 'https://frameable.example/page');
   // 사내망: 서버는 확인하지 않고 브라우저가 바로, 안내 줄 / intranet: the browser opens it directly with a notice
   await pg.fill('#ai365FsAddrIn', 'http://intra.local/wiki');
   await pg.press('#ai365FsAddrIn', 'Enter');
@@ -263,7 +278,8 @@ test('web tabs: blocked sites become an escaped reader view with followable link
   // [+] 새 탭 / [+] new tab
   await pg.click('[data-fs="newtab"]');
   assert.equal(await pg.evaluate(() => AI365_FS.current().mode), 'blank');
-  assert.equal(await pg.evaluate(() => document.activeElement && document.activeElement.id), 'ai365FsAddrIn');
+  // 커서는 다음 틱(setTimeout 0)에 주소창으로 간다 — 바로 읽으면 아직 [+] 단추에 있을 수 있다 / the caret moves to the address bar on the next tick (setTimeout 0); read at once it may still be on [+]
+  await until(pg, () => !!document.activeElement && document.activeElement.id === 'ai365FsAddrIn');
 });
 
 test('the wider view collapses the app sidebar and gives it back on close', async t => {
